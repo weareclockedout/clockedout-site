@@ -123,52 +123,21 @@ python3 dev-server.py
 Then open http://localhost:8080. To test a form submission locally, set
 `REGISTRATION_ENDPOINT: "/__mock-register"` (don't commit that).
 
-## Connecting the registration form (Google Sheet)
+## Inner Circle signups (Google Sheet)
 
-The form sends one JSON object per sign-up with these fields:
+Connected. Every signup becomes a row in the Google Sheet **Clocked Out · Inner
+Circle signups** (faisal@weareclockedout.com), on the **Signups** tab, with a
+member number. The site sends one JSON object per signup to the Apps Script web
+app set as `REGISTRATION_ENDPOINT` in `js/content.js`.
 
-- `firstName`, `whatsapp` (e.g. `+966551234567`), `email`
-- `city`, `dayEnds`, `wantToTry`, `comingAlone`, `format`, `heardFrom`
-- `consent`, `consentText`
-- `submittedAt`, `submittedAtJeddah`, `page`
+The script lives in the Sheet (Extensions → Apps Script). A copy is kept in
+`apps-script/inner-circle.gs` (not deployed to the website). After changing the
+script, use **Deploy → Manage deployments → Edit → New version**: that keeps the
+same link. A brand-new deployment gives a new link, which then has to go into
+`REGISTRATION_ENDPOINT`.
 
-It's sent as `Content-Type: text/plain`, which a Google Apps Script web app
-accepts without extra setup.
-
-1. Create a Google Sheet in the Clocked Out Workspace. Put these headers in row 1:
-   `submittedAt, submittedAtJeddah, firstName, whatsapp, email, city, dayEnds, wantToTry, comingAlone, format, heardFrom, consent, consentText, page, member`
-2. **Extensions → Apps Script**, paste:
-
-```js
-const SHEET = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
-function doPost(e) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
-    const d = JSON.parse(e.postData.contents);
-    if (!d.firstName || !d.whatsapp || !d.email || d.consent !== true) {
-      return out({ ok: false, error: "missing" });
-    }
-    const member = SHEET.getLastRow(); // row 2 = member 1
-    const headers = SHEET.getRange(1, 1, 1, SHEET.getLastColumn()).getValues()[0];
-    SHEET.appendRow(headers.map(h => h === "member" ? member : (d[h] ?? "")));
-    return out({ ok: true, member });
-  } finally {
-    lock.releaseLock();
-  }
-}
-function out(o) {
-  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
-}
-```
-
-3. **Deploy → New deployment → Web app**:
-   - Execute as: **Me**
-   - Who has access: **Anyone**
-4. Copy the web app URL (`https://script.google.com/macros/s/…/exec`) into
-   `REGISTRATION_ENDPOINT` in `js/content.js`.
-5. The success screen shows "Member #001" when the script returns `member`.
-   Remove `member` from the script if you'd rather not show numbers yet.
+To stop collecting signups, set `REGISTRATION_ENDPOINT` to `""`: the form goes
+back to "Inner Circle opens soon".
 
 ## Accessibility and fallbacks
 
