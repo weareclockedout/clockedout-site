@@ -77,7 +77,7 @@ window.CLOCKED_OUT = {
     },
     {
       number: 4,
-      date: "2027-01-01",
+      date: "2027-01-06",          // same day as the first event below
       title: "Launch Event",
       teaser: "Show face.",        // [PROPOSED]
       todo: "Chapter 4: The launch event",
@@ -95,6 +95,7 @@ window.CLOCKED_OUT = {
       date: "2027-01-06",
       name: "First event",
       todo: "First event", // [DRAFT] line on the to-do list
+      onTodo: false,       // Chapter 4 already covers this day on the to-do list
       tba: true            // details still to come: shows "TBA" and stays unticked
     }
   ],

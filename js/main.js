@@ -88,7 +88,7 @@
 
   /* ---------- 4. To-do list (same data, ticks on the same dates) ---------- */
   var todoList = $("#todoList");
-  var eventItems = (C.events || []).map(function (ev) {
+  var eventItems = (C.events || []).filter(function (ev) { return ev.onTodo !== false; }).map(function (ev) {
     return { todo: ev.todo || ev.name, date: ev.date, label: CO.fmtDayMonthYear(ev.date), tba: ev.tba,
       state: CO.midnight(ev.date) <= CO.now() ? "past" : "upcoming" };
   });
