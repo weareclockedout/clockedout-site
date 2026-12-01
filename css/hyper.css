@@ -109,9 +109,19 @@
 .hyper .wake-pin { position: relative; }
 .hyper .wake-monitor { display: none; }
 .hyper .wake-pin .pframe { z-index: 0; }
-/* The square desk photo: frame a little lower on wide screens so the broken keyboard and loose keys stay in view. */
-.hyper .wake-pin .f-monitor { translate: -50% -56%; }
-@media (max-aspect-ratio: 3/4) { .hyper .wake-pin .f-monitor { translate: -50% -50%; } }
+/* The square desk photo on wide screens: size it by height so the whole
+   scene shows, from the top of the monitor (24%) to the loose keycaps
+   (87%), instead of filling the width and cropping both off. Its left and
+   right edges fade into the dark room, like a pool of desk-lamp light. */
+.hyper .wake-pin .f-monitor {
+  width: calc(100vh / .66); width: calc(100svh / .66);
+  translate: -50% -55%;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+          mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+}
+@media (max-aspect-ratio: 3/4) {
+  .hyper .wake-pin .f-monitor { width: max(100%, calc(100svh * var(--ar))); translate: -50% -50%; -webkit-mask-image: none; mask-image: none; }
+}
 .hyper .wake-screen {
   left: var(--sx); top: var(--sy); width: var(--sw); height: var(--sh);
   border-radius: 7% / 10%; padding: calc(var(--sw) * .09) calc(var(--sw) * .08); container-type: inline-size;
