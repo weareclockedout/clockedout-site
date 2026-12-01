@@ -6,7 +6,7 @@
   "use strict";
   var CO = window.CO;
   var S = CO.settings;
-  var DURATION = (CO.debug.timer || S.TIMER_SECONDS || 180) * 1000;
+  var DURATION = (CO.debug.timer || S.TIMER_SECONDS || 600) * 1000;
   var PER_DAY = S.LOCKOUT_MODE === "per-day";
   var LOCK_KEY = "co.clockedOutOn";
 

@@ -32,9 +32,9 @@
     '<form class="ic-form" id="icForm" novalidate>' +
       '<div class="form-summary" id="icSummary" tabindex="-1" hidden></div>' +
 
-      '<div class="field" data-field="firstName"><label for="ic-firstName">' + esc(F.firstName.label) + REQ + '</label>' +
-      '<input class="input" id="ic-firstName" name="firstName" type="text" autocomplete="given-name" required aria-describedby="err-firstName" maxlength="60">' +
-      '<p class="field-error" id="err-firstName" aria-live="polite"></p></div>' +
+      '<div class="field" data-field="fullName"><label for="ic-fullName">' + esc(F.fullName.label) + REQ + '</label>' +
+      '<input class="input" id="ic-fullName" name="fullName" type="text" autocomplete="name" autocapitalize="words" required aria-describedby="err-fullName" maxlength="100">' +
+      '<p class="field-error" id="err-fullName" aria-live="polite"></p></div>' +
 
       '<div class="field" data-field="whatsapp"><label for="ic-whatsapp">' + esc(F.whatsapp.label) + REQ + '</label>' +
       '<input class="input" id="ic-whatsapp" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" required placeholder="' + esc(F.whatsapp.placeholder) + '" aria-describedby="hint-whatsapp err-whatsapp" maxlength="20">' +
@@ -104,7 +104,7 @@
   form.addEventListener("change", function (e) { if (e.target.name === "comingAlone") syncAlone(); });
 
   /* ---------- draft: saved as they type, survives the clock-out ---------- */
-  var DRAFT_FIELDS = ["firstName", "whatsapp", "email", "city", "dayEnds", "wantToTry", "comingAlone", "format", "heardFrom", "consent"];
+  var DRAFT_FIELDS = ["fullName", "whatsapp", "email", "city", "dayEnds", "wantToTry", "comingAlone", "format", "heardFrom", "consent"];
   function readValues() {
     var v = {};
     DRAFT_FIELDS.forEach(function (n) {
@@ -120,6 +120,7 @@
   function restoreDraft() {
     var d = CO.store.getJSON(DRAFT_KEY);
     if (!d || typeof d !== "object") return;
+    if (!("fullName" in d) && d.firstName) d.fullName = d.firstName; // drafts saved before the switch
     DRAFT_FIELDS.forEach(function (n) {
       if (!(n in d)) return;
       var el = form.elements[n];
@@ -153,7 +154,7 @@
   function validEmail(s) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(s || "").trim()); }
 
   var checks = {
-    firstName: function (v) { return v.firstName.trim().length > 0 ? "" : E.firstName; },
+    fullName: function (v) { return v.fullName.trim().length > 0 ? "" : E.fullName; },
     whatsapp: function (v) { return normalisePhone(v.whatsapp) ? "" : E.whatsapp; },
     email: function (v) { return validEmail(v.email) ? "" : E.email; },
     consent: function (v) { return v.consent ? "" : E.consent; }
@@ -214,7 +215,8 @@
 
     var v = readValues();
     var payload = {
-      firstName: v.firstName.trim(),
+      fullName: v.fullName.trim(),
+      firstName: v.fullName.trim(), // same value: the live sheet script still checks this name
       whatsapp: normalisePhone(v.whatsapp),
       email: v.email.trim(),
       city: v.city.trim(),

@@ -277,7 +277,27 @@
     if (!gsap || !ST || CO.reducedMotion()) { noAnimation(); return; }
     try {
       gsap.registerPlugin(ST);
-      ST.config({ ignoreMobileResize: true });
+      // Phones: the keyboard opening (Chrome on Android) or the address bar
+      // sliding changes the window height. If ScrollTrigger recalculated on
+      // that, every pinned scene above the form would change length and the
+      // form would jump while people type. So only recalculate when the
+      // width really changes (rotation, desktop window resize), and never
+      // while someone is typing in a field.
+      ST.config({ ignoreMobileResize: true, autoRefreshEvents: "visibilitychange,DOMContentLoaded,load" });
+      var lastW = window.innerWidth, lastH = window.innerHeight, resizeT;
+      var touch = ST.isTouch === 1 || ("ontouchstart" in window && navigator.maxTouchPoints > 0);
+      window.addEventListener("resize", function () {
+        clearTimeout(resizeT);
+        resizeT = setTimeout(function () {
+          var a = document.activeElement;
+          var typing = a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName);
+          var widthChanged = window.innerWidth !== lastW;
+          var heightChanged = !touch && window.innerHeight !== lastH;
+          if (typing || !(widthChanged || heightChanged)) return;
+          lastW = window.innerWidth; lastH = window.innerHeight;
+          ST.refresh();
+        }, 200);
+      });
       var mobile = window.matchMedia("(max-width: 760px)").matches;
 
       /* Scene 1: the camera walks down the aisle to the empty cubicle */

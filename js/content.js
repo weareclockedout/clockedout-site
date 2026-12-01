@@ -19,9 +19,9 @@ window.CLOCKED_OUT = {
      ------------------------------------------------------------------- */
   settings: {
     // The hourglass. Seconds from page load until the screen goes black.
-    TIMER_SECONDS: 180,
+    TIMER_SECONDS: 600,
 
-    // "per-visit": every reload starts a fresh 3 minutes.
+    // "per-visit": every reload starts a fresh 10 minutes.
     // "per-day":   once clocked out, stay clocked out until 00:00 Jeddah time.
     LOCKOUT_MODE: "per-visit",
 
@@ -54,43 +54,40 @@ window.CLOCKED_OUT = {
     {
       number: 1,
       date: "2026-12-06",
-      title: "House Rules",
-      teaser: "Mark it.",
-      todo: "Prepare for Chapter 1: House Rules",
+      title: "Meet Clocked Out",
+      teaser: "Meet us. Join in.",   // [PROPOSED] shown on the sticky note before the date
+      todo: "Chapter 1: Get to know Clocked Out and join the Inner Circle",
       hasContent: true            // text in api/_chapters.js
     },
     {
       number: 2,
       date: "2026-12-16",
-      title: "Chapter 2",          // [TBA] real title still to come
-      teaser: "Mark it.",
-      todo: "Chapter 2",
-      hasContent: false,
-      tba: true                   // shows "TBA" on the to-do list and never ticks; remove once announced
+      title: "Brainstorm",
+      teaser: "Tell us what you want.", // [PROPOSED]
+      todo: "Chapter 2: Brainstorm what you want to see",
+      hasContent: false
     },
     {
       number: 3,
       date: "2026-12-26",
-      title: "Chapter 3",          // [TBA]
-      teaser: "Mark it.",
-      todo: "Chapter 3",
-      hasContent: false,
-      tba: true                   // shows "TBA" on the to-do list and never ticks; remove once announced
+      title: "The Announcement",
+      teaser: "The event drops.",  // [PROPOSED]
+      todo: "Chapter 3: The event is announced",
+      hasContent: false
     },
     {
       number: 4,
       date: "2027-01-01",
-      title: "Chapter 4",          // [TBA]
-      teaser: "Mark it.",
-      todo: "Chapter 4",
-      hasContent: false,
-      tba: true                   // shows "TBA" on the to-do list and never ticks; remove once announced
+      title: "Launch Event",
+      teaser: "Show face.",        // [PROPOSED]
+      todo: "Chapter 4: The launch event",
+      hasContent: false
     }
   ],
 
   /* -------------------------------------------------------------------
      EVENTS · the days we actually meet. The next upcoming event is the
-     date on the ending ("See you on 06.01") and in the form's thank-you.
+     date on the ending ("See you on 6 Jan") and in the form's thank-you.
      Each one also sits on the to-do list and ticks off on its date.
      ------------------------------------------------------------------- */
   events: [
@@ -215,7 +212,7 @@ window.CLOCKED_OUT = {
       successNoEvent: "You're in. We'll message you on WhatsApp before the next one.", // [DRAFT] when no event date is set
       memberPrefix: "Member #", // shown only if the backend returns a number
       fields: {
-        firstName: { label: "First name", placeholder: "" },
+        fullName: { label: "Full name", placeholder: "" },
         whatsapp: { label: "WhatsApp number", placeholder: "+966 5X XXX XXXX" },
         email: { label: "Email", placeholder: "" },
         city: { label: "City", placeholder: "Jeddah" },
@@ -243,7 +240,7 @@ window.CLOCKED_OUT = {
       },
       // [DRAFT] validation messages
       errors: {
-        firstName: "We'll need a first name. Just the first one.",
+        fullName: "We'll need your full name.", // [DRAFT]
         whatsapp: "That doesn't look like a Saudi mobile. Try +966 5X XXX XXXX.",
         email: "That email looks off. Check for a typo?",
         consent: "Tick the box so we're allowed to message you.",

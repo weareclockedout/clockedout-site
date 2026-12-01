@@ -52,16 +52,19 @@
     var p = jeddahParts(ms == null ? now() : ms);
     return p.y + "-" + pad(p.m) + "-" + pad(p.d);
   }
-  function fmtDayMonth(ymd) { var a = ymd.split("-"); return a[2] + "." + a[1]; }
+  var MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  // "2026-12-06" → "6 Dec"
+  function fmtDayMonth(ymd) { var a = ymd.split("-"); return (+a[2]) + " " + MON[+a[1] - 1]; }
+  // today → "6 Dec 2026"
   function fmtFull(ms) {
     var p = jeddahParts(ms == null ? now() : ms);
-    return pad(p.d) + "." + pad(p.m) + "." + p.y;
+    return p.d + " " + MON[p.m - 1] + " " + p.y;
   }
   function fmtTime(ms, withSeconds) {
     var p = jeddahParts(ms == null ? now() : ms);
     return pad(p.h) + ":" + pad(p.min) + (withSeconds ? ":" + pad(p.s) : "");
   }
-  function fmtDayMonthYear(ymd) { var a = ymd.split("-"); return a[2] + "." + a[1] + "." + a[0].slice(2); }
+  function fmtDayMonthYear(ymd) { return fmtDayMonth(ymd); } // same short form: "6 Jan"
   var MONTHS = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
   function fmtDater(ms) {
     var p = jeddahParts(ms == null ? now() : ms);
@@ -91,7 +94,7 @@
     var t = ms == null ? now() : ms;
     var list = (C.events || []).slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; });
     for (var i = 0; i < list.length; i++) {
-      // Still "next" all through its own day, so "See you on 06.01" holds on the 6th.
+      // Still "next" all through its own day, so "See you on 6 Jan" holds on the 6th.
       if (midnight(list[i].date) + 864e5 > t) return Object.assign({}, list[i], { label: fmtDayMonthYear(list[i].date) });
     }
     return null;

@@ -5,7 +5,7 @@ const TAB = "Signups";
 const COLUMNS = [
   ["member", "Member #"],
   ["submittedAtJeddah", "Signed up (Jeddah)"],
-  ["firstName", "First name"],
+  ["fullName", "Full name"],
   ["whatsapp", "WhatsApp"],
   ["email", "Email"],
   ["city", "City"],
@@ -48,7 +48,8 @@ function doPost(e) {
   lock.waitLock(10000);
   try {
     const d = JSON.parse((e && e.postData && e.postData.contents) || "{}");
-    if (!d.firstName || !d.whatsapp || !d.email || d.consent !== true) {
+    d.fullName = d.fullName || d.firstName;
+    if (!d.fullName || !d.whatsapp || !d.email || d.consent !== true) {
       return json({ ok: false, error: "missing" });
     }
     const sheet = getSheet();

@@ -41,8 +41,8 @@ Settings at the top of the file:
 
 | Setting | What it does |
 |---|---|
-| `TIMER_SECONDS` | Length of the hourglass. `180` = 3 minutes. |
-| `LOCKOUT_MODE` | `"per-visit"`: a reload starts a fresh 3 minutes. `"per-day"`: stays clocked out until 00:00 Jeddah time. |
+| `TIMER_SECONDS` | Length of the hourglass. `600` = 10 minutes. |
+| `LOCKOUT_MODE` | `"per-visit"`: a reload starts a fresh 10 minutes. `"per-day"`: stays clocked out until 00:00 Jeddah time. |
 | `REGISTRATION_ENDPOINT` | Where the Inner Circle form sends its answers. Empty = "Inner Circle opens soon". |
 | `INSTAGRAM_URL` | Footer link. `"#"` until the handle is final. |
 
@@ -92,7 +92,7 @@ Sticky notes and the to-do list read the same data:
 
 `events` in `js/content.js` lists the days we actually meet (the first one is
 6 Jan 2027). The next upcoming event is the date in the ending line ("See you on
-06.01") and in the form's thank-you message, and each event sits on the to-do
+6 Jan") and in the form's thank-you message, and each event sits on the to-do
 list and ticks off on its date. Add a new `{ date, name, todo }` entry for each
 event. With no upcoming event, the ending falls back to the next chapter date.
 
