@@ -21,10 +21,11 @@
 /* Opening (01b/02b): wide 2000x1121, tall 1121x2000. Focus = our monitor at the end of the aisle. */
 .f-office { --ar: 1.7841; --fx: 50.85%; --fy: 61.5%; }
 /* Wake monitor: screen box in % of the photo. */
-.f-monitor { --ar: 1.7844; --sx: 42.4%; --sy: 45%; --sw: 17.5%; --sh: 25.2%; --fx: 51.15%; --fy: 57.6%; }
+/* Wake (04c square 2000x2000 / 05c tall 1121x2000, the messy desk): screen glass box in % of the photo. */
+.f-monitor { --ar: 1; --sx: 31%; --sy: 29.5%; --sw: 33.8%; --sh: 26.8%; --fx: 47.9%; --fy: 42.9%; }
 @media (max-aspect-ratio: 3/4) {
   .f-office { --ar: .5605; --fx: 48.4%; --fy: 58.5%; }
-  .f-monitor { --ar: .56; --sx: 24.8%; --sy: 40.5%; --sw: 49.6%; --sh: 23%; --fx: 49.6%; --fy: 52%; }
+  .f-monitor { --ar: .5605; --sx: 27.6%; --sy: 29.5%; --sw: 41.3%; --sh: 17.7%; --fx: 48.25%; --fy: 38.35%; }
 }
 
 /* ---------- 1 · Opening ---------- */
@@ -108,10 +109,14 @@
 .hyper .wake-pin { position: relative; }
 .hyper .wake-monitor { display: none; }
 .hyper .wake-pin .pframe { z-index: 0; }
+/* The square desk photo: frame a little lower on wide screens so the broken keyboard and loose keys stay in view. */
+.hyper .wake-pin .f-monitor { translate: -50% -56%; }
+@media (max-aspect-ratio: 3/4) { .hyper .wake-pin .f-monitor { translate: -50% -50%; } }
 .hyper .wake-screen {
   left: var(--sx); top: var(--sy); width: var(--sw); height: var(--sh);
   border-radius: 7% / 10%; padding: calc(var(--sw) * .09) calc(var(--sw) * .08); container-type: inline-size;
 }
+.hyper .wake-screen:not(.is-on) { background: rgba(4, 22, 20, .55); }
 .hyper .wake-screen.is-on { background: linear-gradient(160deg, #F4F1E8, #DDE3D6); box-shadow: inset 0 0 6cqw rgba(0, 30, 25, .35), 0 0 6cqw rgba(220, 240, 225, .45); }
 .hyper .wake-boot { font-size: 7cqw; color: #CFE3C4; }
 .hyper .wake-line { font-size: 10cqw; }

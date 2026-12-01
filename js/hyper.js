@@ -43,7 +43,7 @@
   if (wakePin && wakeScreen) {
     var f = document.createElement("div");
     f.className = "pframe f-monitor";
-    f.innerHTML = '<div class="cam" id="wakeCam">' + picture("monitor-wide.jpg", "monitor-tall.jpg") + "</div>";
+    f.innerHTML = '<div class="cam" id="wakeCam">' + picture("wake-wide.jpg", "wake-tall.jpg") + "</div>";
     wakePin.insertBefore(f, wakePin.firstChild);
     wakeCam = $("#wakeCam");
     wakeCam.appendChild(wakeScreen);
