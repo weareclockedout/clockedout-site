@@ -148,7 +148,7 @@ window.CLOCKED_OUT = {
     },
 
     cubicle: {
-      monitorBooting: "Setting up your account…",
+      monitorBooting: "Are you ready to sign up?",
       deskLabel: "Your desk. It fills up as we go." // [DRAFT]
     },
 
@@ -157,13 +157,12 @@ window.CLOCKED_OUT = {
       folderLabel: "New starter pack",
       pages: [
         {
-          // [PROPOSED] reworded from the founder's notes, 1 Dec
           heading: "Our story",
           body: [
-            "I've lived in different cities on different continents, and every one of them did something better than the rest. I kept wanting to bring those best bits home and share them.",
-            "I've also watched a lot of friends move abroad for years and come back, and they all say the same thing: they miss the life they had out there. I'd rather they bring the best of it here, share it, and find people who love the same things.",
-            "It quietly bothers me when people talk about home as somewhere to escape. What you picked up out there is exactly what this city can use. Bring it back, add it in, and we all move forward.",
-            "And for everyone on the 9-to-5: I've never been able to sit at a desk for hours and call that a day. Office hours shouldn't decide your whole life. There's more to the week than waiting for the weekend."
+            "I've lived in cities on a few different continents, and each one did something better than the rest. I always wanted to bring those bits home.",
+            "Turns out I'm not the only one. Friends move abroad, come back years later, and say the same thing: \"I miss the life I had out there.\" So why not bring it here? Share it, and find the people who love it too.",
+            "It quietly bugs me when people talk about home like it's somewhere to escape. What you picked up out there is exactly what this city needs. Bring it back, add it in, and we all move forward.",
+            "And to everyone on the 9-to-5: same. I've never been able to sit at a desk all day and call that a life. Office hours shouldn't run everything. There's more to the week than waiting for the weekend."
           ]
         },
         {
@@ -183,7 +182,8 @@ window.CLOCKED_OUT = {
             { title: "Show face.", text: "No skills, no planning. Coming alone is normal." },
             { title: "Leave with a friend.", text: "Enjoy it enough to stay a bit longer than you meant to, and walk out with someone you'll see again, with us or without us." }
           ],
-          footnote: "We don't count followers. We count friends made, people who came alone, and plans people make without us."
+          footnote: "We don't count followers. We count friends made, people who came alone, and plans people make without us.",
+          stamp: true               // the black and red logo gets stamped under the footnote
         }
       ]
     },

@@ -189,6 +189,7 @@
       }).join("") + "</ul>";
     }
     if (p.footnote) body += '<p class="footnote">' + esc(p.footnote) + "</p>";
+    if (p.stamp) body += '<div class="page-stamp" aria-hidden="true"><img src="assets/logo/stamp-red-600.jpg" width="600" height="600" alt="" decoding="async"></div>';
     if (p.formats) {
       body += '<ul class="formats">' + p.formats.map(function (f) {
         return '<li><span class="fmt-name">' + esc(f.name) + "</span><span>" + esc(f.text) + "</span></li>";
@@ -256,6 +257,7 @@
     $("#pack").classList.add("is-static");
     $("#impression").classList.add("is-inked");
     $("#hand").style.display = "none";
+    $$(".page-stamp").forEach(function (s) { s.classList.add("is-stamped"); });
     var ws = $("#wakeScreen");
     if (ws) ws.classList.add("is-on");
     revealTicks();
@@ -317,8 +319,20 @@
 
       /* Scene 3: the welcome pack opens, pages flip in */
       var pageEls = $$("#pages .page");
+      // The logo stamp lands (with a thud) once the last page is in, and
+      // lifts off again if people scroll back up.
+      var pageStamp = $(".page-stamp"), stampAt = Infinity;
       var packTl = gsap.timeline({
-        scrollTrigger: { trigger: "#welcome", start: "top top", end: "+=" + (pageEls.length * 85) + "%", scrub: 0.6, pin: ".welcome-pin" }
+        scrollTrigger: { trigger: "#welcome", start: "top top", end: "+=" + (pageEls.length * 85) + "%", scrub: 0.6, pin: ".welcome-pin" },
+        // Runs every frame the (scrubbed) timeline moves, not just on scroll.
+        onUpdate: function () {
+          if (!pageStamp) return;
+          var on = packTl.time() >= stampAt;
+          if (on !== pageStamp.classList.contains("is-stamped")) {
+            pageStamp.classList.toggle("is-stamped", on);
+            if (on) CO.sound.thud();
+          }
+        }
       });
       packTl.to(".folder-front", { rotationY: -168, transformPerspective: 1800, duration: 1, ease: "power2.inOut" })
         .to(".folder-front", { autoAlpha: 0, duration: 0.2 }, 0.8)
@@ -328,7 +342,8 @@
         gsap.set(p, { zIndex: i + 1 });
         packTl.from(p, { yPercent: 115, rotation: i % 2 ? 9 : -9, duration: 1, ease: "power2.out" }, ">+0.15");
       });
-      packTl.to({}, { duration: 0.3 });
+      packTl.addLabel("stamp", ">+0.1").to({}, { duration: 0.6 });
+      stampAt = packTl.labels.stamp;
 
       /* Scene 4: tick off what's done, pin the memo */
       onceInView($("#todo"), function () {

@@ -352,6 +352,12 @@ a { color: inherit; }
 .goals li { margin: 0 0 12px; font-size: clamp(15px, 2vw, 18px); }
 .goals strong { display: block; font-family: var(--f-head); font-weight: 400; text-transform: uppercase; font-size: clamp(20px, 3vw, 26px); letter-spacing: .01em; line-height: 1.05; }
 .page .footnote { font-family: var(--f-mono); font-size: 13px; border-top: 2px dashed var(--night); padding-top: 10px; }
+/* The stamp's cream paper disappears into the page through mix-blend-mode,
+   so the wrapper must stay free of opacity/transform: animate the img. */
+.page-stamp { width: clamp(100px, 30%, 160px); margin: 10px auto 0; }
+.page-stamp img { display: block; width: 100%; height: auto; mix-blend-mode: darken; opacity: 0; transform: rotate(-8deg); }
+.page-stamp.is-stamped img { animation: pageStamp .45s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes pageStamp { from { transform: scale(1.8) rotate(-16deg); opacity: 0; } 55% { opacity: 1; } to { transform: rotate(-8deg); opacity: 1; } }
 .formats li { display: grid; grid-template-columns: minmax(0, 11em) 1fr; gap: 4px 14px; padding: 8px 0; border-bottom: 1px solid rgba(22, 18, 15, .25); font-size: clamp(14px, 1.9vw, 16px); }
 .formats li:last-child { border-bottom: 0; }
 .formats .fmt-name { font-family: var(--f-mono); font-weight: 700; font-size: .92em; text-transform: uppercase; }
