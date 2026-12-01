@@ -317,6 +317,9 @@
         revealSouvenirs();
       });
 
+      var HY = window.CO_HYPER;
+      if (HY) HY.welcome(gsap);
+      else {
       /* Scene 3: the welcome pack opens, pages flip in */
       var pageEls = $$("#pages .page");
       // The logo stamp lands (with a thud) once the last page is in, and
@@ -344,6 +347,7 @@
       });
       packTl.addLabel("stamp", ">+0.1").to({}, { duration: 0.6 });
       stampAt = packTl.labels.stamp;
+      }
 
       /* Scene 4: tick off what's done, pin the memo */
       onceInView($("#todo"), function () {
@@ -352,6 +356,8 @@
         if (m) m.classList.add("is-new");
       });
 
+      if (HY) { HY.wake(gsap); HY.ending(gsap); }
+      else {
       /* Scene 5: monitor flickers on, then the camera dives into the screen */
       var wakeMon = $("#wakeMonitor"), wakeScreen = $("#wakeScreen");
       function diveScale() {
@@ -381,6 +387,7 @@
 
       /* Scene 6: the hand picks up the stamp and stamps the time sheet */
       buildEnding(gsap, mobile);
+      }
 
       // Fonts change sizes: refresh once they're in.
       if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { ST.refresh(); });

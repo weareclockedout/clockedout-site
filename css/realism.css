@@ -1,0 +1,146 @@
+/* =====================================================================
+   REALISM DRAFT · loaded after styles.css
+   Same scenes, same story. Swaps the flat ink look for light, depth and
+   material: soft shadows instead of hard offset ones, thin edges instead
+   of thick black outlines, wood, fabric, glass and paper that catch light.
+   Remove this file's <link> (and js/realism.js) to go back.
+   ===================================================================== */
+
+:root {
+  --wood: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='140'%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .09' numOctaves='3' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .32 0 0 0 0 .22 0 0 0 0 .13 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='600' height='140' filter='url(%23w)'/%3E%3C/svg%3E");
+  --shadow-soft: 0 1px 2px rgba(22, 18, 15, .18), 0 6px 14px rgba(22, 18, 15, .16), 0 18px 40px rgba(22, 18, 15, .14);
+  --shadow-lift: 0 2px 3px rgba(22, 18, 15, .2), 0 12px 24px rgba(22, 18, 15, .2), 0 30px 60px rgba(22, 18, 15, .16);
+}
+
+/* ---------- Arrival: hazier, deeper, lit from the ceiling ---------- */
+.realism .arrival-pin::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  background:
+    radial-gradient(ellipse 70% 45% at 50% 38%, rgba(255, 250, 238, .22), transparent 70%),
+    radial-gradient(ellipse at 50% 50%, transparent 52%, rgba(22, 18, 15, .38) 100%);
+}
+.realism .arrival-copy, .realism .scroll-hint { z-index: 2; }
+.realism .office { filter: saturate(.85) contrast(1.04); }
+.realism .office.lit .tube { fill: #FFFDF8; filter: drop-shadow(0 0 6px rgba(255, 252, 240, .95)); }
+.realism .arrival-headline { text-shadow: 0 2px 30px rgba(241, 235, 223, .85); }
+.realism .scroll-hint span:first-child { border-radius: 3px; box-shadow: var(--shadow-soft); }
+
+/* ---------- Cubicle: fabric partition, wood desk, objects that sit on it ---------- */
+.realism .partition {
+  border-bottom: none;
+  background:
+    linear-gradient(rgba(255, 252, 246, .18), rgba(22, 18, 15, .1)),
+    var(--fabric), var(--fabric), var(--partition);
+  box-shadow: inset 0 1.2cqw 0 var(--rail), inset 0 calc(1.2cqw + 1px) 0 rgba(22, 18, 15, .25), inset 0 -2cqw 3cqw rgba(22, 18, 15, .12);
+}
+.realism .partition .seam { background: linear-gradient(90deg, rgba(22, 18, 15, .14), var(--partition-shade), rgba(255, 252, 246, .25)); }
+.realism .desk-top {
+  background:
+    linear-gradient(rgba(22, 18, 15, .22), transparent 18%),
+    linear-gradient(90deg, rgba(22, 18, 15, .08), transparent 30%, transparent 70%, rgba(22, 18, 15, .08)),
+    var(--wood), #D2BC97;
+}
+.realism .desk-front {
+  border-top: 1.1cqw solid #B79F78;
+  box-shadow: inset 0 1px 0 rgba(255, 252, 246, .35);
+  background: linear-gradient(#3b332c, #26211d);
+}
+.realism .stage-wrap { background: linear-gradient(var(--partition) 0 56%, #B79F78 56% 57%, #D2BC97 57% 84%, #26211d 84%); }
+.realism .scene-cubicle { background: #26211d; }
+.realism .shelf { border: none; background: linear-gradient(#EFE6D3, #CBBB9D); box-shadow: 0 .4cqw .8cqw rgba(22, 18, 15, .28); }
+
+.realism .obj svg { filter: drop-shadow(0 .25cqw .25cqw rgba(22, 18, 15, .25)) drop-shadow(0 .8cqw 1.2cqw rgba(22, 18, 15, .18)); }
+.realism .obj-chair svg { filter: drop-shadow(0 .6cqw 1cqw rgba(0, 0, 0, .35)); }
+.realism .obj-timesheet svg, .realism .obj-notepad svg { filter: drop-shadow(0 .15cqw .2cqw rgba(22, 18, 15, .25)); }
+
+/* Monitor glass: a faint reflection across the screen */
+.realism .screen::after, .realism .wake-screen::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(120deg, rgba(255, 255, 255, .13) 0 28%, transparent 28.5% 100%);
+}
+.realism .wake-screen::before { z-index: 2; }
+
+/* Sticky notes: real paper that curls at the bottom */
+.realism .note {
+  background: linear-gradient(170deg, #F7D560 0%, var(--sticky) 55%, #E5B93A 100%);
+  box-shadow: 0 .15cqw .2cqw rgba(22, 18, 15, .18), 0 .9cqw 1.1cqw -.4cqw rgba(22, 18, 15, .35);
+}
+.realism .note::before { background: linear-gradient(rgba(22, 18, 15, .07), rgba(22, 18, 15, 0)); }
+.realism .note--live { box-shadow: 0 .2cqw .3cqw rgba(22, 18, 15, .2), 0 1.3cqw 1.6cqw -.5cqw rgba(22, 18, 15, .42); }
+
+/* ---------- Welcome pack: kraft folder and paper with real weight ---------- */
+.realism .scene-welcome { background: linear-gradient(rgba(22, 18, 15, .06), transparent 30%, rgba(22, 18, 15, .1)), var(--wood), #D2BC97; }
+.realism .folder-back, .realism .folder-front {
+  border: 1px solid rgba(90, 66, 30, .45);
+  background: linear-gradient(160deg, rgba(255, 252, 246, .22), transparent 40%, rgba(22, 18, 15, .1)), var(--paper-grain), var(--kraft);
+}
+.realism .folder-back { background: linear-gradient(160deg, rgba(255, 252, 246, .1), rgba(22, 18, 15, .12)), var(--paper-grain), var(--kraft-shade); }
+.realism .folder-front { box-shadow: var(--shadow-lift); }
+.realism .folder-front::before { border: 1px solid rgba(90, 66, 30, .45); border-bottom: none; background: linear-gradient(rgba(255, 252, 246, .2), transparent), var(--kraft); }
+.realism .folder-label-card { border: none; box-shadow: var(--shadow-soft); font-weight: 400; }
+.realism .page {
+  border: none;
+  background: linear-gradient(175deg, #FBF8F1, #F1EBDF 60%, #E8E1D3), var(--paper-grain);
+  background-blend-mode: normal, multiply;
+  box-shadow: var(--shadow-lift);
+}
+.realism .page .footnote { border-top: 1px solid rgba(22, 18, 15, .3); }
+
+/* ---------- To-do: a real notepad and memo ---------- */
+.realism .scene-todo {
+  background:
+    linear-gradient(var(--partition) 0 62%, transparent 62%),
+    linear-gradient(rgba(22, 18, 15, .2), transparent 8%) 0 62% / 100% 38% no-repeat,
+    var(--wood), #D2BC97;
+}
+.realism .notepad-big {
+  border: none;
+  background-color: #F6F1E6;
+  box-shadow: var(--shadow-lift);
+}
+.realism .notepad-binding {
+  left: 0; right: 0; top: 0;
+  background: linear-gradient(#3a342f, #1d1916);
+  box-shadow: 0 2px 4px rgba(22, 18, 15, .35);
+}
+.realism .notepad-binding::before { background: radial-gradient(circle, #8f877d 0 3px, #5d554d 3.5px 4.5px, transparent 5px) 0 0 / 26px 12px repeat-x; }
+.realism .todo-item .box { border-width: 2px; border-color: rgba(22, 18, 15, .7); }
+.realism .memo { border: none; box-shadow: var(--shadow-soft); background: linear-gradient(175deg, #FBF8F1, #EDE6D8), var(--paper-grain); }
+.realism .memo-pin {
+  border: none;
+  background: radial-gradient(circle at 35% 30%, #ff6a5a, var(--red) 55%, #6e140e);
+  box-shadow: 1px 3px 4px rgba(22, 18, 15, .45);
+}
+.realism .memo-paper { border: none; box-shadow: var(--shadow-lift); }
+
+/* ---------- Monitor wakes up ---------- */
+.realism .scene-wake { background: radial-gradient(ellipse at 50% 40%, rgba(255, 252, 246, .25), transparent 65%), var(--fabric), var(--fabric), var(--partition); }
+.realism .wake-monitor svg { filter: drop-shadow(0 18px 30px rgba(22, 18, 15, .3)); }
+.realism .wake-screen.is-on { background: linear-gradient(160deg, #FBF8F1, #EEE8DB); box-shadow: inset 0 0 40px rgba(22, 18, 15, .12); }
+
+/* ---------- Inner Circle: a real app window, not a cartoon one ---------- */
+.realism .scene-register { background: linear-gradient(#E9E2D4, #DED5C4); }
+.realism .window { border: none; border-radius: 10px; overflow: hidden; box-shadow: var(--shadow-lift); }
+.realism .titlebar { background: linear-gradient(#3a342f, #1f1b18); }
+.realism .input, .realism .select { border-width: 1px; border-color: rgba(22, 18, 15, .45); border-radius: 6px; background-color: #FFFDF9; box-shadow: inset 0 1px 2px rgba(22, 18, 15, .08); }
+.realism .input:focus, .realism .select:focus { box-shadow: 0 0 0 3px rgba(169, 191, 91, .6); border-color: var(--night); }
+.realism .choice span { border-width: 1px; border-color: rgba(22, 18, 15, .45); border-radius: 6px; background: #FFFDF9; }
+.realism .btn { border-radius: 6px; box-shadow: 0 2px 4px rgba(22, 18, 15, .25), 0 8px 18px rgba(22, 18, 15, .18); }
+.realism .btn:hover { transform: translateY(-1px); box-shadow: 0 3px 6px rgba(22, 18, 15, .25), 0 12px 24px rgba(22, 18, 15, .2); }
+.realism .btn:active { transform: translateY(1px); box-shadow: 0 1px 2px rgba(22, 18, 15, .3); }
+
+/* ---------- Ending: time sheet on a wooden desk ---------- */
+.realism .scene-ending { background: radial-gradient(ellipse at 45% 40%, rgba(255, 252, 246, .25), transparent 70%), var(--wood), #D2BC97; }
+.realism .ts-big svg { filter: drop-shadow(0 2px 2px rgba(22, 18, 15, .2)) drop-shadow(0 14px 24px rgba(22, 18, 15, .22)); }
+.realism .stamp-big svg, .realism .hand svg { filter: drop-shadow(0 10px 14px rgba(22, 18, 15, .3)); }
+.realism .footer { border-top: 1px solid rgba(22, 18, 15, .2); }
+
+/* ---------- HUD: soft, not cartoon ---------- */
+.realism .hud-btn, .realism .hourglass { border: 1px solid rgba(22, 18, 15, .25); box-shadow: 0 2px 6px rgba(22, 18, 15, .18); background: rgba(251, 248, 241, .92); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+
+/* Shadows (filters) lift the monitor drawings into their own layer:
+   keep the screens' contents above them. */
+.realism .screen, .realism .wake-screen { z-index: 1; }
+
+/* The dashed "memo goes here" outline reads as a sketch; hide it. */
+.realism .memo-spot:empty::before { display: none; }

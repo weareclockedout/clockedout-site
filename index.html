@@ -26,6 +26,8 @@
   <link rel="preload" href="assets/fonts/space-mono-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/permanent-marker-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/realism.css">
+  <link rel="stylesheet" href="css/hyper.css">
   <script>document.documentElement.className += " js";</script>
 </head>
 <body>
@@ -79,6 +81,10 @@
     <!-- ===================== SCENE 1 · ARRIVAL ===================== -->
     <section class="scene scene-arrival" id="arrival" aria-labelledby="arrival-title">
       <div class="arrival-pin">
+        <div class="photo-plate" id="photoPlate" aria-hidden="true">
+          <div class="pframe f-office"><div class="cam" id="photoCam"><picture><source media="(max-aspect-ratio: 3/4)" srcset="assets/photo/office-tall.jpg"><img src="assets/photo/office-wide.jpg" alt="" fetchpriority="high"></picture></div></div>
+          <div class="photo-fade" id="photoFade"></div>
+        </div>
         <svg id="office" class="office" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
 <defs><radialGradient id="tubeGlow" cx="50%" cy="0%" r="70%"><stop offset="0" stop-color="#FBF8F2" stop-opacity=".9"/><stop offset="1" stop-color="#FBF8F2" stop-opacity="0"/></radialGradient><clipPath id="ceilClip"><rect x="0" y="0" width="1600" height="200"/></clipPath><clipPath id="floorClip"><rect x="0" y="330" width="1600" height="570"/></clipPath></defs>
 <g id="officeCam">
@@ -604,6 +610,7 @@
     <style>.hud,.scroll-hint{display:none}</style>
   </noscript>
 
+  <script src="js/realism.js"></script>
   <script src="js/content.js"></script>
   <script src="js/utils.js"></script>
   <script src="vendor/gsap.min.js" defer></script>
@@ -611,5 +618,6 @@
   <script src="js/timer.js" defer></script>
   <script src="js/main.js" defer></script>
   <script src="js/register.js" defer></script>
+  <script src="js/hyper.js" defer></script>
 </body>
 </html>
