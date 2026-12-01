@@ -609,12 +609,12 @@ html.is-locked, html.is-locked body { overflow: hidden !important; height: 100%;
 @keyframes coinSpin { from { transform: rotateX(10deg) rotateY(0); } to { transform: rotateX(10deg) rotateY(360deg); } }
 .css-coin-face {
   position: absolute; inset: 0; border-radius: 50%; backface-visibility: hidden;
-  background: url("../assets/logo/coin-face-1024.jpg") 50% 50.6% / 137% auto no-repeat, var(--night);
-  box-shadow: inset 0 0 0 4px #D9B23F, inset 0 0 0 7px var(--night);
+  background: url("../assets/logo/coin-face-red-1024.jpg") 50% 50% / 140% auto no-repeat, var(--receipt);
+  box-shadow: inset 0 0 0 4px var(--red), inset 0 0 0 7px var(--night);
 }
 .css-coin-front { transform: translateZ(7px); }
 .css-coin-back { transform: rotateY(180deg) translateZ(7px); }
-.css-coin-edge { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, #B8902C 0 70%, #8C6A1E 71%); transform: translateZ(0); }
+.css-coin-edge { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, #3a3330 0 70%, #1c1816 71%); transform: translateZ(0); }
 
 /* ---------------------------------------------------------------------
    TABLET · bigger sticky notes, monitor a little lower

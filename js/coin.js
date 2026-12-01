@@ -1,13 +1,14 @@
 /* The 3D Clocked Out coin (Three.js, loaded only near the end of the
-   3 minutes). Both faces carry coin-face.png cropped to the stamp ring;
-   the back face is not mirrored. The rim has fine vertical ridges. */
+   10 minutes). Both faces carry the cream / black / red stamp logo,
+   cropped to its ring; the back face is not mirrored. The rim is black
+   lacquered metal with fine vertical ridges and a thin red lip. */
 import * as THREE from "../vendor/three.module.min.js";
 
-const FACE_URL = new URL("../assets/logo/coin-face-1024.jpg", import.meta.url).href;
+const FACE_URL = new URL("../assets/logo/coin-face-red-1024.jpg", import.meta.url).href;
 
-// Where the stamp ring sits in coin-face.png (fractions of the image).
-const RING_RADIUS = 0.366;     // radius of the outer ring edge
-const RING_CENTER = [0.5, 0.494]; // centre, measured from the bottom-left (UV space)
+// Where the stamp ring sits in coin-face-red-1024.jpg (fractions of the image).
+const RING_RADIUS = 0.357;      // radius of the outer ring edge
+const RING_CENTER = [0.5, 0.5005]; // centre, measured from the bottom-left (UV space)
 
 let faceTexture = null;
 
@@ -66,7 +67,7 @@ function studioEnvironment(renderer) {
   };
   panel(8, 3, [-5, 6, 5], 3.2);
   panel(3, 8, [7, 1, 4], 2.0);
-  panel(10, 2, [0, -7, 3], 0.9, 0xf2c94c);
+  panel(10, 2, [0, -7, 3], 0.9, 0xb4281e);
   panel(6, 6, [0, 2, -9], 1.2);
   const pmrem = new THREE.PMREMGenerator(renderer);
   const rt = pmrem.fromScene(env, 0.04);
@@ -112,10 +113,11 @@ export function mount(container, { reduced = false } = {}) {
   rimGeo.rotateX(Math.PI / 2); // coin axis now points at the camera (z)
 
   const ridges = ridgeNormalMap();
-  const gold = new THREE.MeshStandardMaterial({
-    color: 0xe2b845, metalness: 0.92, roughness: 0.3,
+  const gold = new THREE.MeshStandardMaterial({ // (kept the name: it's the rim metal, now black lacquer)
+    color: 0x2a2421, metalness: 0.8, roughness: 0.3,
     normalMap: ridges, normalScale: new THREE.Vector2(1.1, 1.1)
   });
+  const lipMat = new THREE.MeshStandardMaterial({ color: 0xb4281e, metalness: 0.55, roughness: 0.35 });
   const rim = new THREE.Mesh(rimGeo, gold);
 
   const faceR = R - B - 0.01;
@@ -126,10 +128,10 @@ export function mount(container, { reduced = false } = {}) {
   back.rotation.y = Math.PI;               // faces backwards, reads the right way round
   back.position.z = -T / 2 - 0.0005;
 
-  // a thin gold lip around each face
+  // a thin red lip around each face
   const lipGeo = new THREE.RingGeometry(faceR - 0.012, R - B + 0.004, 128);
-  const lipF = new THREE.Mesh(lipGeo, gold); lipF.position.z = T / 2 + 0.001;
-  const lipB = new THREE.Mesh(lipGeo, gold); lipB.rotation.y = Math.PI; lipB.position.z = -T / 2 - 0.001;
+  const lipF = new THREE.Mesh(lipGeo, lipMat); lipF.position.z = T / 2 + 0.001;
+  const lipB = new THREE.Mesh(lipGeo, lipMat); lipB.rotation.y = Math.PI; lipB.position.z = -T / 2 - 0.001;
 
   const coin = new THREE.Group();
   coin.add(rim, front, back, lipF, lipB);
