@@ -27,6 +27,20 @@
     if (/^https?:/.test(ig.href) && C.settings.INSTAGRAM_URL !== "#") ig.target = "_blank";
   }
 
+  /* ---------- Join button: straight to the form, no scrolling through the scenes ---------- */
+  var joinBtn = $("#joinBtn");
+  if (joinBtn) {
+    if (!CO.registrationOpen()) joinBtn.hidden = true;
+    joinBtn.addEventListener("click", function (e) {
+      var target = document.getElementById("inner-circle");
+      if (!target) return;
+      e.preventDefault();
+      var y = target.getBoundingClientRect().top + window.pageYOffset;
+      try { window.scrollTo({ top: y, behavior: "instant" }); } catch (er) { window.scrollTo(0, y); }
+      target.focus({ preventScroll: true });
+    });
+  }
+
   /* ---------- Debug badge (preview links only) ---------- */
   if (CO.debug.allowed && (CO.debug.date || CO.debug.timer)) {
     var badge = $("#debugBadge");

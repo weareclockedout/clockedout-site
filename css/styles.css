@@ -103,6 +103,22 @@ a { color: inherit; }
   background: var(--receipt); border: 2px solid var(--night); border-radius: 10px;
   box-shadow: 2px 2px 0 var(--night); cursor: pointer; padding: 0;
 }
+/* Join button: jumps straight to the Inner Circle form, skipping the scenes */
+.hud-join {
+  height: 40px; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px;
+  background: var(--red); color: var(--receipt); border-radius: 10px; text-decoration: none;
+  font-family: var(--f-mono); font-weight: 700; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(22, 18, 15, .3); transition: transform .12s ease, background .12s ease;
+}
+.hud-join::after { content: "\2192"; }
+.hud-join:hover { transform: translateY(-1px); background: #9c2117; }
+.hud-join[hidden] { display: none; }
+.hud-join .join-short { display: none; }
+@media (max-width: 520px) {
+  .hud-join { padding: 0 12px; }
+  .hud-join .join-long { display: none; }
+  .hud-join .join-short { display: inline; }
+}
 .hud-btn { width: 40px; height: 40px; display: grid; place-items: center; color: var(--night); }
 .hud-btn svg { width: 22px; height: 22px; }
 .sound-toggle .wave { display: none; }
@@ -636,8 +652,10 @@ html.is-locked, html.is-locked body { overflow: hidden !important; height: 100%;
    --------------------------------------------------------------------- */
 @media (max-width: 760px) {
   body { font-size: 16px; }
-  .loc-label { margin: 0 140px 12px 0; font-size: 11px; }
-  .arrival-copy { text-align: left; }
+  /* the top-right buttons (Join, sound, hourglass) take the first row;
+     the location label starts below them */
+  .loc-label { margin: 0 0 12px; font-size: 11px; }
+  .arrival-copy { text-align: left; padding-top: calc(max(12px, env(safe-area-inset-top)) + 54px); }
   .arrival-headline { margin: 0; max-width: 10ch; }
 
   .stage-wrap { background: linear-gradient(var(--partition) 0 40%, var(--desk) 40% 99%, var(--ink-soft) 99%); }

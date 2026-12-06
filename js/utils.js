@@ -100,6 +100,12 @@
     return null;
   }
 
+  /* ---------- Inner Circle sign-ups: open until REGISTRATION_CLOSES (00:00 Jeddah) ---------- */
+  function registrationOpen(ms) {
+    var close = S.REGISTRATION_CLOSES;
+    return !close || (ms == null ? now() : ms) < midnight(close);
+  }
+
   /* ---------- Storage (every call wrapped; storage can be blocked) ---------- */
   var store = {
     get: function (k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } },
@@ -183,7 +189,7 @@
     content: C, settings: S, debug: debug,
     now: now, midnight: midnight, todayYMD: todayYMD,
     fmtDayMonth: fmtDayMonth, fmtDayMonthYear: fmtDayMonthYear, fmtFull: fmtFull, fmtTime: fmtTime, fmtDater: fmtDater,
-    chapterStates: chapterStates, nextChapter: nextChapter, nextEvent: nextEvent,
+    chapterStates: chapterStates, nextChapter: nextChapter, nextEvent: nextEvent, registrationOpen: registrationOpen,
     store: store, reducedMotion: reducedMotion, sound: sound, pad: pad
   };
 })();

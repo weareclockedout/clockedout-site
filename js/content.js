@@ -27,6 +27,11 @@ window.CLOCKED_OUT = {
 
     // Where the Inner Circle form sends its answers (JSON).
     // Leave empty and the form shows "Inner Circle opens soon" instead.
+    // The Inner Circle form closes at 00:00 Jeddah time on this date, so
+    // the last day to sign up is the day before (16 Dec). After that the
+    // form shows the "registration is closed" note and the Join button goes.
+    REGISTRATION_CLOSES: "2026-12-17",
+
     REGISTRATION_ENDPOINT: "https://script.google.com/macros/s/AKfycbz2QDq7_JSNAd7JW1UklbUXU7wzY8RSncKTWFyHa96YUVl7I4p3iIYqArjZO8VgYqA/exec",
 
     // [DRAFT] Placeholder until the handle is final.
@@ -62,25 +67,25 @@ window.CLOCKED_OUT = {
     {
       number: 2,
       date: "2026-12-16",
-      title: "Brainstorm",
-      teaser: "Tell us what you want.", // [PROPOSED]
-      todo: "Chapter 2: Brainstorm what you want to see",
+      title: "Inner Circle Closes",
+      teaser: "Last call to join.",  // [PROPOSED]
+      todo: "Chapter 2: Inner Circle registration closes",
       hasContent: false
     },
     {
       number: 3,
-      date: "2026-12-26",
-      title: "The Announcement",
-      teaser: "The event drops.",  // [PROPOSED]
-      todo: "Chapter 3: The event is announced",
+      date: "2027-01-01",          // same day as the members meeting below
+      title: "Members Meet",
+      teaser: "Inner Circle only.", // [PROPOSED]
+      todo: "Chapter 3: Members meet to brainstorm what you want to see",
       hasContent: false
     },
     {
       number: 4,
-      date: "2027-01-06",          // same day as the first event below
-      title: "Launch Event",
-      teaser: "Show face.",        // [PROPOSED]
-      todo: "Chapter 4: The launch event",
+      date: "2027-01-06",
+      title: "The Announcement",
+      teaser: "The event drops.",  // [PROPOSED]
+      todo: "Chapter 4: The event is announced",
       hasContent: false
     }
   ],
@@ -92,11 +97,11 @@ window.CLOCKED_OUT = {
      ------------------------------------------------------------------- */
   events: [
     {
-      date: "2027-01-06",
-      name: "First event",
-      todo: "First event", // [DRAFT] line on the to-do list
-      onTodo: false,       // Chapter 4 already covers this day on the to-do list
-      tba: true            // details still to come: shows "TBA" and stays unticked
+      date: "2027-01-01",
+      name: "Members meeting",
+      todo: "Members meet", // [DRAFT] line on the to-do list
+      onTodo: false,       // Chapter 3 already covers this day on the to-do list
+      tba: true            // details still to come
     }
   ],
 
@@ -209,7 +214,11 @@ window.CLOCKED_OUT = {
       submit: "Count me in", // [DRAFT]
       sending: "Sending…", // [DRAFT]
       successStampLabel: "INNER CIRCLE",
-      success: "You're in. We'll message you on WhatsApp before our first event on {date}.", // [DRAFT]
+      success: "You're in. We'll message you on WhatsApp before the members meet on {date}.", // [DRAFT]
+      closedAfterNotice: "Inner Circle registration is closed.", // shown after REGISTRATION_CLOSES
+      closedAfterSub: "Thanks to everyone who joined. Members meet on 1 Jan.", // [DRAFT]
+      joinButton: "Join the Inner Circle", // top-right button (computers)
+      joinButtonShort: "Join",             // top-right button (phones)
       successNoEvent: "You're in. We'll message you on WhatsApp before the next one.", // [DRAFT] when no event date is set
       memberPrefix: "Member #", // shown only if the backend returns a number
       fields: {

@@ -77,7 +77,14 @@
       '<p class="form-status" id="icStatus" role="status" aria-live="polite"></p></div>' +
     "</form>";
 
-  var closedHTML = '<div class="ic-closed" role="status"><strong>' + esc(IC.closedNotice) + '</strong>' + esc(IC.closedSub) + "</div>";
+  if (!CO.registrationOpen()) {
+    // Sign-ups have closed for this round.
+    mountEl.innerHTML = '<div class="ic-closed" role="status"><strong>' + esc(IC.closedAfterNotice) + '</strong>' + esc(IC.closedAfterSub) + "</div>";
+    CO.store.remove(DRAFT_KEY);
+    return;
+  }
+
+  var closedHTML ='<div class="ic-closed" role="status"><strong>' + esc(IC.closedNotice) + '</strong>' + esc(IC.closedSub) + "</div>";
 
   if (!ENDPOINT) {
     // No backend yet: say so. On preview links the form is still shown below
