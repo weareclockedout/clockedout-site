@@ -9,9 +9,7 @@ module.exports = {
     "title": "House Rules",
     "heading": "HOUSE RULES: CHAPTER 1",
     "items": [
-      "Come with an open mind.",
       "Give us feedback and suggestions for the next events.",
-      "Be present.",
       "Let us know if you're bringing a plus one."
     ]
   }
