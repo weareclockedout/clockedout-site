@@ -164,19 +164,17 @@ window.CLOCKED_OUT = {
         {
           heading: "Our story",
           body: [
-            "I've lived in cities on a few different continents, and each one did something better than the rest. I always wanted to bring those bits home.",
-            "Turns out I'm not the only one. Friends move abroad, come back years later, and say the same thing: \"I miss the life I had out there.\" So why not bring it here? Share it, and find the people who love it too.",
-            "It quietly bugs me when people talk about home like it's somewhere to escape. What you picked up out there is exactly what this city needs. Bring it back, add it in, and we all move forward.",
-            "And to everyone on the 9-to-5: same. I've never been able to sit at a desk all day and call that a life. Office hours shouldn't run everything. There's more to the week than waiting for the weekend."
+            "Every city has something that makes it special. A certain energy, a culture, a way of bringing people together. Across the world, people experience different ways of living, connecting, and making the most of life. We believe the best of those experiences shouldn’t stay elsewhere. They should be brought home.",
+            "Turns out, people are looking for more than just places to go. They’re looking for people to meet, experiences to share, and a community to belong to. So why not create it here? Bring new ideas to life, create meaningful moments, and make our city feel a little more alive."
           ]
         },
         {
-          // [PROPOSED] reworded from the founder's notes, 1 Dec
+          // Founder's wording, 6 Dec
           heading: "Our mission",
           body: [
-            "Get people exploring their own city, and make Jeddah feel more alive while we're at it. Easy plans, light on time, money and effort, with new people every time.",
-            "Home shouldn't feel like the place you're waiting to leave. A lot of what people go abroad for is ten minutes away, with people you haven't met yet.",
-            "We hand the spotlight to the unsung ones: the makers, the hobbyists, the people who quietly know a lot about one thing. They share their craft, we all learn something, and a culture grows inside the culture, layer by layer."
+            "We believe home isn’t somewhere to escape from. It’s somewhere to keep building, exploring, and experiencing. And life shouldn’t revolve around the 9-to-5, waiting for the weekend. There should always be something to look forward to, someone new to meet, and a reason to step outside the routine.",
+            "We’re here to bring people together, create experiences worth remembering, and build a community that makes life beyond the everyday feel extraordinary.",
+            "Because the best experiences aren’t just the ones we have. They’re the ones we share."
           ]
         },
         {
