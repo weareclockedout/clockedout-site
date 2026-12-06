@@ -225,7 +225,7 @@ window.CLOCKED_OUT = {
         email: { label: "Email", placeholder: "" },
         city: { label: "City", placeholder: "Jeddah" },
         dayEnds: {
-          label: "When does your day actually end?",
+          label: "When does your work day actually end?",
           // [DRAFT]
           options: ["Before 3pm", "3 to 4pm", "4 to 5pm", "5 to 6pm", "6 to 7pm", "After 7pm", "It changes every day"]
         },
