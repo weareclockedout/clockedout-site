@@ -34,8 +34,7 @@ window.CLOCKED_OUT = {
 
     REGISTRATION_ENDPOINT: "https://script.google.com/macros/s/AKfycbz2QDq7_JSNAd7JW1UklbUXU7wzY8RSncKTWFyHa96YUVl7I4p3iIYqArjZO8VgYqA/exec",
 
-    // [DRAFT] Placeholder until the handle is final.
-    INSTAGRAM_URL: "#",
+    INSTAGRAM_URL: "https://www.instagram.com/weare.clockedout/",
 
     TIMEZONE: "Asia/Riyadh",
 
