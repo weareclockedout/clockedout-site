@@ -46,7 +46,7 @@
       '<p class="field-error" id="err-email" aria-live="polite"></p></div>' +
 
       '<div class="field" data-field="city"><label for="ic-city">' + esc(F.city.label) + '</label>' +
-      '<input class="input" id="ic-city" name="city" type="text" autocomplete="address-level2" placeholder="' + esc(F.city.placeholder) + '" maxlength="60"></div>' +
+      '<input class="input" id="ic-city" name="city" type="text" autocomplete="address-level2" placeholder="' + esc(F.city.placeholder) + '" maxlength="100"></div>' +
 
       '<div class="field" data-field="dayEnds"><label for="ic-dayEnds">' + esc(F.dayEnds.label) + '</label>' +
       '<select class="select" id="ic-dayEnds" name="dayEnds">' + options(F.dayEnds.options) + '</select></div>' +

@@ -223,7 +223,7 @@ window.CLOCKED_OUT = {
         fullName: { label: "Full name", placeholder: "" },
         whatsapp: { label: "WhatsApp number", placeholder: "+966 5X XXX XXXX" },
         email: { label: "Email", placeholder: "" },
-        city: { label: "City", placeholder: "Jeddah" },
+        city: { label: "Which city are you based in? (can be more than one)", placeholder: "e.g. Riyadh / Jeddah" },
         dayEnds: {
           label: "When does your work day actually end?",
           // [DRAFT]
