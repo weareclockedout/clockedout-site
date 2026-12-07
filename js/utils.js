@@ -72,12 +72,19 @@
   }
 
   /* ---------- Chapters ---------- */
+  // A chapter with no date yet (date: null) shows "TBA", stays upcoming and goes last.
+  function byDate(a, b) {
+    if (!a.date || !b.date) return a.date ? -1 : (b.date ? 1 : 0);
+    return a.date < b.date ? -1 : 1;
+  }
   function chapterStates(ms) {
     var t = ms == null ? now() : ms;
-    var list = C.chapters.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+    var list = C.chapters.slice().sort(byDate);
     return list.map(function (ch, i) {
+      if (!ch.date) return Object.assign({}, ch, { state: "upcoming", label: "TBA", undated: true });
       var start = midnight(ch.date);
-      var next = list[i + 1] ? midnight(list[i + 1].date) : Infinity;
+      var nx = list[i + 1];
+      var next = nx && nx.date ? midnight(nx.date) : Infinity;
       var state = t < start ? "upcoming" : (t < next ? "live" : "past");
       return Object.assign({}, ch, { state: state, label: fmtDayMonth(ch.date) });
     });
@@ -85,7 +92,7 @@
   function nextChapter(ms) {
     var t = ms == null ? now() : ms;
     var states = chapterStates(t);
-    for (var i = 0; i < states.length; i++) if (midnight(states[i].date) > t) return states[i];
+    for (var i = 0; i < states.length; i++) if (states[i].date && midnight(states[i].date) > t) return states[i];
     return null;
   }
 
@@ -189,7 +196,7 @@
     content: C, settings: S, debug: debug,
     now: now, midnight: midnight, todayYMD: todayYMD,
     fmtDayMonth: fmtDayMonth, fmtDayMonthYear: fmtDayMonthYear, fmtFull: fmtFull, fmtTime: fmtTime, fmtDater: fmtDater,
-    chapterStates: chapterStates, nextChapter: nextChapter, nextEvent: nextEvent, registrationOpen: registrationOpen,
+    chapterStates: chapterStates, byDate: byDate, nextChapter: nextChapter, nextEvent: nextEvent, registrationOpen: registrationOpen,
     store: store, reducedMotion: reducedMotion, sound: sound, pad: pad
   };
 })();

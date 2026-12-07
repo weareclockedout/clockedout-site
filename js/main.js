@@ -82,7 +82,7 @@
         '<span class="note-date" aria-hidden="true">' + esc(ch.label) + '</span>' +
         '<span class="note-ch">Chapter ' + ch.number + '</span>' +
         '<span class="note-teaser">' + esc(ch.teaser) + '</span>' +
-        '<span class="sr-only">Announced on ' + esc(ch.label) + '</span>';
+        '<span class="sr-only">' + (ch.undated ? "Date to be announced" : "Announced on " + esc(ch.label)) + '</span>';
     } else {
       var namedYet = ch.title && ch.title !== "Chapter " + ch.number;
       var body =
@@ -106,7 +106,7 @@
     return { todo: ev.todo || ev.name, date: ev.date, label: CO.fmtDayMonthYear(ev.date), tba: ev.tba,
       state: CO.midnight(ev.date) <= CO.now() ? "past" : "upcoming" };
   });
-  var todoItems = states.concat(eventItems).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+  var todoItems = states.concat(eventItems).sort(CO.byDate);
   todoList.innerHTML = todoItems.map(function (ch) {
     var done = ch.state !== "upcoming" && !ch.tba;
     var text = esc(ch.todo), sub = "";
@@ -116,7 +116,7 @@
     }
     return '<li class="todo-item' + (done ? " is-done" : "") + '">' +
       '<span class="box" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M6 22 L16 32 L36 4"/></svg></span>' +
-      '<span><span class="todo-text">' + text + '</span> <span class="todo-date">· ' + esc(ch.label) + (ch.tba ? " · TBA" : "") + '</span>' +
+      '<span><span class="todo-text">' + text + '</span> <span class="todo-date">· ' + esc(ch.label) + (ch.tba && !ch.undated ? " · TBA" : "") + '</span>' +
       (done ? '<span class="sr-only"> (done)</span>' : "") + sub + '</span></li>';
   }).join("");
 
