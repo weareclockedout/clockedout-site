@@ -67,26 +67,18 @@ window.CLOCKED_OUT = {
     },
     {
       number: 2,
-      date: "2026-12-16",
-      title: "The Announcement",
-      teaser: "Big news drops.",   // [PROPOSED]
-      todo: "Chapter 2: An announcement",
+      date: "2027-01-06",
+      title: "Inner Circle Closes",
+      teaser: "Last day to join the Inner Circle.", // [PROPOSED]
+      todo: "Chapter 2: Last day to join the Inner Circle",
       hasContent: false
     },
     {
       number: 3,
-      date: "2027-01-06",
-      title: "Inner Circle Closes",
-      teaser: "Last day to join.", // [PROPOSED]
-      todo: "Chapter 3: Last day to join the Inner Circle",
-      hasContent: false
-    },
-    {
-      number: 4,
-      date: null,                  // event day still TBA: add the date here once it's set
-      title: "The Event",
-      teaser: "The event.",        // [PROPOSED]
-      todo: "Chapter 4: The event",
+      date: null,                  // still TBA: add the date here once it's set
+      title: "Chapter 3",
+      teaser: "Coming soon.",      // [PROPOSED]
+      todo: "Chapter 3",
       hasContent: false
     }
   ],
