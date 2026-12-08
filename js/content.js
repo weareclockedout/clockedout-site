@@ -216,7 +216,7 @@ window.CLOCKED_OUT = {
           // [DRAFT]
           options: ["Before 3pm", "3 to 4pm", "4 to 5pm", "5 to 6pm", "6 to 7pm", "After 7pm", "It changes every day"]
         },
-        wantToTry: { label: "One thing you've always wanted to try in Jeddah?", placeholder: "" },
+        wantToTry: { label: "One thing you've always wanted to try?", placeholder: "" },
         comingAlone: {
           label: "Coming alone?",
           options: ["Yes", "With a friend"],
