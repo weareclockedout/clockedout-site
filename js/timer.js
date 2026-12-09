@@ -37,10 +37,11 @@
   }
 
   function prepareCoin() {
-    if (!coinPrep) {
-      coinPrep = import("./coin.js").then(function (m) { return m.prepare().then(function () { return m; }); })
-        .catch(function (e) { if (window.console) console.warn("3D coin unavailable:", e); return null; });
-    }
+    if (coinPrep !== null) return coinPrep; // decided once: a video URL, or false for the CSS coin
+    var v = $("coinVideo");
+    var src = (v && CO.coinVideoSrc(v)) || false;
+    coinPrep = src;
+    if (src) { v.preload = "auto"; v.src = src; v.load(); }
     return coinPrep;
   }
 
@@ -106,22 +107,9 @@
   }
 
   function mountCoin() {
-    var wrap = $("coinWrap"), cssCoin = $("cssCoin");
-    var reduced = CO.reducedMotion();
-    if (!hasWebGL()) return; // the CSS coin is already showing
-    prepareCoin().then(function (m) {
-      if (!m) return;
-      var ok = false;
-      try { ok = m.mount(wrap, { reduced: reduced }); } catch (e) { ok = false; }
-      if (ok) cssCoin.hidden = true;
-    });
-  }
-
-  function hasWebGL() {
-    try {
-      var c = document.createElement("canvas");
-      return !!(window.WebGLRenderingContext && (c.getContext("webgl2") || c.getContext("webgl")));
-    } catch (e) { return false; }
+    var v = $("coinVideo"), cssCoin = $("cssCoin");
+    if (!v || !prepareCoin()) return; // the CSS coin is already showing
+    CO.playCoin(v, function () { cssCoin.hidden = true; });
   }
 
   /* ---------- start ---------- */

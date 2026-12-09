@@ -192,7 +192,26 @@
     return api;
   })();
 
+  /* ---------- The spinning coin (a rendered 3D loop with a transparent background) ----------
+     HEVC for Safari, VP9 WebM everywhere else; null if neither plays (callers keep the flat stamp). */
+  function coinVideoSrc(v) {
+    var ua = navigator.userAgent;
+    var safari = /Safari\//.test(ua) && !/(Chrome|Chromium|CriOS|FxiOS|EdgiOS|Edg|OPR|Android)\//.test(ua);
+    if (safari && v.canPlayType('video/mp4; codecs="hvc1"')) return "assets/coin/coin-spin-hevc.mp4";
+    if (v.canPlayType('video/webm; codecs="vp09.00.10.08"') || v.canPlayType('video/webm; codecs="vp9"')) return "assets/coin/coin-spin.webm";
+    return null;
+  }
+
+  // Start a coin video; onShow runs once it is really playing. Reduce motion: a slow drift.
+  function playCoin(v, onShow) {
+    v.addEventListener("playing", function () { v.hidden = false; if (onShow) onShow(); }, { once: true });
+    if (reducedMotion()) { v.defaultPlaybackRate = 0.15; v.playbackRate = 0.15; }
+    var p = v.play();
+    if (p && p.catch) p.catch(function () { /* autoplay refused: the fallback stays */ });
+  }
+
   window.CO = {
+    coinVideoSrc: coinVideoSrc, playCoin: playCoin,
     content: C, settings: S, debug: debug,
     now: now, midnight: midnight, todayYMD: todayYMD,
     fmtDayMonth: fmtDayMonth, fmtDayMonthYear: fmtDayMonthYear, fmtFull: fmtFull, fmtTime: fmtTime, fmtDater: fmtDater,

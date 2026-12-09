@@ -277,10 +277,17 @@
     box.setAttribute("tabindex", "-1");
     box.setAttribute("role", "status");
     box.innerHTML =
-      '<div class="stamp-hit stamp-land"><img src="assets/logo/stamp-red-600.jpg" width="600" height="600" alt="The Clocked Out stamp"></div>' +
+      '<div class="stamp-hit stamp-land"><img src="assets/logo/stamp-red-600.jpg" width="600" height="600" alt="The Clocked Out stamp">' +
+      '<video class="stamp-coin" muted loop playsinline disablepictureinpicture preload="auto" aria-hidden="true" hidden></video></div>' +
       '<span class="stamp-label stamp-land">' + esc(IC.successStampLabel) + " · " + esc(CO.fmtFull()) + "</span>" +
       "<p>" + esc(successLine()) + "</p>" + memberLine;
     form.replaceWith(box);
+    // The stamp becomes the spinning 3D coin once its video is playing.
+    var coin = box.querySelector(".stamp-coin"), src = CO.coinVideoSrc(coin);
+    if (src) {
+      coin.src = src;
+      CO.playCoin(coin, function () { box.querySelector(".stamp-hit").classList.add("has-coin"); });
+    }
     box.focus({ preventScroll: false });
     CO.sound.thud();
   }

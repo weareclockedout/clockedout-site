@@ -12,7 +12,7 @@ js/content.js       ALL copy, dates, chapters, souvenirs and settings  ← edit 
 js/utils.js         Jeddah time, debug parameters, safe storage, sound
 js/main.js          scenes, scroll timeline, sticky notes, to-do list, souvenirs
 js/timer.js         hourglass + clock-out blackout
-js/coin.js          Three.js coin (only loaded in the last minute)
+assets/coin/         the rendered 3D coin spin (WebM + HEVC with transparency; Blender source in ../clockedout-coin)
 js/register.js      Inner Circle form
 api/chapter.js      sends a chapter's text only once its date has arrived
 api/_chapters.js    the chapter texts themselves (never sent before their date)
@@ -27,7 +27,6 @@ dev-server.py       local preview (not deployed)
 |---|---|---|
 | GSAP | 3.13.0 | `vendor/gsap.min.js` |
 | GSAP ScrollTrigger | 3.13.0 | `vendor/ScrollTrigger.min.js` |
-| Three.js | 0.170.0 (r170) | `vendor/three.module.min.js` |
 
 Fonts are self-hosted in `assets/fonts/` (Latin subset): Anton, Archivo (variable),
 Space Mono 400/700, Permanent Marker. All four are under the SIL Open Font License.
@@ -143,7 +142,7 @@ back to "Inner Circle opens soon".
 
 - **Reduce motion:** no pinned scenes; every scene shows its finished state with a
   gentle fade. The coin turns very slowly.
-- **No WebGL:** the coin is a CSS 3D coin built from the same image.
+- **Video can't play:** the coin is a CSS 3D coin built from the logo image.
 - **Animation library fails to load:** the same calm version as reduce motion.
 - **Storage blocked:** drafts and per-day lockout simply don't persist. Nothing breaks.
 - **Sound** is off by default. The toggle sits next to the hourglass.
