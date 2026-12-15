@@ -1,0 +1,176 @@
+/* =====================================================================
+   OUT OF POCKET · the card box on the desk (scene 2).
+   A real CSS 3D box: the lime lid slides up off the blue base, is set
+   down beside it, and the three decks rise out of the box.
+   Built by js/oop-box.js inside .stage. Every size is in em, so the
+   whole object scales from one font-size; the camera (perspective-origin)
+   is the photo's own vanishing point, so it sits in the room correctly.
+   ===================================================================== */
+
+.oop {
+  /* where the box touches the desk, in % of the stage, and the photo's vanishing point */
+  --X: 65.6; --Y: 78.5; --vx: 46; --vy: 52;
+  --hq: .625cqw;                           /* 1% of stage height, in cqw (16:10) */
+  --lx: 11.4em; --lz: -3.5em; --lr: -10deg; --tilt: -11deg; /* where the lid lands */
+  --blue: #1740D9; --blue-hi: #3D63EE; --blue-lo: #0E2BA6; --blue-in: #0B2384;
+  --lime: #D5F000; --lime-hi: #EAF96A; --lime-lo: #A9C400;
+  --card: #F3F0E8; --card-edge: #D9D3C6;
+  --mint: #5FD9B4; --pink: #F2479A;
+
+  position: absolute; z-index: 4;
+  left: calc(var(--X) * 1%); top: calc(var(--Y) * 1%);
+  width: 0; height: 0;
+  font-size: .66cqw;
+  perspective: 52cqw;
+  perspective-origin: calc((var(--vx) - var(--X)) * 1cqw) calc((var(--vy) - var(--Y)) * var(--hq));
+  /* sit it in the photo's cool, dim light */
+  filter: saturate(.86) brightness(.93) contrast(1.02);
+  pointer-events: none;
+}
+.oop-hit {
+  position: absolute; left: -7em; top: -10em; width: 26em; height: 11.5em;
+  pointer-events: auto; cursor: pointer; background: none; border: 0; padding: 0; border-radius: 1em;
+}
+.oop-hit:focus-visible { outline: 2px solid #CFE3DF; outline-offset: 4px; }
+.oop-scene { position: absolute; left: 0; top: 0; transform-style: preserve-3d; transform: rotateX(var(--tilt, -8deg)) rotateY(var(--turn, -8deg)); }
+.oop-scene * { transform-style: preserve-3d; }
+
+/* ---------- cuboid: origin = centre of its footprint on the desk, y up ---------- */
+.cb {
+  position: absolute; left: 0; top: 0;
+  width: calc(var(--w) * 1em); height: calc(var(--h) * 1em);
+  margin: calc(var(--h) * -.5em) 0 0 calc(var(--w) * -.5em);
+  transform: translate3d(calc(var(--x, 0) * 1em), calc((var(--y, 0) + var(--h) * .5) * -1em), calc(var(--z, 0) * 1em));
+}
+.f { position: absolute; inset: 0; }
+.f-front  { transform: translateZ(calc(var(--d) * .5em)); }
+.f-back   { transform: rotateY(180deg) translateZ(calc(var(--d) * .5em)); }
+.f-left, .f-right { left: calc((var(--w) - var(--d)) * .5em); right: auto; width: calc(var(--d) * 1em); }
+.f-left   { transform: rotateY(-90deg) translateZ(calc(var(--w) * .5em)); }
+.f-right  { transform: rotateY(90deg) translateZ(calc(var(--w) * .5em)); }
+.f-top, .f-bottom { top: calc((var(--h) - var(--d)) * .5em); bottom: auto; height: calc(var(--d) * 1em); }
+.f-top    { transform: rotateX(90deg) translateZ(calc(var(--h) * .5em)); }
+.f-bottom { transform: rotateX(-90deg) translateZ(calc(var(--h) * .5em)); }
+
+/* ---------- shadows on the desk ---------- */
+.oop-shadow {
+  position: absolute; left: 0; top: 0; width: calc(var(--sw) * 1em); height: calc(var(--sd) * 1em);
+  margin: calc(var(--sd) * -.5em) 0 0 calc(var(--sw) * -.5em);
+  transform: translate3d(calc(var(--x, 0) * 1em), -.02em, calc(var(--z, 0) * 1em)) rotateX(90deg);
+  background: radial-gradient(closest-side, rgba(6, 12, 10, .55), rgba(6, 12, 10, .28) 60%, transparent);
+  filter: blur(.5em);
+}
+
+/* ---------- the blue base ---------- */
+.oop-base { --w: 10; --h: 4; --d: 7; }
+.oop-base .f { background: linear-gradient(160deg, var(--blue-hi), var(--blue) 45%, var(--blue-lo)); }
+.oop-base .f-left, .oop-base .f-right { background: linear-gradient(170deg, var(--blue), var(--blue-lo)); }
+.oop-base .f-left { filter: brightness(.82); }
+.oop-base .f-right { filter: brightness(.62); }
+.oop-base .f-front {
+  display: flex; align-items: center; justify-content: center; gap: .55em;
+  box-shadow: inset 0 0 0 .06em rgba(255, 255, 255, .25);
+}
+.oop-base .f-front::after { /* soft sheen */
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(115deg, rgba(255, 255, 255, .22), transparent 38%);
+}
+.oop-brand { font-family: Anton, "Archivo", Impact, sans-serif; color: #fff; font-size: 1.2em; letter-spacing: -.02em; line-height: 1; }
+.oop-x { font-family: "Archivo", Arial, sans-serif; color: #fff; font-size: .9em; font-weight: 700; line-height: 1; }
+.oop-stamp { width: 2.4em; height: 2.4em; display: block; }
+/* inside walls and floor */
+.oop-in { position: absolute; background: linear-gradient(var(--blue-in), #071A63); }
+.oop-in-back  { left: .25em; right: .25em; top: 0; bottom: 0; transform: translateZ(-3.25em); }
+.oop-in-front { left: .25em; right: .25em; top: 0; bottom: 0; transform: rotateY(180deg) translateZ(-3.25em); background: linear-gradient(#0D2894, #08196A); }
+.oop-in-left  { left: 1.5em; width: 7em; top: 0; bottom: 0; transform: rotateY(90deg) translateZ(-4.75em); }
+.oop-in-right { left: 1.5em; width: 7em; top: 0; bottom: 0; transform: rotateY(-90deg) translateZ(-4.75em); filter: brightness(1.3); }
+.oop-in-floor { left: .25em; right: .25em; top: -1.25em; height: 6.5em; transform: rotateX(90deg) translateZ(-1.8em); background: #061552; }
+.oop-rim { position: absolute; left: 0; right: 0; top: -1.5em; height: 7em; transform: rotateX(90deg) translateZ(2em);
+  border: .25em solid #5577F2; background: none; box-sizing: border-box; }
+
+/* ---------- the three decks ---------- */
+.deck { --w: 9.2; --d: 1.75; }
+.deck .f { background: var(--card); }
+.deck .f-front, .deck .f-back { background: linear-gradient(165deg, #FBF9F3, var(--card) 60%, #E4DFD3); box-shadow: inset 0 0 0 .05em var(--card-edge); }
+/* card edges: fine grey lines + this deck's colour every few cards */
+.deck .f-top, .deck .f-left, .deck .f-right {
+  background:
+    repeating-linear-gradient(var(--dir), transparent 0 .22em, var(--ink) .22em .3em, transparent .3em .62em, var(--ink) .62em .68em, transparent .68em .9em, var(--ink) .9em 1em, transparent 1em 1.45em),
+    repeating-linear-gradient(var(--dir), #F4F1EA 0 .09em, #CFC9BC .09em .11em);
+}
+.deck .f-top { --dir: 0deg; }
+.deck .f-left, .deck .f-right { --dir: 90deg; filter: brightness(.86); }
+.deck .f-right { filter: brightness(.7); }
+.deck-1 { --ink: var(--mint);  --h: 5.4; --z: 2.15; }
+.deck-2 { --ink: var(--pink);  --h: 5.9; --z: 0; }
+.deck-3 { --ink: var(--blue);  --h: 6.4; --z: -2.15; }
+.deck { --y: .15; }
+
+/* the card that gets pulled up from the front deck */
+.pull { --w: 9.2; --h: 5.4; --d: .1; --z: 3.05; --y: .15; }
+.pull .f { background: #FBF9F3; }
+.pull .f-top, .pull .f-left, .pull .f-right { background: var(--mint); }
+.pull .f-front { display: grid; place-items: center; align-content: center; gap: .3em; box-shadow: inset 0 0 0 .32em #fff, inset 0 0 0 .4em var(--mint); }
+.pull-title { font-family: Anton, Impact, sans-serif; color: var(--blue); font-size: 1.35em; line-height: 1; }
+.pull-sub { font-family: "Space Mono", monospace; color: var(--blue); font-size: .42em; letter-spacing: .12em; }
+
+/* ---------- the lime lid (open at the bottom) ---------- */
+.oop-lid { --w: 10.5; --h: 8; --d: 7.5; }
+.oop-lid .f { background: linear-gradient(160deg, var(--lime-hi), var(--lime) 50%, #C5E000); }
+.oop-lid .f-top { background: linear-gradient(200deg, #F2FC9C, var(--lime-hi) 40%, var(--lime)); display: grid; place-items: center end; padding-right: 1.1em; }
+.oop-lid .f-left { background: linear-gradient(170deg, var(--lime), var(--lime-lo)); filter: brightness(.92); }
+.oop-lid .f-right { background: linear-gradient(170deg, var(--lime), var(--lime-lo)); filter: brightness(.72); }
+.oop-lid .f-front { display: grid; place-items: center; padding-top: 1.6em; }
+.oop-lid .f-front::after { content: ""; position: absolute; inset: 0; background: linear-gradient(120deg, rgba(255, 255, 255, .28), transparent 40%); }
+.lid-title { font-family: Anton, Impact, sans-serif; color: var(--blue); font-size: 1.62em; line-height: 1; letter-spacing: -.01em; white-space: nowrap; }
+.lid-top-title { font-family: Anton, Impact, sans-serif; color: var(--blue); font-size: 1.05em; line-height: 1; font-style: italic; transform: skewX(-12deg); white-space: nowrap; }
+.lid-shadow { --sw: 12.5; --sd: 9.5; }
+.base-shadow { --sw: 12.5; --sd: 9.5; }
+
+/* ---------- the movement ---------- */
+.oop-lidmove, .oop-pullmove { transform-origin: 0 0; }
+.oop.is-open .oop-lidmove { animation: oopLid 2.6s cubic-bezier(.45, 0, .25, 1) forwards; }
+.oop.is-open .lid-shadow { animation: oopLidShadow 2.6s cubic-bezier(.45, 0, .25, 1) forwards; }
+.oop.is-open .deck-1 { animation: oopDeck 1.3s 2.25s cubic-bezier(.3, 1.35, .5, 1) both; }
+.oop.is-open .deck-2 { animation: oopDeck 1.3s 2.4s cubic-bezier(.3, 1.35, .5, 1) both; }
+.oop.is-open .deck-3 { animation: oopDeck 1.3s 2.55s cubic-bezier(.3, 1.35, .5, 1) both; }
+.oop.is-open .oop-pullmove { animation: oopPull 1.6s 3.1s cubic-bezier(.3, 1.25, .45, 1) forwards; }
+
+@keyframes oopLid {
+  0%   { transform: none; }
+  12%  { transform: translate3d(0, -.35em, 0); }                          /* a little tug */
+  45%  { transform: translate3d(0, -8.6em, 0); }                          /* slides up off the base */
+  78%  { transform: translate3d(var(--lx), -5em, var(--lz)) rotateY(var(--lr)); }
+  92%  { transform: translate3d(var(--lx), .12em, var(--lz)) rotateY(var(--lr)); }
+  100% { transform: translate3d(var(--lx), 0, var(--lz)) rotateY(var(--lr)); }
+}
+@keyframes oopLidShadow {
+  0%, 12% { transform: translate3d(0, -.02em, 0) rotateX(90deg); opacity: 1; }
+  45%  { transform: translate3d(0, -.02em, 0) rotateX(90deg) scale(1.3); opacity: .25; }
+  78%  { transform: translate3d(var(--lx), -.02em, var(--lz)) rotateX(90deg) rotateZ(calc(var(--lr) * -1)) scale(1.2); opacity: .4; }
+  100% { transform: translate3d(var(--lx), -.02em, var(--lz)) rotateX(90deg) rotateZ(calc(var(--lr) * -1)); opacity: 1; }
+}
+@keyframes oopDeck {
+  0%   { transform: translate3d(0, calc((var(--y) + var(--h) * .5) * -1em), calc(var(--z) * 1em)); }
+  45%  { transform: translate3d(0, calc((var(--y) + var(--h) * .5 + 2.2) * -1em), calc(var(--z) * 1em)); }
+  100% { transform: translate3d(0, calc((var(--y) + var(--h) * .5 + .9) * -1em), calc(var(--z) * 1em)); }
+}
+@keyframes oopPull {
+  0%   { transform: none; }
+  55%  { transform: translate3d(0, -5.2em, .6em) rotateX(-4deg); }
+  100% { transform: translate3d(0, -4.2em, .9em) rotateX(-14deg); }
+}
+
+/* phones: the tall monitor photo; the box sits right of the monitor, lid set down behind it */
+@media (max-width: 760px) {
+  .oop { --X: 83; --Y: 69.5; --vx: 50; --vy: 46; --hq: 1.7778cqw; font-size: .95cqw; perspective: 120cqw; --tilt: -14deg; --turn: 4deg; --lx: -1em; --lz: -9.5em; --lr: 8deg; }
+}
+
+/* the old drawn desk (no photo): same box, a little bigger */
+html:not(.hyper) .oop { --X: 66; --Y: 80; --vx: 45; --vy: 40; }
+
+@media (prefers-reduced-motion: reduce) {
+  .oop.is-open .oop-lidmove, .oop.is-open .lid-shadow, .oop.is-open .deck, .oop.is-open .oop-pullmove { animation-duration: .01s; animation-delay: 0s; }
+}
+.oop-lidmove, .oop-pullmove { position: absolute; left: 0; top: 0; }
+.pull { --z: 3.12; }
