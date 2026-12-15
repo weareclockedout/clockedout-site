@@ -164,9 +164,10 @@
   100% { transform: translate3d(0, -4.2em, .9em) rotateX(-14deg); }
 }
 
-/* phones: the tall monitor photo; the box sits right of the monitor, lid set down behind it */
+/* phones: the tall monitor photo has no free desk space, so the box is left out there
+   (bring it back when phones get a wider desk) */
 @media (max-width: 760px) {
-  .oop { --X: 83; --Y: 69.5; --vx: 50; --vy: 46; --hq: 1.7778cqw; font-size: .95cqw; perspective: 120cqw; --tilt: -14deg; --turn: 4deg; --lx: -1em; --lz: -9.5em; --lr: 8deg; }
+  .oop { display: none; }
 }
 
 /* the old drawn desk (no photo): same box, a little bigger */

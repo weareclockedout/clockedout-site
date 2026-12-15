@@ -6,6 +6,8 @@
   "use strict";
   var stage = document.querySelector("#deskStage");
   if (!stage) return;
+  // phones: left out (see css/oop-box.css)
+  if (window.matchMedia && window.matchMedia("(max-width: 760px)").matches) return;
 
   function cub(cls, faces, inner) {
     var html = '<div class="cb ' + cls + '">';
