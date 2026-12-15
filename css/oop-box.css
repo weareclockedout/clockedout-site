@@ -270,3 +270,22 @@ html:not(.hyper) .oop { --X: 66; --Y: 80; --vx: 45; --vy: 40; }
 @media (prefers-reduced-motion: reduce) {
   .collab-dialog[open] .collab-note, .collab-dialog.is-pinning .collab-note, .collab-mini.is-new, .pin-head, .oop-hint, .oop:not(.was-opened) .oop-scene { animation: none; }
 }
+
+/* ---------- the rendered box (video from clockedout-oop-box, photo desk only) ----------
+   The video is a crop of the desk photo's own camera frame, so these numbers
+   (from clockedout-oop-box/crop.json) put it exactly on the desk. */
+.oop-video {
+  position: absolute; left: 56.0625%; top: 58.4%; width: 20.5%; height: auto; aspect-ratio: 656 / 542;
+  z-index: 4; pointer-events: none;
+  transform-origin: 66.5% 71.6%;     /* where the box stands, inside the video */
+}
+.oop.has-video .oop-scene { display: none; }
+.oop-video:not(.was-opened) { animation: oopVideoWiggle 3.2s ease-in-out 1s infinite; }
+@keyframes oopVideoWiggle {
+  0%, 82%, 100% { transform: none; }
+  86% { transform: translateY(-.25%) rotate(-.6deg); }
+  90% { transform: translateY(-.1%) rotate(.6deg); }
+  94% { transform: none; }
+}
+@media (max-width: 760px) { .oop-video { display: none; } }
+@media (prefers-reduced-motion: reduce) { .oop-video { animation: none !important; } }

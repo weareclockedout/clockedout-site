@@ -13,6 +13,7 @@ js/utils.js         Jeddah time, debug parameters, safe storage, sound
 js/main.js          scenes, scroll timeline, sticky notes, to-do list, souvenirs
 js/timer.js         hourglass + clock-out blackout
 assets/coin/         the rendered 3D coin spin (WebM + HEVC with transparency; Blender source in ../clockedout-coin)
+assets/oop/          the rendered Out of Pocket box opening (WebM + HEVC with transparency; Blender source in ../clockedout-oop-box)
 js/register.js      Inner Circle form
 api/chapter.js      sends a chapter's text only once its date has arrived
 api/_chapters.js    the chapter texts themselves (never sent before their date)

@@ -1,5 +1,6 @@
 /* OUT OF POCKET · the card box on the desk (scene 2).
-   Builds the 3D box inside .stage. It stays closed until someone clicks it:
+   On the photo desk it is a Blender render played as video (see the
+   clockedout-oop-box folder); otherwise a CSS 3D box. It stays closed until someone clicks it:
    the lid slides up and is set down, the decks rise, one card comes up,
    and then the collab sticky note is posted. Pressing the pin on the note
    puts it back on the wall and returns to the page. Words: copy.collab. */
@@ -100,21 +101,58 @@
   dlg.addEventListener("click", function (e) { if (e.target === dlg) pinNote(); });
   mini.addEventListener("click", postNote);
 
+  /* ---------- the rendered box (Blender, clockedout-oop-box/) ----------
+     On the photo desk the box is a video rendered from the photo's own camera:
+     HEVC with alpha for Safari, VP9 WebM elsewhere. If neither plays, or on the
+     drawn desk, the CSS box above does the same job. */
+  var video = null;
+  if (document.documentElement.classList.contains("hyper")) {
+    var v = document.createElement("video");
+    var ua = navigator.userAgent;
+    var safari = /Safari\//.test(ua) && !/(Chrome|Chromium|CriOS|FxiOS|EdgiOS|Edg|OPR|Android)\//.test(ua);
+    var src = safari && v.canPlayType('video/mp4; codecs="hvc1"') ? "assets/oop/oop-box-hevc.mp4"
+      : (v.canPlayType('video/webm; codecs="vp09.00.10.08"') || v.canPlayType('video/webm; codecs="vp9"')) ? "assets/oop/oop-box.webm" : null;
+    if (src) {
+      v.className = "oop-video";
+      v.muted = true; v.playsInline = true; v.preload = "auto";
+      v.setAttribute("muted", ""); v.setAttribute("playsinline", ""); v.setAttribute("disablepictureinpicture", "");
+      v.setAttribute("aria-hidden", "true");
+      v.poster = "assets/oop/oop-box-poster.png";
+      v.src = src;
+      stage.insertBefore(v, el);
+      el.classList.add("has-video");
+      video = v;
+      v.addEventListener("error", function () { el.classList.remove("has-video"); v.remove(); video = null; });
+      v.addEventListener("ended", function () { if (el.classList.contains("is-open")) setTimeout(postNote, 350); });
+    }
+  }
+
   /* ---------- open / close the box (only on click) ---------- */
   var hit = el.querySelector(".oop-hit");
   function set(open) {
     el.classList.toggle("is-open", open);
     if (open) el.classList.add("was-opened");
+    if (video) video.classList.toggle("was-opened", el.classList.contains("was-opened"));
     hit.setAttribute("aria-pressed", open ? "true" : "false");
     hit.setAttribute("aria-label", "Out of Pocket, the card game by Ridiculous and Clocked Out. " + (open ? "Close the box" : "Open the box"));
   }
   hit.addEventListener("click", function () {
-    if (el.classList.contains("is-open")) { set(false); return; }
+    if (el.classList.contains("is-open")) {
+      set(false);
+      if (video) { video.pause(); video.currentTime = 0; }
+      return;
+    }
     void el.offsetWidth; // restart the animation
     set(true);
+    if (video) {
+      if (CO_REDUCED) { video.currentTime = Math.max(0, (video.duration || 7.5) - 0.05); setTimeout(postNote, 300); return; }
+      video.currentTime = 0;
+      var p = video.play();
+      if (p && p.catch) p.catch(function () { el.classList.remove("has-video"); video.remove(); video = null; });
+    }
   });
-  // the last move (the card coming up) has finished: post the note
+  // CSS box: the last move (the card coming up) has finished: post the note
   el.querySelector(".oop-pullmove").addEventListener("animationend", function () {
-    if (el.classList.contains("is-open")) setTimeout(postNote, CO_REDUCED ? 0 : 450);
+    if (!video && el.classList.contains("is-open")) setTimeout(postNote, CO_REDUCED ? 0 : 450);
   });
 })();
