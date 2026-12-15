@@ -9,9 +9,9 @@
 
 .oop {
   /* where the box touches the desk, in % of the stage, and the photo's vanishing point */
-  --X: 64.5; --Y: 83.5; --vx: 46; --vy: 52;
+  --X: 69.6; --Y: 77.8; --vx: 46; --vy: 52;
   --hq: .625cqw;                           /* 1% of stage height, in cqw (16:10) */
-  --lx: 12.6em; --lz: .4em; --lr: -8deg; --tilt: -11deg; /* where the lid lands */
+  --lx: -10.5em; --lz: -6em; --lr: 10deg; --tilt: -11deg; /* where the lid lands */
   --blue: #1740D9; --blue-hi: #3D63EE; --blue-lo: #0E2BA6; --blue-in: #0B2384;
   --lime: #D5F000; --lime-hi: #EAF96A; --lime-lo: #A9C400;
   --card: #F3F0E8; --card-edge: #D9D3C6;
@@ -28,7 +28,7 @@
   pointer-events: none;
 }
 .oop-hit {
-  position: absolute; left: -7em; top: -10em; width: 26em; height: 11.5em;
+  position: absolute; left: -7em; top: -10.5em; width: 14em; height: 12em;
   pointer-events: auto; cursor: pointer; background: none; border: 0; padding: 0; border-radius: 1em;
 }
 .oop-hit:focus-visible { outline: 2px solid #CFE3DF; outline-offset: 4px; }
@@ -178,3 +178,95 @@ html:not(.hyper) .oop { --X: 66; --Y: 80; --vx: 45; --vy: 40; }
 }
 .oop-lidmove, .oop-pullmove { position: absolute; left: 0; top: 0; }
 .pull { --z: 3.12; }
+
+/* ---------- "click to open" hint + a little wiggle until it has been opened ---------- */
+.oop-hint {
+  position: absolute; left: 0; top: -13em; translate: -50% 0;
+  font-family: "Space Mono", monospace; font-size: max(10px, 1.45em); white-space: nowrap; letter-spacing: .06em; text-transform: uppercase;
+  background: #F1EBDF; color: #16120F; border: 2px solid #16120F; padding: .2em .55em;
+  pointer-events: none; animation: oopHint 2.4s ease-in-out infinite;
+}
+.oop-hint::after { content: ""; position: absolute; left: 50%; top: 100%; translate: -50% 0; border: .45em solid transparent; border-top-color: #16120F; }
+.oop.was-opened .oop-hint { display: none; }
+@keyframes oopHint { 50% { transform: translateY(-.35em); } }
+.oop:not(.was-opened) .oop-scene { animation: oopWiggle 3.2s ease-in-out 1s infinite; }
+@keyframes oopWiggle {
+  0%, 82%, 100% { transform: rotateX(var(--tilt, -8deg)) rotateY(var(--turn, -8deg)); }
+  86% { transform: rotateX(var(--tilt, -8deg)) rotateY(var(--turn, -8deg)) translateY(-.5em) rotateZ(-2deg); }
+  90% { transform: rotateX(var(--tilt, -8deg)) rotateY(var(--turn, -8deg)) translateY(-.2em) rotateZ(2deg); }
+  94% { transform: rotateX(var(--tilt, -8deg)) rotateY(var(--turn, -8deg)); }
+}
+
+/* ---------- the collab sticky note ---------- */
+.collab-dialog { border: 0; padding: 0; background: none; overflow: visible; max-width: none; }
+.collab-dialog::backdrop { background: rgba(4, 11, 11, .72); }
+.collab-note {
+  --sticky: #F2C94C;
+  position: relative; width: min(84vw, 420px); aspect-ratio: 1; padding: 64px 34px 28px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px;
+  background: linear-gradient(170deg, #F7D560 0%, var(--sticky) 55%, #E5B93A 100%);
+  color: #16120F; font-family: "Permanent Marker", "Comic Sans MS", cursive;
+  box-shadow: 0 3px 4px rgba(0, 0, 0, .25), 0 30px 60px -10px rgba(0, 0, 0, .6);
+  rotate: -2.5deg;
+}
+.collab-note::before { content: ""; position: absolute; inset: 0 0 auto; height: 18%; background: linear-gradient(rgba(22, 18, 15, .08), rgba(22, 18, 15, 0)); }
+.collab-dialog[open] .collab-note { animation: notePost .75s cubic-bezier(.25, 1.3, .45, 1) both; }
+@keyframes notePost {
+  from { transform: translate(28vw, 30vh) scale(.12) rotate(14deg); opacity: 0; }
+  35% { opacity: 1; }
+  to { transform: none; }
+}
+.collab-dialog.is-pinning .collab-note { animation: notePinned .5s cubic-bezier(.5, 0, .75, 0) forwards; }
+.collab-dialog.is-pinning .collab-pin { transform: translate(-50%, 6px) scale(.9); }
+@keyframes notePinned {
+  0% { transform: none; }
+  25% { transform: scale(1.02); }
+  100% { transform: translate(24vw, -26vh) scale(.12) rotate(6deg); opacity: 0; }
+}
+.collab-kicker { margin: 0; font-family: "Space Mono", monospace; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; }
+.collab-title { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; font-family: Anton, Impact, sans-serif; font-weight: 400; font-size: clamp(28px, 7vw, 40px); line-height: 1; color: #1740D9; letter-spacing: .01em; }
+.collab-title span { white-space: nowrap; }
+.collab-x { color: #16120F; font-family: Archivo, Arial, sans-serif; font-weight: 700; font-size: .7em; }
+.collab-body { margin: 0; font-size: clamp(16px, 4.2vw, 20px); line-height: 1.25; }
+.collab-cta { margin: 0; font-size: clamp(17px, 4.6vw, 22px); line-height: 1.2; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.collab-tip { margin: 6px 0 0; font-family: "Space Mono", monospace; font-size: 11px; opacity: .7; }
+
+/* the push pin: a real button at the top of the note */
+.collab-pin {
+  position: absolute; left: 50%; top: -14px; transform: translateX(-50%); width: 56px; height: 64px;
+  border: 0; padding: 0; background: none; cursor: pointer; transition: transform .15s;
+}
+.collab-pin:hover { transform: translate(-50%, -3px); }
+.collab-pin:active { transform: translate(-50%, 5px) scale(.92); }
+.collab-pin:focus-visible { outline: 3px solid #16120F; outline-offset: 2px; border-radius: 50%; }
+.pin-head {
+  position: absolute; left: 50%; top: 0; translate: -50% 0; width: 38px; height: 38px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #FF8A7A, #D83A2A 45%, #8E1C12 100%);
+  box-shadow: 0 4px 6px rgba(0, 0, 0, .35), inset 0 -3px 5px rgba(0, 0, 0, .25);
+  animation: pinPulse 1.8s ease-in-out .9s infinite;
+}
+.pin-needle { position: absolute; left: 50%; top: 34px; translate: -50% 0; width: 4px; height: 18px; background: linear-gradient(90deg, #888, #EEE, #888); border-radius: 0 0 2px 2px; }
+@keyframes pinPulse { 0%, 100% { box-shadow: 0 4px 6px rgba(0, 0, 0, .35), inset 0 -3px 5px rgba(0, 0, 0, .25), 0 0 0 0 rgba(216, 58, 42, .55); } 60% { box-shadow: 0 4px 6px rgba(0, 0, 0, .35), inset 0 -3px 5px rgba(0, 0, 0, .25), 0 0 0 14px rgba(216, 58, 42, 0); } }
+
+/* the small copy that stays pinned on the partition wall, right of the phone */
+.collab-mini {
+  position: absolute; left: 82%; top: 35%; width: 8.6%; aspect-ratio: 1; z-index: 3;
+  border: 0; padding: 1.4cqw .5cqw .4cqw; cursor: pointer;
+  background: linear-gradient(170deg, #F7D560 0%, #F2C94C 55%, #E5B93A 100%); color: #16120F;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3cqw;
+  font-family: Anton, Impact, sans-serif; text-align: center;
+  rotate: 3deg; filter: saturate(.85) brightness(.92);
+  box-shadow: 0 .15cqw .2cqw rgba(22, 18, 15, .18), 0 .9cqw 1.1cqw -.4cqw rgba(22, 18, 15, .35);
+}
+.collab-mini[hidden] { display: none; }
+.collab-mini .pin-head { width: 1.5cqw; height: 1.5cqw; top: -.4cqw; animation: none; }
+.collab-mini-txt { font-size: 1cqw; line-height: 1.05; color: #1740D9; }
+.collab-mini-sub { font-family: "Permanent Marker", cursive; font-size: .85cqw; }
+.collab-mini:hover { rotate: 1deg; }
+.collab-mini:focus-visible { outline: 3px solid #CFE3DF; outline-offset: 3px; }
+.collab-mini.is-new { animation: miniIn .5s cubic-bezier(.3, 1.4, .5, 1) both; }
+@keyframes miniIn { from { transform: scale(1.6) translateY(-30%); opacity: 0; } to { transform: none; opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .collab-dialog[open] .collab-note, .collab-dialog.is-pinning .collab-note, .collab-mini.is-new, .pin-head, .oop-hint, .oop:not(.was-opened) .oop-scene { animation: none; }
+}

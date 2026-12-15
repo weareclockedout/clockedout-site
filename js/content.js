@@ -144,6 +144,18 @@ window.CLOCKED_OUT = {
       deskLabel: "Your desk. It fills up as we go." // [DRAFT]
     },
 
+    // The Out of Pocket box on the desk: the sticky note posted after it opens.
+    collab: {
+      hint: "Click to open",
+      kicker: "Psst. Collab.",
+      body: "Ridiculous and Clocked Out are teaming up on something. You just saw the box.", // [DRAFT]
+      cta: "Stay tuned for the official announcement.",
+      pinTip: "↑ Press the pin to stick it on the wall and keep scrolling",
+      pin: "Pin the note to the wall and go back to the page",
+      miniLine: "Stay tuned",
+      reopen: "Read the collab note again"
+    },
+
     // Section 8 of the brief. Page by page.
     welcomePack: {
       folderLabel: "New starter pack",
