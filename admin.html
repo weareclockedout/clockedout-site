@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Passport dashboard · Clocked Out</title>
+<link rel="icon" href="/assets/logo/favicon-32.png">
+<link rel="stylesheet" href="/css/passport.css">
+<link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+<main class="wrap wide">
+  <header class="topbar"><span class="brand"><img src="/assets/passport/logo@2x.png" alt="">CLOCKED OUT</span><span class="tag">PASSPORT DASHBOARD</span></header>
+
+  <section id="signin" class="section narrow" hidden>
+    <h1 style="font-size:34px">SIGN IN</h1>
+    <form id="loginForm" class="section">
+      <div class="field"><label for="pw">DASHBOARD PASSWORD</label><input class="input" id="pw" type="password" autocomplete="current-password" required></div>
+      <p class="msg error" id="loginError" role="alert" hidden></p>
+      <button class="btn primary" type="submit">Sign in</button>
+    </form>
+  </section>
+
+  <div id="app" hidden>
+    <p class="msg" id="appleStatus"></p>
+    <p class="msg" id="flash" role="status" hidden></p>
+
+    <div class="cols">
+      <section class="panel">
+        <h2>EVENTS</h2>
+        <p class="hint">Hosts can stamp from 3 hours before an event starts until 3 hours after it ends.</p>
+        <form id="eventForm" class="grid2">
+          <div class="field span2"><label for="evName">NAME ON THE STAMP</label><input class="input" id="evName" maxlength="40" required placeholder="Short Shift"></div>
+          <div class="field span2"><label for="evPlace">PLACE (OPTIONAL)</label><input class="input" id="evPlace" maxlength="80" placeholder="Corniche, Jeddah"></div>
+          <div class="field"><label for="evDate">DATE</label><input class="input" id="evDate" type="date" required></div>
+          <div class="field"><label for="evIcon">STAMP DRAWING</label><select class="input" id="evIcon"></select></div>
+          <div class="field"><label for="evStart">STARTS</label><input class="input" id="evStart" type="time" required value="19:00"></div>
+          <div class="field"><label for="evEnd">ENDS</label><input class="input" id="evEnd" type="time" required value="22:00"></div>
+          <button class="btn primary span2" type="submit">Add event</button>
+        </form>
+        <ul class="list" id="eventList"></ul>
+      </section>
+
+      <section class="panel">
+        <h2>HOSTS</h2>
+        <p class="hint">Each host signs in to the scanner at <b id="hostUrl">/host</b> with their own 6-digit PIN.</p>
+        <form id="hostForm" class="grid2">
+          <div class="field"><label for="hName">NAME</label><input class="input" id="hName" maxlength="40" required></div>
+          <div class="field"><label for="hPin">6-DIGIT PIN</label><input class="input" id="hPin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div>
+          <button class="btn primary span2" type="submit">Add host</button>
+        </form>
+        <ul class="list" id="hostList"></ul>
+      </section>
+    </div>
+
+    <section class="panel">
+      <h2 id="memberFormTitle">ADD A MEMBER</h2>
+      <form id="memberForm" class="grid3">
+        <input type="hidden" id="mId">
+        <div class="field"><label for="mName">NAME ON THE CARD</label><input class="input" id="mName" maxlength="30" required placeholder="Faisal N."></div>
+        <div class="field"><label for="mFull">FULL NAME</label><input class="input" id="mFull" maxlength="100"></div>
+        <div class="field"><label for="mNumber">MEMBER NO. (BLANK = NEXT)</label><input class="input" id="mNumber" inputmode="numeric" placeholder="from the Inner Circle sheet"></div>
+        <div class="field"><label for="mPhoto">PHOTO</label><input class="input" id="mPhoto" type="file" accept="image/*"></div>
+        <div class="field"><label for="mFav">FAVOURITE WAY TO CLOCK OUT</label><input class="input" id="mFav" maxlength="80"></div>
+        <div class="field"><label for="mIg">INSTAGRAM</label><input class="input" id="mIg" autocapitalize="none" placeholder="@handle"></div>
+        <div class="field"><label for="mSc">SNAPCHAT</label><input class="input" id="mSc" autocapitalize="none" placeholder="@handle"></div>
+        <div class="field"><label for="mTt">TIKTOK</label><input class="input" id="mTt" autocapitalize="none" placeholder="@handle"></div>
+        <div class="field photo-prev"><img id="mPreview" alt="" hidden></div>
+        <div class="actions span3"><button class="btn primary" type="submit" id="memberSave">Add member</button><button class="btn" type="button" id="memberCancel" hidden>Cancel editing</button></div>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2>MEMBERS</h2>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th scope="col">No.</th><th scope="col">Name</th><th scope="col">Stamps</th><th scope="col">iPhones</th><th scope="col">Card picture</th><th scope="col">Links</th><th scope="col"></th></tr></thead>
+        <tbody id="memberRows"></tbody>
+      </table></div>
+    </section>
+
+    <section class="panel" id="stampPanel" hidden>
+      <h2 id="stampTitle">STAMPS</h2>
+      <ul class="list" id="stampList"></ul>
+      <form id="stampAddForm" class="manual-row"><select class="input" id="stampEvent" aria-label="Event to stamp"></select><button class="btn" type="submit">Add stamp by hand</button></form>
+    </section>
+
+    <button class="btn" id="logout" type="button">Sign out</button>
+  </div>
+</main>
+<script src="/js/admin.js"></script>
+</body>
+</html>

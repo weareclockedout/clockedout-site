@@ -149,3 +149,32 @@ back to "Inner Circle opens soon".
 - **Sound** is off by default. The toggle sits next to the hourglass.
 - **Time zone:** every date check uses Jeddah time (UTC+3), whatever the visitor's
   own time zone.
+
+## Member passport (Apple Wallet)
+
+| Address | What it is |
+|---|---|
+| `/admin` | Your dashboard: events, hosts, members, stamps. Password: `ADMIN_PASSWORD` |
+| `/host` | Host scanner. Hosts sign in with their own 6-digit PIN |
+| `/pass/SECRET` | A member's private card page: Add to Apple Wallet, and what their page shares |
+| `/m/CO-0001-xxxxxxxx` | A member's public page: what their card's QR code opens |
+| `/api/wallet/v1/...` | Apple Wallet's update service (Apple's phones call this) |
+
+Code: `api/admin.js`, `api/host.js`, `api/member.js`, `api/pass.js`, `api/photo.js`,
+`api/wallet.js`, helpers in `api/_lib/`. Card artwork in `assets/passport/`.
+
+Settings in the Vercel project:
+
+| Setting | |
+|---|---|
+| `DATABASE_URL` | Set by the Neon database (Storage tab) |
+| `SESSION_SECRET` | Long random text that signs sign-ins |
+| `ADMIN_PASSWORD` | Dashboard password |
+| `APPLE_PASS_TYPE_ID` | e.g. `pass.com.weareclockedout.passport` |
+| `APPLE_TEAM_ID` | From developer.apple.com, Membership |
+| `APPLE_PASS_CERT` / `APPLE_PASS_KEY` | The Pass Type ID certificate and its private key (PEM, or base64 of the PEM) |
+| `APPLE_PASS_KEY_PASSPHRASE` | Only if the key has a passphrase |
+| `APPLE_WWDR_CERT` | Apple's WWDR G4 intermediate certificate (PEM) |
+
+Until the Apple settings are added, everything works except the Add to Apple Wallet button.
+Check it all locally with `npm install` then `npm run test:passport`.

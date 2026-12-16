@@ -1,0 +1,142 @@
+// End-to-end check of the passport with an in-memory database and a throwaway
+// signing certificate: node scripts/passport-smoke.js [photo.jpg]
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const forge = require("node-forge");
+process.chdir(path.join(__dirname, ".."));
+
+function selfSigned(cn) {
+  const keys = forge.pki.rsa.generateKeyPair(2048);
+  const cert = forge.pki.createCertificate();
+  cert.publicKey = keys.publicKey; cert.serialNumber = "01";
+  cert.validity.notBefore = new Date(); cert.validity.notAfter = new Date(Date.now() + 864e5 * 30);
+  const attrs = [{ name: "commonName", value: cn }];
+  cert.setSubject(attrs); cert.setIssuer(attrs); cert.sign(keys.privateKey, forge.md.sha256.create());
+  return { cert: forge.pki.certificateToPem(cert), key: forge.pki.privateKeyToPem(keys.privateKey) };
+}
+
+function mockReqRes(method, url, opts) {
+  const u = new URL(url, "https://test.local");
+  const req = { method, url: u.pathname + u.search, query: Object.fromEntries(u.searchParams), headers: Object.assign({ host: "test.local" }, (opts || {}).headers || {}), body: (opts || {}).body };
+  const out = { status: 200, headers: {}, body: null };
+  const res = {
+    set statusCode(v) { out.status = v; }, get statusCode() { return out.status; },
+    setHeader(k, v) { out.headers[k.toLowerCase()] = v; }, getHeader(k) { return out.headers[k.toLowerCase()]; },
+    end(b) { out.body = b; }
+  };
+  return { req, res, out };
+}
+async function call(handler, method, url, opts) {
+  const { req, res, out } = mockReqRes(method, url, opts);
+  await handler(req, res);
+  return out;
+}
+const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => c.split(";")[0]).join("; ");
+
+(async () => {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const pg = new PGlite();
+  require("../api/_lib/db").setDriver(async (t, p) => (await pg.query(t, p)).rows);
+
+  const signer = selfSigned("Pass Type ID: pass.test"), wwdr = selfSigned("WWDR test");
+  Object.assign(process.env, {
+    SESSION_SECRET: "test-secret-test-secret-123", ADMIN_PASSWORD: "test-password",
+    APPLE_PASS_TYPE_ID: "pass.com.weareclockedout.passport", APPLE_TEAM_ID: "ABCDE12345",
+    APPLE_PASS_CERT: signer.cert, APPLE_PASS_KEY: signer.key, APPLE_WWDR_CERT: wwdr.cert
+  });
+
+  const admin = require("../api/admin"), host = require("../api/host"), member = require("../api/member");
+  const pass = require("../api/pass"), photo = require("../api/photo"), wallet = require("../api/wallet");
+  const ok = (cond, msg) => { if (!cond) throw new Error("FAIL: " + msg); console.log("ok  " + msg); };
+
+  let r = await call(admin, "POST", "/api/admin", { body: { action: "login", password: "test-password" } });
+  ok(r.status === 200, "admin signs in");
+  const adminCookie = cookieOf(r);
+  const A = (body) => call(admin, "POST", "/api/admin", { body, headers: { cookie: adminCookie } });
+
+  const photoFile = process.argv[2];
+  const photoB64 = photoFile ? "data:image/jpeg;base64," + fs.readFileSync(photoFile).toString("base64") : null;
+  r = await A({ action: "member.create", name: "Faisal N.", full_name: "Faisal N", number: 1, photo: photoB64, instagram: "@clockedout.test", favourite: "Coffee on the Corniche" });
+  ok(r.status === 200, "member created");
+  r = await A({ action: "member.create", name: "Lama A.", number: 7 });
+  ok(r.status === 200, "second member created");
+
+  const now = Date.now();
+  const names = [["Weekend Shift", "WAVES"], ["Lunch Break", "BOWL"], ["Short Shift", "CLOCK"]];
+  for (let i = 0; i < names.length; i++) {
+    r = await A({ action: "event.create", name: names[i][0], icon: names[i][1], place: "Jeddah",
+      starts_at: new Date(now - 3600e3 + i * 1000).toISOString(), ends_at: new Date(now + 3600e3).toISOString() });
+    ok(r.status === 200, "event " + names[i][0]);
+  }
+  r = await A({ action: "host.create", name: "Faisal", pin: "246810" });
+  ok(r.status === 200, "host created");
+
+  const ov = JSON.parse((await A({ action: "overview" })).body);
+  ok(ov.members.length === 2 && ov.events.length === 3 && ov.apple.ready, "overview lists everything, Apple ready");
+  const faisal = ov.members.find((m) => m.number === 1), lama = ov.members.find((m) => m.number === 7);
+
+  r = await call(host, "POST", "/api/host", { body: { action: "login", pin: "000000" } });
+  ok(r.status === 401, "wrong PIN refused");
+  r = await call(host, "POST", "/api/host", { body: { action: "login", pin: "246810" } });
+  ok(r.status === 200, "host signs in");
+  const hostCookie = cookieOf(r);
+  const H = (body) => call(host, "POST", "/api/host", { body, headers: { cookie: hostCookie } });
+  const st = JSON.parse((await H({ action: "state" })).body);
+  ok(st.events.length === 3, "scanner sees 3 open events");
+
+  const qr = "https://test.local/m/" + faisal.ref;
+  for (const ev of st.events) {
+    const look = JSON.parse((await H({ action: "lookup", ref: qr, event_id: ev.id })).body);
+    ok(look.member && look.member.name === "Faisal N." && !look.already, "scan finds Faisal for " + ev.name);
+    const s = JSON.parse((await H({ action: "stamp", member_id: look.member.id, event_id: ev.id })).body);
+    ok(s.added, "stamp added: " + ev.name + " (total " + s.total + ")");
+  }
+  const again = JSON.parse((await H({ action: "stamp", member_id: faisal.id, event_id: st.events[0].id })).body);
+  ok(!again.added && again.reason === "already", "second stamp for the same event refused");
+  const byNumber = JSON.parse((await H({ action: "lookup", ref: "CO-0007", event_id: st.events[2].id })).body);
+  ok(byNumber.member && byNumber.member.name === "Lama A.", "typed number finds Lama");
+  await H({ action: "stamp", member_id: lama.id, event_id: st.events[2].id });
+
+  // Lama opens her card page (sets her member cookie), then views Faisal's page.
+  r = await call(pass, "GET", "/pass/" + lama.secret + "?secret=" + lama.secret);
+  ok(r.status === 200 && /Add to Apple Wallet/.test(r.body), "Lama's card page shows Add to Apple Wallet");
+  const lamaCookie = cookieOf(r);
+  r = await call(member, "GET", "/m/" + faisal.ref + "?ref=" + faisal.ref, { headers: { cookie: lamaCookie } });
+  ok(r.status === 200 && /You both have 1/.test(r.body) && /SHORT SHIFT/.test(r.body), "Faisal's page shows stamps and 'You both have 1'");
+  fs.writeFileSync("/tmp/member-page.html", r.body);
+  r = await call(member, "GET", "/m/CO-0001-wrongcode?ref=CO-0001-wrongcode");
+  ok(r.status === 404, "a guessed page address is refused");
+  r = await call(member, "GET", "/m/x?ref=" + faisal.ref + "&vcard=1");
+  ok(/BEGIN:VCARD/.test(r.body) && /instagram\.com\/clockedout\.test/.test(r.body), "Save contact gives a vCard with Instagram");
+
+  r = await call(photo, "GET", "/api/photo?c=" + faisal.code + "&strip=3");
+  ok(r.status === 200 && r.headers["content-type"] === "image/png", "card picture renders");
+  fs.writeFileSync("/tmp/strip-faisal.png", r.body);
+
+  r = await call(pass, "GET", "/pass/x?secret=" + faisal.secret + "&file=1");
+  ok(r.status === 200 && r.headers["content-type"] === "application/vnd.apple.pkpass" && r.body.length > 10000, "signed .pkpass built (" + r.body.length + " bytes)");
+  fs.writeFileSync("/tmp/faisal.pkpass", r.body);
+
+  // Apple's side: register a phone, ask what changed, download the card.
+  const full = (await require("../api/_lib/db").q("select * from members where id = $1", [faisal.id]))[0];
+  const auth = { authorization: "ApplePass " + full.auth_token };
+  const pt = process.env.APPLE_PASS_TYPE_ID;
+  r = await call(wallet, "POST", "/api/wallet?p=v1/devices/dev1/registrations/" + pt + "/" + full.code, { headers: auth, body: { pushToken: "abc123" } });
+  ok(r.status === 201, "iPhone registers the card");
+  r = await call(wallet, "POST", "/api/wallet?p=v1/devices/dev1/registrations/" + pt + "/" + full.code, { headers: { authorization: "ApplePass nope" }, body: { pushToken: "x" } });
+  ok(r.status === 401, "wrong card token refused");
+  r = await call(wallet, "GET", "/api/wallet?p=v1/devices/dev1/registrations/" + pt);
+  const changed = JSON.parse(r.body);
+  ok(r.status === 200 && changed.serialNumbers[0] === full.code, "phone learns its card changed");
+  r = await call(wallet, "GET", "/api/wallet?p=v1/devices/dev1/registrations/" + pt + "&passesUpdatedSince=" + changed.lastUpdated);
+  ok(r.status === 204, "nothing new after that");
+  r = await call(wallet, "GET", "/api/wallet?p=v1/passes/" + pt + "/" + full.code, { headers: auth });
+  ok(r.status === 200 && r.headers["content-type"] === "application/vnd.apple.pkpass", "phone downloads the new card");
+
+  r = await call(pass, "POST", "/pass/x?secret=" + faisal.secret, { body: { favourite: "Sunset walks", instagram: "@new.handle", show_socials: "on" } });
+  ok(r.status === 303, "member saves what they share");
+  r = await call(member, "GET", "/m/x?ref=" + faisal.ref);
+  ok(/new\.handle/.test(r.body) && !/THEIR STAMPS/.test(r.body), "page shows new handle and hides stamps when switched off");
+  console.log("\nAll passport checks passed.");
+})().catch((e) => { console.error(e); process.exit(1); });

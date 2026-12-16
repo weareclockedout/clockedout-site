@@ -1,0 +1,91 @@
+// Builds and signs a member's Apple Wallet card (.pkpass, store card style).
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const { renderStrip } = require("./strip");
+const { memberRef } = require("./util");
+
+const ROOT = path.join(process.cwd(), "assets", "passport");
+
+// Certificates can be pasted into Vercel as PEM text or as base64 of the PEM.
+function pem(name) {
+  const v = process.env[name];
+  if (!v) return null;
+  const t = v.trim();
+  return t.startsWith("-----") ? t.replace(/\\n/g, "\n") : Buffer.from(t, "base64").toString("utf8");
+}
+
+function appleConfig() {
+  const cfg = {
+    passTypeId: process.env.APPLE_PASS_TYPE_ID,
+    teamId: process.env.APPLE_TEAM_ID,
+    cert: pem("APPLE_PASS_CERT"),
+    key: pem("APPLE_PASS_KEY"),
+    passphrase: process.env.APPLE_PASS_KEY_PASSPHRASE || undefined,
+    wwdr: pem("APPLE_WWDR_CERT")
+  };
+  cfg.ready = Boolean(cfg.passTypeId && cfg.teamId && cfg.cert && cfg.key && cfg.wwdr);
+  return cfg;
+}
+
+function passJson(view, opts) {
+  const m = view.member;
+  const ref = memberRef(m);
+  const pageField = { key: "page", label: "PAGE " + view.page, value: view.onPage.length + " / 8", textAlignment: "PKTextAlignmentRight" };
+  return {
+    formatVersion: 1,
+    passTypeIdentifier: opts.passTypeId,
+    teamIdentifier: opts.teamId,
+    serialNumber: m.code,
+    organizationName: "Clocked Out",
+    description: "Clocked Out member passport",
+    logoText: "CLOCKED OUT",
+    backgroundColor: "rgb(251, 249, 244)",
+    foregroundColor: "rgb(22, 18, 15)",
+    labelColor: "rgb(122, 90, 30)",
+    webServiceURL: opts.origin + "/api/wallet",
+    authenticationToken: m.auth_token,
+    sharingProhibited: true,
+    barcodes: [{ format: "PKBarcodeFormatQR", message: opts.origin + "/m/" + ref, messageEncoding: "iso-8859-1", altText: view.number + " · Scan to connect" }],
+    storeCard: {
+      headerFields: [pageField],
+      secondaryFields: [
+        { key: "member", label: "MEMBER", value: m.name },
+        { key: "number", label: "MEMBER NO.", value: view.number },
+        { key: "total", label: "ALL STAMPS", value: view.total, textAlignment: "PKTextAlignmentRight" }
+      ],
+      auxiliaryFields: [
+        { key: "latest", label: "LATEST STAMP", value: view.latest ? view.latest.name : "Your first one is coming", changeMessage: "You collected the %@ stamp." },
+        { key: "next", label: "NEXT", value: view.next ? view.next.name : "See you soon", textAlignment: "PKTextAlignmentRight" }
+      ],
+      backFields: [
+        { key: "page_link", label: "YOUR PASSPORT PAGE", value: opts.origin + "/m/" + ref, attributedValue: "<a href='" + opts.origin + "/m/" + ref + "'>See every stamp and what you share</a>" },
+        { key: "settings", label: "EDIT WHAT YOU SHARE", value: opts.origin + "/pass/" + m.secret, attributedValue: "<a href='" + opts.origin + "/pass/" + m.secret + "'>Your settings</a>" },
+        { key: "how", label: "HOW STAMPS WORK", value: "Show this card at the door. Our host scans it and your stamp lands here within seconds. Eight stamps fill a page; every full page earns a Fully Clocked Out night." },
+        { key: "note", label: "", value: "A keepsake for Clocked Out members. Not a travel document or proof of identity." }
+      ]
+    }
+  };
+}
+
+async function buildPass(view, origin) {
+  const cfg = appleConfig();
+  if (!cfg.ready) {
+    const e = new Error("Apple card not set up yet: add the APPLE_* settings in Vercel.");
+    e.code = "NOT_READY";
+    throw e;
+  }
+  const { PKPass } = require("passkit-generator");
+  const files = {
+    "pass.json": Buffer.from(JSON.stringify(passJson(view, { passTypeId: cfg.passTypeId, teamId: cfg.teamId, origin })))
+  };
+  for (const f of ["icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png"]) {
+    files[f] = fs.readFileSync(path.join(ROOT, f));
+  }
+  const [s1, s2, s3] = await Promise.all([renderStrip(view, 1), renderStrip(view, 2), renderStrip(view, 3)]);
+  files["strip.png"] = s1; files["strip@2x.png"] = s2; files["strip@3x.png"] = s3;
+  const pass = new PKPass(files, { wwdr: cfg.wwdr, signerCert: cfg.cert, signerKey: cfg.key, signerKeyPassphrase: cfg.passphrase });
+  return pass.getAsBuffer();
+}
+
+module.exports = { buildPass, appleConfig, passJson };

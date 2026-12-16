@@ -1,0 +1,99 @@
+// Passport database. On Vercel this is the Neon Postgres database connected in
+// the project's Storage tab (it sets DATABASE_URL). For local tests,
+// scripts/passport-smoke.js plugs in an in-memory database instead.
+"use strict";
+
+const SCHEMA = `
+create table if not exists members (
+  id serial primary key,
+  number integer unique not null,
+  code text unique not null,
+  secret text unique not null,
+  auth_token text not null,
+  name text not null,
+  full_name text,
+  photo text,
+  photo_type text,
+  favourite text,
+  instagram text,
+  snapchat text,
+  tiktok text,
+  show_socials boolean not null default true,
+  show_stamps boolean not null default true,
+  clocked_in date not null default current_date,
+  pass_updated_at timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+create table if not exists events (
+  id serial primary key,
+  name text not null,
+  place text,
+  icon text not null default 'STAR',
+  starts_at timestamptz not null,
+  ends_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+create table if not exists hosts (
+  id serial primary key,
+  name text not null,
+  pin_hash text not null,
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+create table if not exists stamps (
+  id serial primary key,
+  member_id integer not null references members(id) on delete cascade,
+  event_id integer not null references events(id) on delete cascade,
+  host_id integer references hosts(id) on delete set null,
+  stamped_at timestamptz not null default now(),
+  unique (member_id, event_id)
+);
+create table if not exists devices (
+  device_id text not null,
+  member_id integer not null references members(id) on delete cascade,
+  push_token text not null,
+  created_at timestamptz not null default now(),
+  primary key (device_id, member_id)
+);
+create table if not exists wallet_log (
+  id serial primary key,
+  message text,
+  created_at timestamptz not null default now()
+);
+`;
+
+let driver = null;   // async (text, params) => rows
+let ready = null;
+
+function setDriver(fn) { driver = fn; ready = null; }
+
+function getDriver() {
+  if (driver) return driver;
+  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  if (!url) throw new Error("No database: connect Neon in the Vercel project's Storage tab (sets DATABASE_URL).");
+  const { neon } = require("@neondatabase/serverless");
+  const sql = neon(url);
+  driver = async (text, params) => sql.query(text, params || []);
+  return driver;
+}
+
+async function migrate() {
+  const run = getDriver();
+  for (const stmt of SCHEMA.split(";").map((s) => s.trim()).filter(Boolean)) {
+    await run(stmt, []);
+  }
+}
+
+// q("select ... where id = $1", [id]) -> array of rows
+async function q(text, params) {
+  if (!ready) ready = migrate();
+  await ready;
+  return getDriver()(text, params || []);
+}
+
+async function one(text, params) {
+  const rows = await q(text, params);
+  return rows[0] || null;
+}
+
+module.exports = { q, one, setDriver, SCHEMA };
