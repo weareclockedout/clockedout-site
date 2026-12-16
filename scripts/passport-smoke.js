@@ -110,6 +110,37 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   r = await call(member, "GET", "/m/x?ref=" + faisal.ref + "&vcard=1");
   ok(/BEGIN:VCARD/.test(r.body) && /instagram\.com\/clockedout\.test/.test(r.body), "Save contact gives a vCard with Instagram");
 
+  // Uploaded stamp: save it to the library, use it for an event, stamp Faisal.
+  const artPng = "data:image/png;base64," + fs.readFileSync(path.join(__dirname, "..", "assets", "passport", "stamps", "labrat.png")).toString("base64");
+  r = await A({ action: "art.create", name: "", image: artPng });
+  ok(r.status === 400, "stamp without a name refused");
+  r = await A({ action: "art.create", name: "Lab Rat Upload", image: "data:text/plain;base64,aGk=" });
+  ok(r.status === 400, "non-picture refused");
+  r = await A({ action: "art.create", name: "Lab Rat Upload", image: artPng });
+  const art = JSON.parse(r.body);
+  ok(r.status === 200 && /^ART:\d+$/.test(art.key), "stamp uploaded to the library (" + art.key + ")");
+  r = await A({ action: "art.create", name: "Spare", image: artPng });
+  const spare = JSON.parse(r.body);
+  r = await A({ action: "event.create", name: "Lab Rat Night", icon: art.key, place: "Jeddah",
+    starts_at: new Date(now - 3600e3).toISOString(), ends_at: new Date(now + 3600e3).toISOString() });
+  ok(r.status === 200, "event uses the uploaded stamp");
+  let ov2 = JSON.parse((await A({ action: "overview" })).body);
+  const labEv = ov2.events.find((e) => e.name === "Lab Rat Night");
+  ok(labEv.icon === art.key && ov2.art.length === 2 && ov2.art.find((a) => a.key === art.key).used === 1, "overview lists the library and which stamps are in use");
+  ok(ov2.builtIns.some((b) => b.key === "LABRAT" && b.src) && ov2.builtIns.some((b) => b.key === "STAR" && b.path), "overview lists the built-in drawings");
+  r = await A({ action: "art.delete", id: art.id });
+  ok(r.status === 400, "a stamp an event uses can't be deleted");
+  r = await A({ action: "art.delete", id: spare.id });
+  ok(r.status === 200, "an unused stamp can be deleted");
+  r = await A({ action: "event.create", name: "Ghost", icon: spare.key, starts_at: new Date(now).toISOString(), ends_at: new Date(now + 3600e3).toISOString() });
+  ok(r.status === 400, "event with a deleted stamp refused");
+  r = await A({ action: "stamp.add", member_id: faisal.id, event_id: labEv.id });
+  ok(r.status === 200, "Faisal stamped at Lab Rat Night");
+  r = await call(photo, "GET", "/api/photo?art=" + art.id);
+  ok(r.status === 200 && r.headers["content-type"] === "image/png" && r.body.length > 1000, "uploaded stamp picture is served");
+  r = await call(member, "GET", "/m/x?ref=" + faisal.ref);
+  ok(r.body.indexOf('/api/photo?art=' + art.id) > -1, "member page shows the uploaded stamp");
+
   r = await call(photo, "GET", "/api/photo?c=" + faisal.code + "&strip=3");
   ok(r.status === 200 && r.headers["content-type"] === "image/png", "card picture renders");
   fs.writeFileSync("/tmp/strip-faisal.png", r.body);

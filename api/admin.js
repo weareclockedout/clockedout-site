@@ -6,7 +6,7 @@ const { createMember, touchPass } = require("./_lib/passport");
 const { removeStamp, addStamp } = require("./_lib/stamping");
 const { pushMember } = require("./_lib/apns");
 const { appleConfig } = require("./_lib/pass");
-const { LABELS } = require("./_lib/icons");
+const { LABELS, ICONS, ART, uploadedId } = require("./_lib/icons");
 
 const MAX_PHOTO = 400 * 1024; // base64 chars; the dashboard shrinks photos first
 
@@ -14,6 +14,21 @@ function photoFrom(dataUrl) {
   const m = String(dataUrl || "").match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
   if (!m || m[2].length > MAX_PHOTO) return null;
   return { photo: m[2], photo_type: m[1] };
+}
+
+const MAX_ART = 700 * 1024; // base64 chars; the dashboard trims and shrinks stamps to 400 px first
+
+function artFrom(dataUrl) {
+  const m = String(dataUrl || "").match(/^data:(image\/(?:png|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!m || m[2].length > MAX_ART) return null;
+  return { image: m[2], image_type: m[1] };
+}
+
+// Line drawings and built-in artwork for the stamp picker.
+function builtIns() {
+  return Object.keys(LABELS).map((k) => ART[k]
+    ? { key: k, label: LABELS[k], src: "/assets/passport/stamps/" + ART[k] }
+    : { key: k, label: LABELS[k], path: ICONS[k] });
 }
 
 function memberFields(b) {
@@ -44,17 +59,21 @@ module.exports = async (req, res) => {
     if (U.session(req, "co_admin") !== "admin") return U.json(res, 401, { error: "signin" });
 
     if (action === "overview") {
-      const [members, events, hosts] = await Promise.all([
+      const [members, events, hosts, art] = await Promise.all([
         q("select m.id, m.number, m.code, m.secret, m.name, m.full_name, m.instagram, m.snapchat, m.tiktok, m.favourite, " +
           "(m.photo is not null) as has_photo, m.clocked_in, (select count(*)::int from stamps s where s.member_id = m.id) as stamps, " +
           "(select count(*)::int from devices d where d.member_id = m.id) as phones from members m order by m.number", []),
         q("select e.*, (select count(*)::int from stamps s where s.event_id = e.id) as stamped from events e order by e.starts_at desc", []),
-        q("select id, name, active, created_at from hosts order by name", [])
+        q("select id, name, active, created_at from hosts order by name", []),
+        q("select a.id, a.name, a.created_at, (select count(*)::int from events e where e.icon = 'ART:' || a.id) as used " +
+          "from stamp_art a order by a.created_at desc, a.id desc", [])
       ]);
       const cfg = appleConfig();
       return U.json(res, 200, {
         members: members.map((m) => Object.assign(m, { ref: U.memberRef(m), no: U.memberNo(m.number) })),
-        events, hosts, icons: LABELS, origin: U.origin(req),
+        events, hosts, icons: LABELS, builtIns: builtIns(),
+        art: art.map((a) => Object.assign(a, { key: "ART:" + a.id, src: "/api/photo?art=" + a.id })),
+        origin: U.origin(req),
         apple: { ready: cfg.ready, passTypeId: cfg.passTypeId || null, teamId: cfg.teamId || null }
       });
     }
@@ -104,7 +123,12 @@ module.exports = async (req, res) => {
       const name = String(b.name || "").trim().slice(0, 40);
       const starts = new Date(b.starts_at), ends = new Date(b.ends_at);
       if (!name || isNaN(starts) || isNaN(ends) || ends <= starts) return U.json(res, 400, { error: "Add a name, a start and an end after the start." });
-      const icon = LABELS[b.icon] ? b.icon : "STAR";
+      let icon = LABELS[b.icon] ? b.icon : "STAR";
+      const artId = uploadedId(b.icon);
+      if (artId) {
+        if (!await one("select 1 from stamp_art where id = $1", [artId])) return U.json(res, 400, { error: "That stamp was deleted. Pick another one." });
+        icon = "ART:" + artId;
+      }
       await q("insert into events (name, place, icon, starts_at, ends_at) values ($1,$2,$3,$4,$5)",
         [name, String(b.place || "").trim().slice(0, 80) || null, icon, starts.toISOString(), ends.toISOString()]);
       return U.json(res, 200, { ok: true });
@@ -113,6 +137,28 @@ module.exports = async (req, res) => {
       const n = await one("select count(*)::int as n from stamps where event_id = $1", [parseInt(b.id, 10)]);
       if (n.n > 0) return U.json(res, 400, { error: "This event already has stamps. Remove them first." });
       await q("delete from events where id = $1", [parseInt(b.id, 10)]);
+      return U.json(res, 200, { ok: true });
+    }
+
+    if (action === "art.create") {
+      const name = String(b.name || "").trim().slice(0, 40);
+      if (!name) return U.json(res, 400, { error: "Give the stamp a name." });
+      const a = artFrom(b.image);
+      if (!a) return U.json(res, 400, { error: "That picture didn't work. Try a PNG or JPEG under 10 MB." });
+      const row = await one("insert into stamp_art (name, image, image_type) values ($1,$2,$3) returning id", [name, a.image, a.image_type]);
+      return U.json(res, 200, { ok: true, id: row.id, key: "ART:" + row.id });
+    }
+    if (action === "art.rename") {
+      const name = String(b.name || "").trim().slice(0, 40);
+      if (!name) return U.json(res, 400, { error: "Give the stamp a name." });
+      await q("update stamp_art set name = $2 where id = $1", [parseInt(b.id, 10), name]);
+      return U.json(res, 200, { ok: true });
+    }
+    if (action === "art.delete") {
+      const id = parseInt(b.id, 10);
+      const n = await one("select count(*)::int as n from events where icon = $1", ["ART:" + id]);
+      if (n.n > 0) return U.json(res, 400, { error: "An event uses this stamp, so it can't be deleted." });
+      await q("delete from stamp_art where id = $1", [id]);
       return U.json(res, 200, { ok: true });
     }
 

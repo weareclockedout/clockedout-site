@@ -33,6 +33,13 @@ create table if not exists events (
   ends_at timestamptz not null,
   created_at timestamptz not null default now()
 );
+create table if not exists stamp_art (
+  id serial primary key,
+  name text not null,
+  image text not null,
+  image_type text not null default 'image/png',
+  created_at timestamptz not null default now()
+);
 create table if not exists hosts (
   id serial primary key,
   name text not null,

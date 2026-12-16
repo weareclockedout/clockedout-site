@@ -1,7 +1,8 @@
 // Stand-in stamp centres (24 x 24 line drawings) until the real collab stamp
 // artwork is added. Each event picks one by its key.
 // ART holds finished stamps (ring and centre in one picture, in their own
-// colour) that replace the red ring and line drawing.
+// colour) that replace the red ring and line drawing. Stamps uploaded in the
+// dashboard live in the stamp_art table and events point to them as "ART:<id>".
 "use strict";
 
 const ICONS = {
@@ -34,7 +35,7 @@ const LABELS = {
   DINNER: "Plate (dinner)", COOKIE: "Cookie", PERFUME: "Bottle (perfume)", PIZZA: "Slice (pizza)",
   COFFEE: "Cup (coffee)", WAVES: "Waves (Weekend Shift)", BOWL: "Bowl (Lunch Break)", CLOCK: "Clock (Short Shift)",
   PALM: "Palm (Annual Leave)", MOON: "Moon (Night Shift)", POTTERY: "Vase (pottery)", BOWLING: "Pin (bowling)", PADEL: "Racket (padel)",
-  LABRAT: "Lab Rat (rare, electric blue artwork)"
+  LABRAT: "Lab Rat"
 };
 
 function iconPath(key) { return ICONS[key] || ICONS.STAR; }
@@ -46,4 +47,17 @@ function iconSvg(key, color, size, stroke) {
 
 function artFile(key) { return ART[key] || null; }
 
-module.exports = { ICONS, LABELS, ART, artFile, iconPath, iconSvg };
+// The id of an uploaded stamp ("ART:12" -> 12), or null.
+function uploadedId(key) {
+  const m = /^ART:(\d{1,9})$/.exec(String(key || ""));
+  return m ? parseInt(m[1], 10) : null;
+}
+
+// Web address of a finished stamp picture, or null for a line drawing.
+function stampImageUrl(key) {
+  if (ART[key]) return "/assets/passport/stamps/" + ART[key];
+  const id = uploadedId(key);
+  return id ? "/api/photo?art=" + id : null;
+}
+
+module.exports = { ICONS, LABELS, ART, artFile, uploadedId, stampImageUrl, iconPath, iconSvg };

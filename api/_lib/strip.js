@@ -27,7 +27,8 @@ function assets() {
   return cache;
 }
 
-function artUri(key) {
+function artUri(key, view) {
+  if (view && view.art && view.art[key]) return view.art[key];
   const f = artFile(key);
   if (!f) return null;
   const a = assets();
@@ -81,7 +82,7 @@ function tree(view, scale) {
     const st = view.onPage[i];
     if (st) {
       const isz = Math.round(cell * 0.3);
-      const art = artUri(st.icon);
+      const art = artUri(st.icon, view);
       spots.push(el("div", { position: "absolute", left: x, top: y, width: cell, height: cell, display: "flex", alignItems: "center",
           justifyContent: "center", transform: "rotate(" + ROT[i] + "deg)", opacity: 0.92 }, art
         ? [img(art, { position: "absolute", left: 0, top: 0, width: cell, height: cell })]

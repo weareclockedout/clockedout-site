@@ -2,6 +2,7 @@
 "use strict";
 const { q, one } = require("./db");
 const { PER_PAGE, parseRef, randomId, memberNo, stampDate } = require("./util");
+const { uploadedId } = require("./icons");
 
 async function memberByRef(ref) {
   const p = parseRef(ref);
@@ -33,6 +34,12 @@ async function passportView(m) {
   const onPage = stamps.slice((page - 1) * PER_PAGE, page * PER_PAGE);
   const latest = stamps[total - 1] || null;
   const next = await one("select name, starts_at from events where starts_at > now() order by starts_at asc limit 1", []);
+  const art = {};
+  const ids = [...new Set(onPage.map((s) => uploadedId(s.icon)).filter(Boolean))];
+  for (const id of ids) {
+    const a = await one("select image, image_type from stamp_art where id = $1", [id]);
+    if (a) art["ART:" + id] = "data:" + a.image_type + ";base64," + a.image;
+  }
   return {
     member: m,
     number: memberNo(m.number),
@@ -42,6 +49,7 @@ async function passportView(m) {
     onPage,
     latest,
     next,
+    art,
     dateWindow: stampDate(latest ? latest.stamped_at : m.clocked_in)
   };
 }

@@ -20,3 +20,38 @@
 .table td img.strip { width: 220px; height: auto; border-radius: 6px; display: block; }
 .table .links { display: flex; gap: 6px; flex-wrap: wrap; }
 .manual-row { display: flex; gap: 8px; }
+
+/* Stamp picker and upload */
+.pick-label { font-family: "Space Mono", monospace; font-size: 12px; color: var(--muted); }
+.pick-label b { color: var(--night); }
+.picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px 6px; border: 1.5px solid transparent; border-radius: 12px; background: var(--receipt); cursor: pointer; font: 600 11px Archivo, Arial, sans-serif; color: var(--night); text-align: center; line-height: 1.2; min-height: 44px; }
+.tile:hover { border-color: rgba(22,18,15,.3); }
+.tile[aria-checked="true"] { border-color: var(--night); background: var(--card); box-shadow: 0 0 0 2px var(--gold); }
+.tile .thumb { position: relative; width: 60px; height: 60px; display: flex; align-items: center; justify-content: center; }
+.tile .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.tile .thumb svg { position: relative; }
+.tile .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tile.add { border: 1.5px dashed var(--night); background: transparent; justify-content: center; }
+.tile.add .plus { width: 60px; height: 60px; display: flex; align-items: center; justify-content: center; font: 400 34px Anton, Impact, sans-serif; }
+.tile-wrap { position: relative; }
+.tile-wrap .tile { width: 100%; }
+.tile-x { position: absolute; top: -6px; right: -6px; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--night); background: var(--card); color: var(--night); font: 700 14px Archivo, Arial, sans-serif; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+.drawings summary { cursor: pointer; font-size: 13px; font-weight: 600; padding: 6px 0; }
+.drawings[open] summary { margin-bottom: 8px; }
+[hidden] { display: none !important; }
+.upload-dialog { border: 0; padding: 0; border-radius: 16px; width: min(480px, calc(100vw - 24px)); background: transparent; }
+.upload-dialog::backdrop { background: rgba(22,18,15,.45); }
+.upload-box { border: 1.5px solid var(--night); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; background: var(--receipt); }
+.upload-box h3 { font-size: 20px; }
+.upload-row { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.upload-fields { flex: 1 1 200px; display: flex; flex-direction: column; gap: 10px; }
+.art-prev { width: 140px; height: 140px; flex-shrink: 0; border-radius: 12px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 12px; color: var(--muted);
+  background-color: var(--card); background-image: linear-gradient(45deg, rgba(22,18,15,.06) 25%, transparent 25%, transparent 75%, rgba(22,18,15,.06) 75%), linear-gradient(45deg, rgba(22,18,15,.06) 25%, transparent 25%, transparent 75%, rgba(22,18,15,.06) 75%); background-size: 16px 16px; background-position: 0 0, 8px 8px; }
+.art-prev img { width: 128px; height: 128px; object-fit: contain; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 14px; min-height: 32px; }
+.check input { width: 18px; height: 18px; accent-color: var(--red); }
+.list li .ev { display: flex; align-items: center; gap: 10px; }
+.ev-thumb { position: relative; width: 40px; height: 40px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.ev-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.ev-thumb svg { position: relative; }

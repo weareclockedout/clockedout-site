@@ -3,6 +3,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var data = null, photoData = null, openMember = null;
+  var picked = "STAR", artData = null, artImg = null;
 
   function api(action, payload) {
     return fetch("/api/admin", {
@@ -37,21 +38,175 @@
       $("appleStatus").textContent = j.apple.ready
         ? "Apple Wallet is connected (" + j.apple.passTypeId + "). Members can add their cards."
         : "Apple Wallet isn't connected yet. Everything else works; the Add to Apple Wallet button switches on once the Apple settings are added.";
-      renderIcons(); renderEvents(); renderHosts(); renderMembers();
+      renderPicker(); renderEvents(); renderHosts(); renderMembers();
       if (openMember) showStamps(openMember);
     });
   }
 
-  function renderIcons() {
-    var sel = $("evIcon"); if (sel.options.length) return;
-    Object.keys(data.icons).forEach(function (k) { sel.appendChild(el("option", { value: k, text: data.icons[k] })); });
+  // ---- stamp picker ----
+  var SVGNS = "http://www.w3.org/2000/svg";
+  function drawingSvg(path, size) {
+    var svg = document.createElementNS(SVGNS, "svg");
+    svg.setAttribute("width", size); svg.setAttribute("height", size); svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none"); svg.setAttribute("stroke", "#B4281E"); svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("stroke-linecap", "round"); svg.setAttribute("stroke-linejoin", "round"); svg.setAttribute("aria-hidden", "true");
+    var p = document.createElementNS(SVGNS, "path"); p.setAttribute("d", path); svg.appendChild(p);
+    return svg;
   }
+  function stampInfo(key) {
+    var a = (data.art || []).filter(function (x) { return x.key === key; })[0];
+    if (a) return { key: a.key, label: a.name, src: a.src };
+    var b = (data.builtIns || []).filter(function (x) { return x.key === key; })[0];
+    return b || (data.builtIns || [])[0];
+  }
+  function thumb(info, cls, size) {
+    var t = el("span", { class: cls, "aria-hidden": "true" });
+    if (!info) return t;
+    if (info.src) t.appendChild(el("img", { src: info.src, alt: "", loading: "lazy" }));
+    else { t.appendChild(el("img", { src: "/assets/passport/ring-red.png", alt: "" })); t.appendChild(drawingSvg(info.path, size)); }
+    return t;
+  }
+  function pick(key) {
+    picked = key; $("evIcon").value = key;
+    var info = stampInfo(key);
+    $("pickName").textContent = info ? info.label : key;
+    Array.prototype.forEach.call(document.querySelectorAll("#eventForm .tile[role=radio]"), function (t) {
+      t.setAttribute("aria-checked", t.dataset.key === key ? "true" : "false");
+    });
+  }
+  function tile(info) {
+    return el("button", { class: "tile", type: "button", role: "radio", "aria-checked": "false", "data-key": info.key, title: info.label,
+      on: { click: function () { pick(info.key); } } }, [thumb(info, "thumb", 18), el("span", { class: "nm", text: info.label })]);
+  }
+  function renderPicker() {
+    var box = $("stampPicker"); box.innerHTML = "";
+    box.appendChild(el("button", { class: "tile add", type: "button", on: { click: openUpload } },
+      [el("span", { class: "plus", "aria-hidden": "true", text: "+" }), el("span", { class: "nm", text: "Upload a stamp" })]));
+    (data.art || []).forEach(function (a) {
+      var info = { key: a.key, label: a.name, src: a.src };
+      var wrap = el("div", { class: "tile-wrap" }, [tile(info)]);
+      if (!a.used) wrap.appendChild(el("button", { class: "tile-x", type: "button", "aria-label": "Delete the " + a.name + " stamp", text: "×", on: { click: function () {
+        if (!confirm("Delete the " + a.name + " stamp from your library?")) return;
+        api("art.delete", { id: a.id }).then(function (r) { if (r.error) flash(r.error, true); else flash("Stamp deleted."); load(); });
+      } } }));
+      box.appendChild(wrap);
+    });
+    var draw = $("drawingPicker"); draw.innerHTML = "";
+    (data.builtIns || []).forEach(function (b) { (b.src ? box : draw).appendChild(tile(b)); });
+    if (!stampInfo(picked) || stampInfo(picked).key !== picked) picked = "STAR";
+    var isDrawing = !(stampInfo(picked) || {}).src;
+    if (isDrawing && picked !== "STAR") $("drawingsBox").open = true;
+    pick(picked);
+  }
+
+  // ---- upload a stamp ----
+  function openUpload() {
+    var d = $("artDialog");
+    if (d.showModal) d.showModal(); else d.setAttribute("open", "");
+    $("artFile").focus();
+  }
+  function closeUpload() {
+    var d = $("artDialog");
+    if (d.open) { if (d.close) d.close(); else d.removeAttribute("open"); }
+    $("artForm").reset(); artData = null; artImg = null;
+    $("artPrev").hidden = true; $("artPrevEmpty").hidden = false; $("artCut").parentNode.hidden = false;
+  }
+  $("artCancel").addEventListener("click", closeUpload);
+  function niceName(file) {
+    return file.replace(/\.[a-z0-9]+$/i, "").replace(/clocked\s*out/ig, "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_\-]+/g, " ")
+      .replace(/\b(final|copy|stamp|v\d+)\b/ig, "").replace(/\s+/g, " ").trim().replace(/\b\w/g, function (c) { return c.toUpperCase(); }).slice(0, 40);
+  }
+  function hasTransparency(img) {
+    var c = document.createElement("canvas"), w = Math.min(img.naturalWidth, 400), h = Math.round(img.naturalHeight * w / img.naturalWidth);
+    c.width = w; c.height = h; var x = c.getContext("2d"); x.drawImage(img, 0, 0, w, h);
+    var d = x.getImageData(0, 0, w, h).data;
+    for (var i = 3; i < d.length; i += 4) if (d[i] < 250) return true;
+    return false;
+  }
+  // Trims the empty edges, optionally turns a plain background see-through, and
+  // fits the stamp into a 400 x 400 square with a clear background.
+  function prepareArt(img, cut) {
+    var scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    var w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
+    var c = document.createElement("canvas"); c.width = w; c.height = h;
+    var x = c.getContext("2d"); x.drawImage(img, 0, 0, w, h);
+    var id = x.getImageData(0, 0, w, h), d = id.data, i;
+    if (cut) {
+      var bg = [0, 0, 0], n = 0;
+      [[0, 0], [w - 4, 0], [0, h - 4], [w - 4, h - 4]].forEach(function (p) {
+        for (var yy = p[1]; yy < p[1] + 4; yy++) for (var xx = p[0]; xx < p[0] + 4; xx++) {
+          var k = (yy * w + xx) * 4; bg[0] += d[k]; bg[1] += d[k + 1]; bg[2] += d[k + 2]; n++;
+        }
+      });
+      bg = bg.map(function (v) { return v / n; });
+      for (i = 0; i < d.length; i += 4) {
+        var dist = Math.max(Math.abs(d[i] - bg[0]), Math.abs(d[i + 1] - bg[1]), Math.abs(d[i + 2] - bg[2]));
+        var a = Math.max(0, Math.min(1, (dist - 16) / 60));
+        if (a < 1 && a > 0) for (var ch = 0; ch < 3; ch++) d[i + ch] = Math.max(0, Math.min(255, (d[i + ch] - bg[ch] * (1 - a)) / a));
+        d[i + 3] = Math.round(d[i + 3] * a);
+      }
+      x.putImageData(id, 0, 0);
+    }
+    var minX = w, minY = h, maxX = -1, maxY = -1;
+    for (var y = 0; y < h; y++) for (var xx2 = 0; xx2 < w; xx2++) {
+      if (d[(y * w + xx2) * 4 + 3] > 12) { if (xx2 < minX) minX = xx2; if (xx2 > maxX) maxX = xx2; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+    }
+    if (maxX < 0) return null;
+    var bw = maxX - minX + 1, bh = maxY - minY + 1, side = Math.max(bw, bh), S = 400, pad = 4;
+    var out = document.createElement("canvas"); out.width = S; out.height = S;
+    var o = out.getContext("2d"); o.imageSmoothingQuality = "high";
+    var k2 = (S - 2 * pad) / side;
+    o.drawImage(c, minX, minY, bw, bh, pad + (side - bw) * k2 / 2, pad + (side - bh) * k2 / 2, bw * k2, bh * k2);
+    var url = out.toDataURL("image/png");
+    if (url.length > 690 * 1024) url = out.toDataURL("image/webp", 0.92);
+    return url;
+  }
+  function refreshArt() {
+    if (!artImg) return;
+    artData = prepareArt(artImg, $("artCut").checked && !$("artCut").parentNode.hidden);
+    if (!artData) { flash("That picture looks empty. Try another one.", true); return; }
+    $("artPrev").src = artData; $("artPrev").hidden = false; $("artPrevEmpty").hidden = true;
+  }
+  $("artFile").addEventListener("change", function () {
+    var f = $("artFile").files[0]; artData = null; artImg = null;
+    if (!f) return;
+    if (f.size > 10 * 1024 * 1024) { flash("That picture is over 10 MB. Try a smaller one.", true); return; }
+    if (!$("artName").value) $("artName").value = niceName(f.name);
+    var reader = new FileReader();
+    reader.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        artImg = img;
+        var clear = hasTransparency(img);
+        $("artCut").parentNode.hidden = clear; // already see-through: nothing to remove
+        refreshArt();
+      };
+      img.onerror = function () { flash("That picture didn't open. Try a PNG or JPEG.", true); };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(f);
+  });
+  $("artCut").addEventListener("change", refreshArt);
+  $("artForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    if (!artData) return flash("Pick a picture first.", true);
+    $("artSave").disabled = true;
+    api("art.create", { name: $("artName").value, image: artData }).then(function (r) {
+      $("artSave").disabled = false;
+      if (r.error) return flash(r.error, true);
+      picked = r.key; closeUpload();
+      flash("Stamp saved. It's picked for the event you're adding.");
+      load();
+    }, function () { $("artSave").disabled = false; flash("Didn't save. Check your connection and try again.", true); });
+  });
+
   function renderEvents() {
     var ul = $("eventList"); ul.innerHTML = "";
     var sel = $("stampEvent"); sel.innerHTML = "";
     data.events.forEach(function (e) {
       ul.appendChild(el("li", {}, [
-        el("div", {}, [el("b", { text: e.name }), el("small", { text: fmt.format(new Date(e.starts_at)) + (e.place ? " · " + e.place : "") + " · " + e.stamped + " stamped" })]),
+        el("div", { class: "ev" }, [thumb(stampInfo(e.icon), "ev-thumb", 13),
+          el("div", {}, [el("b", { text: e.name }), el("small", { text: fmt.format(new Date(e.starts_at)) + (e.place ? " · " + e.place : "") + " · " + e.stamped + " stamped" })])]),
         e.stamped ? null : el("button", { class: "mini-btn", type: "button", text: "Delete", on: { click: function () {
           if (!confirm("Delete " + e.name + "?")) return;
           api("event.delete", { id: e.id }).then(function (r) { if (r.error) flash(r.error, true); load(); });
@@ -144,7 +299,7 @@
     api("event.create", { name: $("evName").value, place: $("evPlace").value, icon: $("evIcon").value,
       starts_at: start, ends_at: endDay + "T" + $("evEnd").value + ":00+03:00" }).then(function (r) {
       if (r.error) return flash(r.error, true);
-      $("eventForm").reset(); $("evStart").value = "19:00"; $("evEnd").value = "22:00";
+      $("eventForm").reset(); $("evStart").value = "19:00"; $("evEnd").value = "22:00"; pick("STAR");
       flash("Event added."); load();
     });
   });
