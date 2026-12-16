@@ -2,7 +2,9 @@
   "name": "clockedout-site",
   "private": true,
   "description": "weareclockedout.com: static site plus the member passport API",
-  "engines": { "node": "22.x" },
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "test:passport": "node scripts/passport-smoke.js"
   },
@@ -12,6 +14,7 @@
     "@neondatabase/serverless": "1.0.1",
     "@resvg/resvg-js": "2.6.2",
     "passkit-generator": "3.4.0",
+    "qrcode": "1.5.4",
     "satori": "0.15.2"
   },
   "devDependencies": {

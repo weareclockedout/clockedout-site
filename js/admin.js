@@ -179,7 +179,7 @@
 
   function editMember(m) {
     $("mId").value = m.id; $("mName").value = m.name; $("mFull").value = m.full_name || "";
-    $("mNumber").value = m.number; $("mNumber").disabled = true;
+    $("mNumber").value = m.number;
     $("mFav").value = m.favourite || ""; $("mIg").value = m.instagram || ""; $("mSc").value = m.snapchat || ""; $("mTt").value = m.tiktok || "";
     $("memberFormTitle").textContent = "EDIT " + m.name.toUpperCase() + " · " + m.no;
     $("memberSave").textContent = "Save changes"; $("memberCancel").hidden = false;
@@ -188,7 +188,7 @@
     $("memberForm").scrollIntoView({ behavior: "smooth" });
   }
   function resetMemberForm() {
-    $("memberForm").reset(); $("mId").value = ""; $("mNumber").disabled = false; photoData = null;
+    $("memberForm").reset(); $("mId").value = ""; photoData = null;
     $("mPreview").hidden = true; $("memberCancel").hidden = true;
     $("memberFormTitle").textContent = "ADD A MEMBER"; $("memberSave").textContent = "Add member";
   }

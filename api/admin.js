@@ -64,6 +64,8 @@ module.exports = async (req, res) => {
       if (!f.name) return U.json(res, 400, { error: "Add the name shown on the card, e.g. Faisal N." });
       const ph = b.photo ? photoFrom(b.photo) : null;
       if (b.photo && !ph) return U.json(res, 400, { error: "That photo didn't work. Try a JPEG or PNG." });
+      const num = b.number === "" || b.number == null ? null : parseInt(b.number, 10);
+      if (num !== null && (!Number.isInteger(num) || num < 1 || num > 999999)) return U.json(res, 400, { error: "Member numbers start at 1." });
       if (action === "member.create") {
         if (b.number && await one("select 1 from members where number = $1", [parseInt(b.number, 10)])) {
           return U.json(res, 400, { error: "That member number is taken." });
@@ -72,8 +74,12 @@ module.exports = async (req, res) => {
         return U.json(res, 200, { ok: true, id: m.id });
       }
       const id = parseInt(b.id, 10);
+      if (num !== null && await one("select 1 from members where number = $1 and id <> $2", [num, id])) {
+        return U.json(res, 400, { error: "That member number is taken." });
+      }
       await q("update members set name=$2, full_name=$3, favourite=$4, instagram=$5, snapchat=$6, tiktok=$7 where id=$1",
         [id, f.name, f.full_name, f.favourite, f.instagram, f.snapchat, f.tiktok]);
+      if (num !== null) await q("update members set number=$2 where id=$1", [id, num]);
       if (ph) await q("update members set photo=$2, photo_type=$3 where id=$1", [id, ph.photo, ph.photo_type]);
       await touchPass(id);
       await pushMember(id).catch(() => null);

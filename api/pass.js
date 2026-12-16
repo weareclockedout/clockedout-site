@@ -48,6 +48,7 @@ module.exports = async (req, res) => {
     }
 
     const ready = appleConfig().ready;
+    const qrSvg = await require("qrcode").toString(U.origin(req) + "/m/" + U.memberRef(m), { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#16120F", light: "#FFFFFF" } });
     const first = U.esc(m.name.split(" ")[0]);
     const chk = (on) => (on ? " checked" : "");
     const html = topbar("YOUR PASSPORT") +
@@ -60,6 +61,9 @@ module.exports = async (req, res) => {
         ? '<a class="btn dark" href="/pass/' + U.esc(m.secret) + '/card.pkpass">Add to Apple Wallet</a>'
         : '<button class="btn dark" type="button" disabled>Apple Wallet card coming soon</button>') +
       '<a class="btn" href="/m/' + U.esc(U.memberRef(m)) + '">See your public page</a>' +
+      '<div class="section qr-box"><p class="label strong">YOUR QR CODE · ' + U.esc(v.number) + '</p>' +
+      '<div class="qr" role="img" aria-label="Your member QR code. Show it at the door to get your stamp.">' + qrSvg + '</div>' +
+      "<p class=\"note\">Show this at the door if your card isn’t in Apple Wallet yet. It’s the same code as on your card.</p></div>" +
       '<form class="section" method="post" action="/pass/' + U.esc(m.secret) + '">' +
       '<h2 style="font-size:24px">WHAT YOUR PAGE SHARES</h2>' +
       "<p>People who scan your card see your photo, name and number, plus anything you add here.</p>" +
