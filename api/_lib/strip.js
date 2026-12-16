@@ -4,7 +4,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const { iconSvg } = require("./icons");
+const { iconSvg, artFile } = require("./icons");
 const { PER_PAGE } = require("./util");
 
 const ROOT = path.join(process.cwd(), "assets", "passport");
@@ -21,9 +21,18 @@ function assets() {
     ],
     ringNight: uri(read("ring-night.png"), "image/png"),
     ringRed: uri(read("ring-red.png"), "image/png"),
-    watermark: uri(read("watermark.png"), "image/png")
+    watermark: uri(read("watermark.png"), "image/png"),
+    art: {}
   };
   return cache;
+}
+
+function artUri(key) {
+  const f = artFile(key);
+  if (!f) return null;
+  const a = assets();
+  if (!a.art[f]) a.art[f] = "data:image/png;base64," + read("stamps/" + f).toString("base64");
+  return a.art[f];
 }
 
 const RED = "#B4281E", NIGHT = "#16120F", PAPER = "#F1EBDF", CARD = "#FBF9F4", GOLD = "#9E7A2C", GOLD_DARK = "#6E5018";
@@ -72,11 +81,14 @@ function tree(view, scale) {
     const st = view.onPage[i];
     if (st) {
       const isz = Math.round(cell * 0.3);
+      const art = artUri(st.icon);
       spots.push(el("div", { position: "absolute", left: x, top: y, width: cell, height: cell, display: "flex", alignItems: "center",
-          justifyContent: "center", transform: "rotate(" + ROT[i] + "deg)", opacity: 0.92 }, [
-        img(a.ringRed, { position: "absolute", left: 0, top: 0, width: cell, height: cell }),
-        img("data:image/svg+xml;base64," + Buffer.from(iconSvg(st.icon, RED, isz, 2.2)).toString("base64"), { width: isz, height: isz })
-      ]));
+          justifyContent: "center", transform: "rotate(" + ROT[i] + "deg)", opacity: 0.92 }, art
+        ? [img(art, { position: "absolute", left: 0, top: 0, width: cell, height: cell })]
+        : [
+          img(a.ringRed, { position: "absolute", left: 0, top: 0, width: cell, height: cell }),
+          img("data:image/svg+xml;base64," + Buffer.from(iconSvg(st.icon, RED, isz, 2.2)).toString("base64"), { width: isz, height: isz })
+        ]));
     } else {
       spots.push(el("div", { position: "absolute", left: x, top: y, width: cell, height: cell, borderRadius: "50%",
           border: (1.5 * s) + "px dashed " + GOLD, display: "flex", alignItems: "center", justifyContent: "center",

@@ -1,5 +1,7 @@
 // Stand-in stamp centres (24 x 24 line drawings) until the real collab stamp
 // artwork is added. Each event picks one by its key.
+// ART holds finished stamps (ring and centre in one picture, in their own
+// colour) that replace the red ring and line drawing.
 "use strict";
 
 const ICONS = {
@@ -22,11 +24,17 @@ const ICONS = {
   PADEL: "M14 3a6 6 0 0 1 0 12h-1l-5 5-3-3 5-5v-1a6 6 0 0 1 4-8zM12 7h.01M15 7h.01M12 10h.01M15 10h.01"
 };
 
+// Finished stamp artwork in assets/passport/stamps/.
+const ART = {
+  LABRAT: "labrat.png" // rare: electric blue, only a few members get it
+};
+
 const LABELS = {
   STAR: "Star (any event)", ROWING: "Oars (rowing)", KARTING: "Wheel (karting)", TENNIS: "Ball (tennis)",
   DINNER: "Plate (dinner)", COOKIE: "Cookie", PERFUME: "Bottle (perfume)", PIZZA: "Slice (pizza)",
   COFFEE: "Cup (coffee)", WAVES: "Waves (Weekend Shift)", BOWL: "Bowl (Lunch Break)", CLOCK: "Clock (Short Shift)",
-  PALM: "Palm (Annual Leave)", MOON: "Moon (Night Shift)", POTTERY: "Vase (pottery)", BOWLING: "Pin (bowling)", PADEL: "Racket (padel)"
+  PALM: "Palm (Annual Leave)", MOON: "Moon (Night Shift)", POTTERY: "Vase (pottery)", BOWLING: "Pin (bowling)", PADEL: "Racket (padel)",
+  LABRAT: "Lab Rat (rare, electric blue artwork)"
 };
 
 function iconPath(key) { return ICONS[key] || ICONS.STAR; }
@@ -36,4 +44,6 @@ function iconSvg(key, color, size, stroke) {
     '" stroke-width="' + (stroke || 1.8) + '" stroke-linecap="round" stroke-linejoin="round"><path d="' + iconPath(key) + '"/></svg>';
 }
 
-module.exports = { ICONS, LABELS, iconPath, iconSvg };
+function artFile(key) { return ART[key] || null; }
+
+module.exports = { ICONS, LABELS, ART, artFile, iconPath, iconSvg };

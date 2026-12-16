@@ -4,7 +4,7 @@
 const { q } = require("./_lib/db");
 const U = require("./_lib/util");
 const { memberByRef, passportView } = require("./_lib/passport");
-const { iconSvg } = require("./_lib/icons");
+const { iconSvg, artFile } = require("./_lib/icons");
 const { page, topbar, photoStamp, send } = require("./_lib/page");
 
 const SOCIAL = {
@@ -64,7 +64,9 @@ module.exports = async (req, res) => {
         const on = shared.has(s.event_id);
         const n = counts.get(s.event_id) || 1;
         return "<details><summary aria-label=\"" + U.esc(s.name) + " stamp, " + U.stampDate(s.stamped_at) + (on ? ", you both have it" : "") + '">' +
-          '<span class="mini' + (on ? " is-shared" : "") + '"><img src="/assets/passport/ring-red.png" alt="">' + iconSvg(s.icon, "#B4281E", 19, 2) + "</span>" +
+          '<span class="mini' + (on ? " is-shared" : "") + '">' + (artFile(s.icon)
+            ? '<img src="/assets/passport/stamps/' + artFile(s.icon) + '" alt="">'
+            : '<img src="/assets/passport/ring-red.png" alt="">' + iconSvg(s.icon, "#B4281E", 19, 2)) + "</span>" +
           '<span class="stamp-name' + (on ? " is-shared" : "") + '">' + U.esc(s.name.toUpperCase()) + '</span><span class="stamp-date">' + U.stampDate(s.stamped_at).slice(0, 6) + "</span></summary>" +
           '<div class="stamp-detail"><h3>' + U.esc(s.name.toUpperCase()) + '</h3><p class="label">' + U.stampDate(s.stamped_at) + (s.place ? " · " + U.esc(s.place.toUpperCase()) : "") + "</p>" +
           (on ? '<p class="both"><b>You were both there.</b> ' + n + (n === 1 ? " member has" : " members have") + " this stamp.</p>"
