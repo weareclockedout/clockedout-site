@@ -3,7 +3,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var data = null, photoData = null, openMember = null;
-  var picked = "STAR", artData = null, artImg = null;
+  var picked = "", artData = null, artImg = null;
 
   function api(action, payload) {
     return fetch("/api/admin", {
@@ -44,32 +44,22 @@
   }
 
   // ---- stamp picker ----
-  var SVGNS = "http://www.w3.org/2000/svg";
-  function drawingSvg(path, size) {
-    var svg = document.createElementNS(SVGNS, "svg");
-    svg.setAttribute("width", size); svg.setAttribute("height", size); svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("fill", "none"); svg.setAttribute("stroke", "#B4281E"); svg.setAttribute("stroke-width", "2");
-    svg.setAttribute("stroke-linecap", "round"); svg.setAttribute("stroke-linejoin", "round"); svg.setAttribute("aria-hidden", "true");
-    var p = document.createElementNS(SVGNS, "path"); p.setAttribute("d", path); svg.appendChild(p);
-    return svg;
-  }
   function stampInfo(key) {
     var a = (data.art || []).filter(function (x) { return x.key === key; })[0];
     if (a) return { key: a.key, label: a.name, src: a.src };
     var b = (data.builtIns || []).filter(function (x) { return x.key === key; })[0];
-    return b || (data.builtIns || [])[0];
+    return b || null;
   }
   function thumb(info, cls, size) {
     var t = el("span", { class: cls, "aria-hidden": "true" });
-    if (!info) return t;
-    if (info.src) t.appendChild(el("img", { src: info.src, alt: "", loading: "lazy" }));
-    else { t.appendChild(el("img", { src: "/assets/passport/ring-red.png", alt: "" })); t.appendChild(drawingSvg(info.path, size)); }
+    if (!info) { t.appendChild(el("img", { src: "/assets/passport/ring-red.png", alt: "" })); return t; } // events from before uploads
+    t.appendChild(el("img", { src: info.src, alt: "", loading: "lazy" }));
     return t;
   }
   function pick(key) {
     picked = key; $("evIcon").value = key;
     var info = stampInfo(key);
-    $("pickName").textContent = info ? info.label : key;
+    $("pickName").textContent = info ? info.label : "none yet, upload one";
     Array.prototype.forEach.call(document.querySelectorAll("#eventForm .tile[role=radio]"), function (t) {
       t.setAttribute("aria-checked", t.dataset.key === key ? "true" : "false");
     });
@@ -77,6 +67,11 @@
   function tile(info) {
     return el("button", { class: "tile", type: "button", role: "radio", "aria-checked": "false", "data-key": info.key, title: info.label,
       on: { click: function () { pick(info.key); } } }, [thumb(info, "thumb", 18), el("span", { class: "nm", text: info.label })]);
+  }
+  // Newest upload first, else Lab Rat.
+  function firstStamp() {
+    var a = (data.art || [])[0], b = (data.builtIns || [])[0];
+    return a ? a.key : b ? b.key : "";
   }
   function renderPicker() {
     var box = $("stampPicker"); box.innerHTML = "";
@@ -91,11 +86,8 @@
       } } }));
       box.appendChild(wrap);
     });
-    var draw = $("drawingPicker"); draw.innerHTML = "";
-    (data.builtIns || []).forEach(function (b) { (b.src ? box : draw).appendChild(tile(b)); });
-    if (!stampInfo(picked) || stampInfo(picked).key !== picked) picked = "STAR";
-    var isDrawing = !(stampInfo(picked) || {}).src;
-    if (isDrawing && picked !== "STAR") $("drawingsBox").open = true;
+    (data.builtIns || []).forEach(function (b) { box.appendChild(tile(b)); });
+    if (!stampInfo(picked)) picked = firstStamp();
     pick(picked);
   }
 
@@ -299,7 +291,7 @@
     api("event.create", { name: $("evName").value, place: $("evPlace").value, icon: $("evIcon").value,
       starts_at: start, ends_at: endDay + "T" + $("evEnd").value + ":00+03:00" }).then(function (r) {
       if (r.error) return flash(r.error, true);
-      $("eventForm").reset(); $("evStart").value = "19:00"; $("evEnd").value = "22:00"; pick("STAR");
+      $("eventForm").reset(); $("evStart").value = "19:00"; $("evEnd").value = "22:00"; pick(firstStamp());
       flash("Event added."); load();
     });
   });

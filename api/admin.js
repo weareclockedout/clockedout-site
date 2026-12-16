@@ -6,7 +6,7 @@ const { createMember, touchPass } = require("./_lib/passport");
 const { removeStamp, addStamp } = require("./_lib/stamping");
 const { pushMember } = require("./_lib/apns");
 const { appleConfig } = require("./_lib/pass");
-const { LABELS, ICONS, ART, uploadedId } = require("./_lib/icons");
+const { LABELS, ART, uploadedId } = require("./_lib/icons");
 
 const MAX_PHOTO = 400 * 1024; // base64 chars; the dashboard shrinks photos first
 
@@ -24,11 +24,9 @@ function artFrom(dataUrl) {
   return { image: m[2], image_type: m[1] };
 }
 
-// Line drawings and built-in artwork for the stamp picker.
+// Built-in stamps for the picker (Lab Rat).
 function builtIns() {
-  return Object.keys(LABELS).map((k) => ART[k]
-    ? { key: k, label: LABELS[k], src: "/assets/passport/stamps/" + ART[k] }
-    : { key: k, label: LABELS[k], path: ICONS[k] });
+  return Object.keys(ART).map((k) => ({ key: k, label: LABELS[k], src: "/assets/passport/stamps/" + ART[k] }));
 }
 
 function memberFields(b) {
@@ -123,12 +121,13 @@ module.exports = async (req, res) => {
       const name = String(b.name || "").trim().slice(0, 40);
       const starts = new Date(b.starts_at), ends = new Date(b.ends_at);
       if (!name || isNaN(starts) || isNaN(ends) || ends <= starts) return U.json(res, 400, { error: "Add a name, a start and an end after the start." });
-      let icon = LABELS[b.icon] ? b.icon : "STAR";
+      let icon = ART[b.icon] ? b.icon : null;
       const artId = uploadedId(b.icon);
       if (artId) {
         if (!await one("select 1 from stamp_art where id = $1", [artId])) return U.json(res, 400, { error: "That stamp was deleted. Pick another one." });
         icon = "ART:" + artId;
       }
+      if (!icon) return U.json(res, 400, { error: "Pick a stamp for the event, or upload one." });
       await q("insert into events (name, place, icon, starts_at, ends_at) values ($1,$2,$3,$4,$5)",
         [name, String(b.place || "").trim().slice(0, 80) || null, icon, starts.toISOString(), ends.toISOString()]);
       return U.json(res, 200, { ok: true });

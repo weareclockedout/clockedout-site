@@ -63,7 +63,7 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   ok(r.status === 200, "second member created");
 
   const now = Date.now();
-  const names = [["Weekend Shift", "WAVES"], ["Lunch Break", "BOWL"], ["Short Shift", "CLOCK"]];
+  const names = [["Weekend Shift", "LABRAT"], ["Lunch Break", "LABRAT"], ["Short Shift", "LABRAT"]];
   for (let i = 0; i < names.length; i++) {
     r = await A({ action: "event.create", name: names[i][0], icon: names[i][1], place: "Jeddah",
       starts_at: new Date(now - 3600e3 + i * 1000).toISOString(), ends_at: new Date(now + 3600e3).toISOString() });
@@ -127,7 +127,9 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   let ov2 = JSON.parse((await A({ action: "overview" })).body);
   const labEv = ov2.events.find((e) => e.name === "Lab Rat Night");
   ok(labEv.icon === art.key && ov2.art.length === 2 && ov2.art.find((a) => a.key === art.key).used === 1, "overview lists the library and which stamps are in use");
-  ok(ov2.builtIns.some((b) => b.key === "LABRAT" && b.src) && ov2.builtIns.some((b) => b.key === "STAR" && b.path), "overview lists the built-in drawings");
+  ok(ov2.builtIns.length === 1 && ov2.builtIns[0].key === "LABRAT" && ov2.builtIns[0].src, "Lab Rat is the only built-in stamp");
+  r = await A({ action: "event.create", name: "Old drawing", icon: "STAR", starts_at: new Date(now).toISOString(), ends_at: new Date(now + 3600e3).toISOString() });
+  ok(r.status === 400, "the old line drawings can't be picked any more");
   r = await A({ action: "art.delete", id: art.id });
   ok(r.status === 400, "a stamp an event uses can't be deleted");
   r = await A({ action: "art.delete", id: spare.id });

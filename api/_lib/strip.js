@@ -4,7 +4,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const { iconSvg, artFile } = require("./icons");
+const { artFile } = require("./icons");
 const { PER_PAGE } = require("./util");
 
 const ROOT = path.join(process.cwd(), "assets", "passport");
@@ -81,15 +81,10 @@ function tree(view, scale) {
     const x = Math.round(x0 + (i % 4) * (cell + gx)), y = 26 * s + Math.floor(i / 4) * (cell + 4 * s);
     const st = view.onPage[i];
     if (st) {
-      const isz = Math.round(cell * 0.3);
-      const art = artUri(st.icon, view);
+      const art = artUri(st.icon, view) || a.ringRed; // events from before uploads: plain red ring
       spots.push(el("div", { position: "absolute", left: x, top: y, width: cell, height: cell, display: "flex", alignItems: "center",
-          justifyContent: "center", transform: "rotate(" + ROT[i] + "deg)", opacity: 0.92 }, art
-        ? [img(art, { position: "absolute", left: 0, top: 0, width: cell, height: cell })]
-        : [
-          img(a.ringRed, { position: "absolute", left: 0, top: 0, width: cell, height: cell }),
-          img("data:image/svg+xml;base64," + Buffer.from(iconSvg(st.icon, RED, isz, 2.2)).toString("base64"), { width: isz, height: isz })
-        ]));
+          justifyContent: "center", transform: "rotate(" + ROT[i] + "deg)", opacity: 0.92 },
+        [img(art, { position: "absolute", left: 0, top: 0, width: cell, height: cell })]));
     } else {
       spots.push(el("div", { position: "absolute", left: x, top: y, width: cell, height: cell, borderRadius: "50%",
           border: (1.5 * s) + "px dashed " + GOLD, display: "flex", alignItems: "center", justifyContent: "center",

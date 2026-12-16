@@ -28,7 +28,7 @@ create table if not exists events (
   id serial primary key,
   name text not null,
   place text,
-  icon text not null default 'STAR',
+  icon text not null default 'LABRAT',
   starts_at timestamptz not null,
   ends_at timestamptz not null,
   created_at timestamptz not null default now()
