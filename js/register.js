@@ -152,11 +152,15 @@
   /* ---------- validation ---------- */
   function normalisePhone(raw) {
     var s = String(raw || "").replace(/[\s\-().]/g, "");
+    var intl = /^\+/.test(s) || /^00/.test(s);
     if (/^\+/.test(s)) s = s.slice(1);
-    if (/^00/.test(s)) s = s.slice(2);
-    if (/^966/.test(s)) s = s.slice(3);
-    if (/^0/.test(s)) s = s.slice(1);
-    return /^5\d{8}$/.test(s) ? "+966" + s : null;
+    else if (/^00/.test(s)) s = s.slice(2);
+    // Saudi mobiles: 05X / 5X / 9665X -> +9665XXXXXXXX
+    var sa = s.replace(/^966/, "").replace(/^0/, "");
+    if (/^5\d{8}$/.test(sa) && (!intl || /^966/.test(s))) return "+966" + sa;
+    // Any other country: needs its code (+ or 00), 8-15 digits, no leading 0
+    if (intl && /^[1-9]\d{7,14}$/.test(s)) return "+" + s;
+    return null;
   }
   function validEmail(s) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(s || "").trim()); }
 

@@ -220,7 +220,7 @@ window.CLOCKED_OUT = {
       memberPrefix: "Member #", // shown only if the backend returns a number
       fields: {
         fullName: { label: "Full name", placeholder: "" },
-        whatsapp: { label: "WhatsApp number", placeholder: "+966 5X XXX XXXX" },
+        whatsapp: { label: "WhatsApp number", placeholder: "+966 5X XXX XXXX (or your country code)" },
         email: { label: "Email", placeholder: "" },
         city: { label: "Which city are you based in? (can be more than one)", placeholder: "e.g. Riyadh / Jeddah" },
         dayEnds: {
@@ -248,7 +248,7 @@ window.CLOCKED_OUT = {
       // [DRAFT] validation messages
       errors: {
         fullName: "We'll need your full name.", // [DRAFT]
-        whatsapp: "That doesn't look like a Saudi mobile. Try +966 5X XXX XXXX.",
+        whatsapp: "That number looks off. Saudi: 05X XXX XXXX. Other countries: start with + and the country code.",
         email: "That email looks off. Check for a typo?",
         consent: "Tick the box so we're allowed to message you.",
         tooFast: "That was quick. Take a breath and press it again.",
