@@ -51,7 +51,7 @@ module.exports = async (req, res) => {
         one("select 1 as x from stamps where member_id = $1 and event_id = $2", [m.id, eventId || 0])
       ]);
       return U.json(res, 200, {
-        member: { id: m.id, name: m.name, no: U.memberNo(m.number), photo: m.photo ? "/api/photo?c=" + m.code : null, total: tot.n },
+        member: { id: m.id, name: m.name, no: U.memberNo(m.number), photo: m.photo ? "/api/photo?c=" + m.code + "&v=" + new Date(m.pass_updated_at).getTime() : null, total: tot.n },
         already: Boolean(has)
       });
     }

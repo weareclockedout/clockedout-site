@@ -509,7 +509,7 @@
     $("mFav").value = m.favourite || ""; $("mIg").value = m.instagram || ""; $("mSc").value = m.snapchat || ""; $("mTt").value = m.tiktok || "";
     $("memberFormTitle").textContent = "EDIT " + m.name.toUpperCase() + " · " + m.no;
     $("memberSave").textContent = "Save changes"; $("memberCancel").hidden = false;
-    $("mPreview").src = m.has_photo ? "/api/photo?c=" + m.code : ""; $("mPreview").hidden = !m.has_photo;
+    $("mPreview").src = m.has_photo ? "/api/photo?c=" + m.code + "&v=" + new Date(m.pass_updated_at).getTime() : ""; $("mPreview").hidden = !m.has_photo;
     photoData = null;
     $("memberForm").scrollIntoView({ behavior: "smooth" });
   }

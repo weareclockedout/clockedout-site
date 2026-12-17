@@ -26,7 +26,9 @@ module.exports = async (req, res) => {
     }
     if (!m.photo) { res.statusCode = 404; return res.end(); }
     res.setHeader("Content-Type", m.photo_type || "image/jpeg");
-    res.setHeader("Cache-Control", "public, max-age=300");
+    // With a version (?v=) the address is new for every new photo, so it can be kept;
+    // without one, always check for a newer photo.
+    res.setHeader("Cache-Control", req.query.v ? "public, max-age=31536000, immutable" : "no-cache");
     return res.end(Buffer.from(m.photo, "base64"));
   } catch (e) {
     console.error("photo", e);

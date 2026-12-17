@@ -19,9 +19,16 @@ function topbar(tag) {
     (tag ? '<span class="tag">' + esc(tag) + "</span>" : "") + "</header>";
 }
 
+// The photo's address changes whenever the card changes (a new photo included),
+// so browsers never show an old photo they kept.
+function photoUrl(m) {
+  const v = m.pass_updated_at ? new Date(m.pass_updated_at).getTime() : 0;
+  return "/api/photo?c=" + esc(m.code) + "&amp;v=" + v;
+}
+
 function photoStamp(m, dateWindow) {
   const inner = m.photo
-    ? '<img class="photo" src="/api/photo?c=' + esc(m.code) + '" alt="">'
+    ? '<img class="photo" src="' + photoUrl(m) + '" alt="">'
     : '<span class="initial" aria-hidden="true">' + esc((m.name || "?").charAt(0).toUpperCase()) + "</span>";
   return '<div class="photo-stamp" role="img" aria-label="' + esc(m.name) + "’s photo inside the Clocked Out stamp ring\">" +
     '<div class="ps">' + inner + '<img class="ring" src="/assets/passport/ring-night.png" alt=""></div>' +
@@ -35,4 +42,4 @@ function send(res, status, html) {
   res.end(html);
 }
 
-module.exports = { page, topbar, photoStamp, send };
+module.exports = { page, topbar, photoUrl, photoStamp, send };

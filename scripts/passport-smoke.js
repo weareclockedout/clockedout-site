@@ -223,5 +223,21 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   ok(sy.results[0].status === "filled" && ovS.members.find((m) => m.number === 81).whatsapp === "+966501234567" && ovS.members.filter((m) => m.number === 81).length === 1, "a later WhatsApp fills the gap without a double");
   ok(ovS.sheetSync.skipped.length === 1, "the clash stays listed after later syncs");
 
+  // A new photo gets a new address, so the member page never shows an old one.
+  const tiny = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const photoSrc = async () => ((await call(member, "GET", "/m/x?ref=" + faisal.ref)).body.match(/class="photo" src="([^"]+)"/) || [null, ""])[1].replace(/&amp;/g, "&");
+  const before = await photoSrc();
+  await new Promise((ok2) => setTimeout(ok2, 5));
+  const fRow = JSON.parse((await A({ action: "overview" })).body).members.find((m) => m.number === 1);
+  r = await A({ action: "member.update", id: fRow.id, name: fRow.name, full_name: fRow.full_name, number: 1, photo: tiny });
+  const after = await photoSrc();
+  r = await A({ action: "member.update", id: fRow.id, name: fRow.name, full_name: fRow.full_name, number: 1, photo: tiny });
+  const after2 = await photoSrc();
+  ok(r.status === 200 && /&v=\d+$/.test(after) && before !== after && after2 !== after, "a new photo gets a new address on the member page, every time");
+  r = await call(photo, "GET", after);
+  ok(/immutable/.test(r.headers["cache-control"]) && r.headers["content-type"] === "image/png", "versioned photo can be kept; it's the new one");
+  r = await call(photo, "GET", "/api/photo?c=" + faisal.code);
+  ok(r.headers["cache-control"] === "no-cache", "a photo address without a version is always checked");
+
   console.log("\nAll passport checks passed.");
 })().catch((e) => { console.error(e); process.exit(1); });
