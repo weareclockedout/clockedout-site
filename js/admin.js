@@ -38,7 +38,7 @@
       $("appleStatus").textContent = j.apple.ready
         ? "Apple Wallet is connected (" + j.apple.passTypeId + "). Members can add their cards."
         : "Apple Wallet isn't connected yet. Everything else works; the Add to Apple Wallet button switches on once the Apple settings are added.";
-      renderPicker(); renderEvents(); renderHosts(); renderMembers();
+      renderPicker(); renderEvents(); renderHosts(); renderMembers(); renderSync();
       if (openMember) showStamps(openMember);
     });
   }
@@ -305,6 +305,31 @@
     else if (!shown.length) tb.appendChild(el("tr", {}, [el("td", { colspan: "8", text: view.filter === "close" ? "Nobody is close to a reward yet." : view.filter === "ready" ? "No rewards are ready yet." : "No members match that." })]));
   }
   $("mSearch").addEventListener("input", function () { view.query = $("mSearch").value; renderMembers(); });
+
+  // ---- automatic sync from the sign-up sheet ----
+  function renderSync() {
+    var s = data.sheetSync, st = $("syncStatus");
+    if (!s) return;
+    $("syncUrl").value = s.url; $("syncKey").value = s.key;
+    if (!s.lastContact) {
+      st.className = "msg"; st.textContent = "Not connected yet: the sheet hasn't sent anything. Follow the set-up steps for the sheet's sync script.";
+    } else {
+      var t = "Connected. The sheet last sent changes " + fmt.format(new Date(s.lastContact)) + ".";
+      if (s.lastAdded) t += " Last new member" + (s.lastAdded.names.length > 1 ? "s" : "") + ": " + s.lastAdded.names.join(", ") + " (" + fmt.format(new Date(s.lastAdded.at)) + ").";
+      st.className = "msg"; st.textContent = t;
+    }
+    var ul = $("syncSkipped"); ul.innerHTML = ""; ul.hidden = !s.skipped.length;
+    s.skipped.forEach(function (k) { ul.appendChild(el("li", {}, [el("div", {}, [el("b", { text: "Not added: #" + k.number + " " + k.name }), el("small", { text: k.why + ". Fix the number in the sheet or here." })])])); });
+  }
+  $("syncShow").addEventListener("click", function () {
+    var k = $("syncKey"), show = k.type === "password";
+    k.type = show ? "text" : "password"; $("syncShow").textContent = show ? "Hide key" : "Show key";
+  });
+  $("syncCopy").addEventListener("click", function () {
+    var k = $("syncKey").value;
+    (navigator.clipboard ? navigator.clipboard.writeText(k) : Promise.reject()).then(function () { flash("Sync key copied."); },
+      function () { $("syncKey").type = "text"; $("syncKey").select(); flash("Press Ctrl+C (or Cmd+C) to copy the key."); });
+  });
 
   // ---- import the sign-up sheet (CSV from Google Sheets) ----
   var importRows = [];

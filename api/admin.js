@@ -79,24 +79,75 @@ module.exports = async (req, res) => {
       return U.json(res, 200, { ok: true });
     }
     if (action === "logout") { U.setCookie(res, "co_admin", "", 0); return U.json(res, 200, { ok: true }); }
+
+    // New and changed rows from the Inner Circle sign-up sheet, sent by the sheet's
+    // script (apps-script/dashboard-sync.gs) with the sync key instead of a sign-in.
+    // A free member number becomes a new member. The same person (same WhatsApp or
+    // same full name) only gets empty details filled in, so edits made here stay.
+    // A number that belongs to someone else is skipped and shown on the dashboard.
+    if (action === "sheet.sync") {
+      if (!U.sameText(b.key || "", U.syncKey())) return U.json(res, 401, { error: "That sync key didn't work. Copy it again from the dashboard." });
+      const rows = Array.isArray(b.rows) ? b.rows.slice(0, 25) : [];
+      const results = [], added = [], skipped = [];
+      for (const r of rows) {
+        const number = parseInt(r.number, 10);
+        const full = String(r.full_name || "").trim().replace(/\s+/g, " ").slice(0, 100);
+        if (!Number.isInteger(number) || number < 1 || number > 999999 || !full) {
+          results.push({ number: r.number || "", status: "incomplete" });
+          continue;
+        }
+        const f = { full_name: full, whatsapp: cleanPhone(r.whatsapp), wants: String(r.wants || "").trim().slice(0, 160) || null, clocked_in: cleanDate(r.clocked_in) };
+        const ex = await one("select id, name, full_name, whatsapp from members where number = $1", [number]);
+        if (!ex) {
+          await createMember(Object.assign({ name: cardName(full), number }, f));
+          added.push(U.memberNo(number) + " " + full);
+          results.push({ number, status: "added" });
+        } else if ((ex.whatsapp && f.whatsapp && ex.whatsapp === f.whatsapp) || sameName(ex.full_name, full)) {
+          const filled = await one("update members set whatsapp = coalesce(whatsapp, $2), wants = coalesce(wants, $3) where id = $1 " +
+            "and ((whatsapp is null and $2::text is not null) or (wants is null and $3::text is not null)) returning id", [ex.id, f.whatsapp, f.wants]);
+          if (filled) await touchPass(ex.id);
+          results.push({ number, status: filled ? "filled" : "same" });
+        } else {
+          const why = U.memberNo(number) + " already belongs to " + (ex.full_name || ex.name);
+          skipped.push({ number, name: full, why });
+          results.push({ number, status: "clash", why });
+        }
+      }
+      await q("insert into sheet_sync_log (rows_seen, added, skipped) values ($1, $2, $3)",
+        [rows.length, JSON.stringify(added), JSON.stringify(skipped)]);
+      return U.json(res, 200, { ok: true, results });
+    }
     if (U.session(req, "co_admin") !== "admin") return U.json(res, 401, { error: "signin" });
 
     if (action === "overview") {
-      const [members, events, hosts, art] = await Promise.all([
+      const [members, events, hosts, art, syncLog] = await Promise.all([
         q("select m.id, m.number, m.code, m.secret, m.name, m.full_name, m.instagram, m.snapchat, m.tiktok, m.favourite, m.whatsapp, m.wants, " +
           "(m.photo is not null) as has_photo, m.clocked_in, m.pass_updated_at, (select count(*)::int from stamps s where s.member_id = m.id) as stamps, " +
           "(select count(*)::int from devices d where d.member_id = m.id) as phones from members m order by m.number", []),
         q("select e.*, (select count(*)::int from stamps s where s.event_id = e.id) as stamped from events e order by e.starts_at desc", []),
         q("select id, name, active, created_at from hosts order by name", []),
         q("select a.id, a.name, a.created_at, (select count(*)::int from events e where e.icon = 'ART:' || a.id) as used " +
-          "from stamp_art a order by a.created_at desc, a.id desc", [])
+          "from stamp_art a order by a.created_at desc, a.id desc", []),
+        q("select rows_seen, added, skipped, created_at from sheet_sync_log order by id desc limit 20", [])
       ]);
+      const parse = (t) => { try { return JSON.parse(t || "[]"); } catch (e) { return []; } };
+      const lastAdd = syncLog.find((l) => parse(l.added).length);
+      const sheetSync = {
+        key: U.syncKey(),
+        url: U.origin(req) + "/api/admin",
+        lastContact: syncLog[0] ? syncLog[0].created_at : null,
+        lastAdded: lastAdd ? { at: lastAdd.created_at, names: parse(lastAdd.added) } : null,
+        skipped: []
+      };
+      // Clashes from recent syncs, newest first, once per member number.
+      const seen = new Set();
+      syncLog.forEach((l) => parse(l.skipped).forEach((s) => { if (!seen.has(s.number)) { seen.add(s.number); sheetSync.skipped.push(s); } }));
       const cfg = appleConfig();
       return U.json(res, 200, {
         members: members.map((m) => Object.assign(m, { ref: U.memberRef(m), no: U.memberNo(m.number) })),
         events, hosts, icons: LABELS, builtIns: builtIns(),
         art: art.map((a) => Object.assign(a, { key: "ART:" + a.id, src: "/api/photo?art=" + a.id })),
-        origin: U.origin(req),
+        origin: U.origin(req), sheetSync,
         apple: { ready: cfg.ready, passTypeId: cfg.passTypeId || null, teamId: cfg.teamId || null }
       });
     }

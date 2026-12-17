@@ -111,6 +111,19 @@
 
 
     <section class="panel">
+      <h2>AUTOMATIC SYNC FROM THE SIGN-UP SHEET</h2>
+      <p class="hint">Once the sheet's sync script is set up, everyone who joins is added here within a minute, with their member number, sign-up date, WhatsApp and what they want to try. Changes you make here are never overwritten by the sheet.</p>
+      <p class="msg" id="syncStatus"></p>
+      <ul class="list" id="syncSkipped" hidden></ul>
+      <details class="sync-setup">
+        <summary>Set-up details for the sheet</summary>
+        <div class="field"><label for="syncUrl">DASHBOARD ADDRESS (DASHBOARD_URL)</label><input class="input" id="syncUrl" readonly></div>
+        <div class="field"><label for="syncKey">SYNC KEY (SYNC_KEY): keep it private</label><input class="input" id="syncKey" type="password" readonly></div>
+        <div class="actions"><button class="btn" type="button" id="syncShow">Show key</button><button class="btn" type="button" id="syncCopy">Copy key</button></div>
+      </details>
+    </section>
+
+    <section class="panel">
       <h2>IMPORT YOUR INNER CIRCLE SIGN-UPS</h2>
       <p class="hint">In the Google Sheet "Clocked Out · Inner Circle signups", choose <b>File › Download › Comma-separated values (.csv)</b>, then pick that file here. Everyone keeps their member number and sign-up date. Importing again only updates people already here; it never creates doubles.</p>
       <form id="importForm" class="import-row">

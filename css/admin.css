@@ -94,3 +94,7 @@
 .row-actions .links { flex-wrap: nowrap; }
 .text-links { display: flex; gap: 12px; flex-wrap: wrap; }
 .text-links .linkish { padding: 0; border: 0; background: none; font: 600 12px Archivo, Arial, sans-serif; color: var(--night); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; white-space: nowrap; }
+.sync-setup { margin-top: 12px; }
+.sync-setup summary { cursor: pointer; font-weight: 700; margin-bottom: 10px; }
+.sync-setup .field { margin-bottom: 10px; }
+.sync-setup .actions { display: flex; gap: 10px; }

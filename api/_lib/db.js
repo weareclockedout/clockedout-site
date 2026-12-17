@@ -67,6 +67,13 @@ create table if not exists wallet_log (
   message text,
   created_at timestamptz not null default now()
 );
+create table if not exists sheet_sync_log (
+  id serial primary key,
+  rows_seen integer not null default 0,
+  added text,
+  skipped text,
+  created_at timestamptz not null default now()
+);
 alter table members add column if not exists whatsapp text;
 alter table members add column if not exists wants text;
 `;

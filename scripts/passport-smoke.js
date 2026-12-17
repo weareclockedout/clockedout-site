@@ -194,5 +194,34 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   const leen2 = JSON.parse((await A({ action: "overview" })).body).members.find((m) => m.number === 12);
   ok(r.status === 200 && leen2.full_name === "Leen Zaher" && leen2.whatsapp === "+966551112222" && String(leen2.clocked_in).slice(0, 10) === "2026-12-03", "edit changes WhatsApp and join date");
 
+  // Automatic sync from the sign-up sheet (no sign-in, sync key instead).
+  const ovSync = JSON.parse((await A({ action: "overview" })).body).sheetSync;
+  ok(ovSync && ovSync.key.length === 32 && /\/api\/admin$/.test(ovSync.url) && ovSync.lastContact === null, "dashboard shows the sync key and address, not connected yet");
+  const S = (body) => call(admin, "POST", "/api/admin", { body: Object.assign({ action: "sheet.sync" }, body) });
+  r = await S({ key: "wrong-key", rows: [{ number: "40", full_name: "Nope" }] });
+  ok(r.status === 401, "sync refuses a wrong key");
+  r = await S({ rows: [{ number: "40", full_name: "Nope" }] });
+  ok(r.status === 401, "sync refuses no key");
+  const syncRows = [
+    { number: "81", full_name: "Sara Ahmed", whatsapp: "", wants: "Padel", clocked_in: "2026-12-17" },              // new, no WhatsApp yet
+    { number: "12", full_name: "Different Name", whatsapp: "+966 55 111 2222", wants: "Karaoke", clocked_in: "" },     // Leen by WhatsApp: nothing empty to fill
+    { number: "7", full_name: "Someone Else", whatsapp: "+966500000077", wants: "", clocked_in: "" },                  // clash
+    { number: "82", full_name: "", whatsapp: "", wants: "", clocked_in: "" }                                           // half-typed row
+  ];
+  r = await S({ key: ovSync.key, rows: syncRows });
+  let sy = JSON.parse(r.body);
+  const sst = (n) => sy.results.find((x) => String(x.number) === String(n)).status;
+  ok(r.status === 200 && sst(81) === "added" && sst(12) === "same" && sst(7) === "clash" && sst(82) === "incomplete", "sync adds new, leaves the same person alone, skips clashes and half rows");
+  let ovS = JSON.parse((await A({ action: "overview" })).body);
+  const sara = ovS.members.find((m) => m.number === 81), leen3 = ovS.members.find((m) => m.number === 12);
+  ok(sara && sara.name === "Sara A." && sara.wants === "Padel" && !sara.whatsapp && String(sara.clocked_in).slice(0, 10) === "2026-12-17", "synced member gets card name, date and what they want to try");
+  ok(leen3.full_name === "Leen Zaher" && leen3.wants === "Smash Room", "sync never overwrites dashboard edits");
+  ok(ovS.sheetSync.lastContact && ovS.sheetSync.lastAdded.names[0] === "CO-0081 Sara Ahmed" && ovS.sheetSync.skipped.length === 1 && ovS.sheetSync.skipped[0].number === 7, "dashboard shows the last sync, who was added and the clash");
+  r = await S({ key: ovSync.key, rows: [{ number: "81", full_name: "Sara Ahmed", whatsapp: "+966 50 123 4567", wants: "Padel", clocked_in: "2026-12-17" }] });
+  sy = JSON.parse(r.body);
+  ovS = JSON.parse((await A({ action: "overview" })).body);
+  ok(sy.results[0].status === "filled" && ovS.members.find((m) => m.number === 81).whatsapp === "+966501234567" && ovS.members.filter((m) => m.number === 81).length === 1, "a later WhatsApp fills the gap without a double");
+  ok(ovS.sheetSync.skipped.length === 1, "the clash stays listed after later syncs");
+
   console.log("\nAll passport checks passed.");
 })().catch((e) => { console.error(e); process.exit(1); });

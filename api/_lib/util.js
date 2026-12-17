@@ -76,6 +76,11 @@ function checkPin(pin, stored) {
   const test = crypto.scryptSync(String(pin), salt, 32).toString("hex");
   return crypto.timingSafeEqual(Buffer.from(test), Buffer.from(hash));
 }
+// The key the Google Sheet uses to send new sign-ups to the dashboard. It's worked
+// out from SESSION_SECRET, so there's nothing extra to set up; the dashboard shows it.
+function syncKey() {
+  return crypto.createHmac("sha256", secretKey()).update("sheet-sync-v1").digest("base64url").slice(0, 32);
+}
 function sameText(a, b) {
   const x = crypto.createHash("sha256").update(String(a)).digest();
   const y = crypto.createHash("sha256").update(String(b)).digest();
@@ -122,5 +127,5 @@ function stampDate(d) {
 
 module.exports = {
   PER_PAGE, randomId, memberNo, memberRef, parseRef, sign, verify, cookies, setCookie, session,
-  hashPin, checkPin, sameText, body, json, esc, origin, cleanHandle, stampDate
+  hashPin, checkPin, syncKey, sameText, body, json, esc, origin, cleanHandle, stampDate
 };
