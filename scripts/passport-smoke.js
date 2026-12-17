@@ -171,5 +171,28 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   ok(r.status === 303, "member saves what they share");
   r = await call(member, "GET", "/m/x?ref=" + faisal.ref);
   ok(/new\.handle/.test(r.body) && !/THEIR STAMPS/.test(r.body), "page shows new handle and hides stamps when switched off");
+  // Importing the Inner Circle sign-up sheet.
+  const rows = [
+    { number: "1", full_name: "Faisal N", whatsapp: "+966 50 000 0001", wants: "Pottery", clocked_in: "2026-12-01" }, // same person as #1: updated
+    { number: "7", full_name: "Someone Else", whatsapp: "+966500000007", wants: "", clocked_in: "2026-12-02" },     // #7 is Lama: skipped
+    { number: "12", full_name: "leen zaher", whatsapp: "+966500000012", wants: "Smash Room", clocked_in: "2026-12-02" }, // new
+    { number: "", full_name: "No Number", whatsapp: "", wants: "", clocked_in: "" }                                  // refused
+  ];
+  r = await A({ action: "member.import", rows });
+  let imp = JSON.parse(r.body);
+  ok(r.status === 200 && imp.created === 1 && imp.updated === 1 && imp.skipped.length === 2, "import adds new, updates the same person, skips clashes");
+  ok(/already belongs to/.test(imp.skipped.map((s) => s.why).join(" ")), "a clash says who has the number");
+  r = await A({ action: "member.import", rows });
+  imp = JSON.parse(r.body);
+  ok(imp.created === 0 && imp.updated === 2, "importing again never makes doubles");
+  const ovImp = JSON.parse((await A({ action: "overview" })).body);
+  const leen = ovImp.members.find((m) => m.number === 12), fN = ovImp.members.find((m) => m.number === 1);
+  ok(leen && leen.name === "Leen Z." && leen.full_name === "leen zaher" && leen.whatsapp === "+966500000012" && leen.wants === "Smash Room", "imported member has card name, WhatsApp and what they want to try");
+  ok(String(leen.clocked_in).slice(0, 10) === "2026-12-02", "imported member keeps their sign-up date");
+  ok(fN.name === "Faisal N." && fN.whatsapp === "+966500000001" && String(fN.clocked_in).slice(0, 10) === "2026-12-01", "update keeps the card name and sets WhatsApp and date");
+  r = await A({ action: "member.update", id: leen.id, name: "Leen Z.", full_name: "Leen Zaher", number: 12, whatsapp: "+966 55 111 2222", wants: "Smash Room", clocked_in: "2026-12-03" });
+  const leen2 = JSON.parse((await A({ action: "overview" })).body).members.find((m) => m.number === 12);
+  ok(r.status === 200 && leen2.full_name === "Leen Zaher" && leen2.whatsapp === "+966551112222" && String(leen2.clocked_in).slice(0, 10) === "2026-12-03", "edit changes WhatsApp and join date");
+
   console.log("\nAll passport checks passed.");
 })().catch((e) => { console.error(e); process.exit(1); });

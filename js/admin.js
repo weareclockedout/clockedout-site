@@ -223,28 +223,172 @@
       function () { flash(what + " copied: " + text); },
       function () { prompt("Copy this " + what.toLowerCase() + ":", text); });
   }
+  // ---- members tracker ----
+  // A page holds 8 stamps. 6 or 7 on the current page = close to a reward;
+  // a full page = reward ready (until their next stamp starts a new page).
+  var view = { filter: "all", query: "" };
+  function progress(total) {
+    var onPage = total === 0 ? 0 : ((total - 1) % 8) + 1;
+    var s = { onPage: onPage, page: total === 0 ? 1 : Math.floor((total - 1) / 8) + 1, key: "none", label: "No stamps yet" };
+    if (total > 0 && onPage === 8) { s.key = "ready"; s.label = "Reward ready"; }
+    else if (onPage >= 6) { s.key = "close"; s.label = "Close to reward"; }
+    else if (total > 0) { s.key = "collecting"; s.label = "Collecting"; }
+    return s;
+  }
+  var joinedFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+  function dateOnly(d) { return d ? String(d).slice(0, 10) : ""; }
+  function joinedText(d) { var s = dateOnly(d); return s ? joinedFmt.format(new Date(s + "T00:00:00Z")) : ""; }
+  function waLink(phone) { return "https://wa.me/" + String(phone).replace(/[^\d]/g, ""); }
+
+  var FILTERS = [["all", "Everyone"], ["close", "Close to reward"], ["ready", "Reward ready"], ["none", "No stamps yet"], ["nophoto", "No photo yet"]];
+  function renderChips(counts) {
+    var box = $("chips"); box.innerHTML = "";
+    FILTERS.forEach(function (f) {
+      box.appendChild(el("button", { class: "chip", type: "button", "aria-pressed": view.filter === f[0] ? "true" : "false",
+        text: f[1] + " · " + counts[f[0]], on: { click: function () { view.filter = f[0]; renderMembers(); } } }));
+    });
+  }
   function renderMembers() {
     var tb = $("memberRows"); tb.innerHTML = "";
-    data.members.forEach(function (m) {
+    var counts = { all: 0, close: 0, ready: 0, none: 0, nophoto: 0 }, stamps = 0;
+    var rows = data.members.map(function (m) {
+      var p = progress(m.stamps);
+      counts.all++; stamps += m.stamps;
+      if (p.key === "close") counts.close++;
+      if (p.key === "ready") counts.ready++;
+      if (m.stamps === 0) counts.none++;
+      if (!m.has_photo) counts.nophoto++;
+      return { m: m, p: p };
+    });
+    $("stMembers").textContent = counts.all; $("stStamps").textContent = stamps;
+    $("stClose").textContent = counts.close; $("stReady").textContent = counts.ready;
+    renderChips(counts);
+    var q = view.query.trim().toLowerCase();
+    var shown = rows.filter(function (r) {
+      var f = view.filter, m = r.m;
+      if (f === "close" && r.p.key !== "close") return false;
+      if (f === "ready" && r.p.key !== "ready") return false;
+      if (f === "none" && m.stamps !== 0) return false;
+      if (f === "nophoto" && m.has_photo) return false;
+      if (!q) return true;
+      return [m.name, m.full_name || "", m.no, String(m.number)].some(function (t) { return t.toLowerCase().indexOf(q) !== -1; });
+    });
+    shown.forEach(function (r) {
+      var m = r.m, p = r.p;
       var cardLink = data.origin + "/pass/" + m.secret, pageLink = data.origin + "/m/" + m.ref;
-      tb.appendChild(el("tr", {}, [
-        el("td", { text: m.no }),
-        el("td", {}, [el("b", { text: m.name }), m.full_name ? el("small", { text: " " + m.full_name }) : null]),
-        el("td", { text: String(m.stamps) }),
-        el("td", { text: String(m.phones) }),
-        el("td", {}, [el("img", { class: "strip", loading: "lazy", alt: "Card picture for " + m.name, src: "/api/photo?c=" + m.code + "&strip=1&v=" + m.stamps })]),
-        el("td", {}, [el("div", { class: "links" }, [
-          el("button", { class: "mini-btn", type: "button", text: "Copy card link", on: { click: function () { copy(cardLink, "Card link"); } } }),
-          el("a", { class: "mini-btn", href: pageLink, target: "_blank", rel: "noopener", text: "Public page" })
-        ])]),
-        el("td", {}, [el("div", { class: "links" }, [
-          el("button", { class: "mini-btn", type: "button", text: "Edit", on: { click: function () { editMember(m); } } }),
-          el("button", { class: "mini-btn", type: "button", text: "Stamps", on: { click: function () { openMember = m; showStamps(m); } } })
+      var bar = el("span", { class: "bar", "aria-hidden": "true" }, [el("span", { class: "fill " + p.key, style: "width:" + Math.round(p.onPage / 8 * 100) + "%" })]);
+      tb.appendChild(el("tr", { class: p.key === "close" || p.key === "ready" ? "hot" : "" }, [
+        el("td", { class: "mono", text: m.no }),
+        el("td", {}, [
+          el("b", { text: m.full_name || m.name }),
+          el("small", { text: "Card: " + m.name + (m.phones ? " · on " + m.phones + (m.phones === 1 ? " iPhone" : " iPhones") : "") }),
+          m.whatsapp ? el("a", { class: "wa", href: waLink(m.whatsapp), target: "_blank", rel: "noopener", text: "WhatsApp " + m.whatsapp }) : null
+        ]),
+        el("td", { text: joinedText(m.clocked_in) }),
+        el("td", { class: "wants", text: m.wants || "Not shared yet" }),
+        el("td", {}, [el("div", { class: "prog" }, [el("span", { class: "mono", text: p.onPage + "/8" + (p.page > 1 ? " · page " + p.page : "") }), bar])]),
+        el("td", {}, [el("span", { class: "status " + p.key, text: p.label })]),
+        el("td", {}, [el("img", { class: "strip", loading: "lazy", alt: "Card picture for " + m.name, src: "/api/photo?c=" + m.code + "&strip=1&v=" + encodeURIComponent(String(m.pass_updated_at || m.stamps)) })]),
+        el("td", {}, [el("div", { class: "row-actions" }, [
+          el("div", { class: "links" }, [
+            el("button", { class: "mini-btn", type: "button", text: "Edit", on: { click: function () { editMember(m); } } }),
+            el("button", { class: "mini-btn", type: "button", text: "Stamps", on: { click: function () { openMember = m; showStamps(m); } } })
+          ]),
+          el("div", { class: "text-links" }, [
+            el("button", { class: "linkish", type: "button", text: "Copy card link", on: { click: function () { copy(cardLink, "Card link"); } } }),
+            el("a", { class: "linkish", href: pageLink, target: "_blank", rel: "noopener", text: "Public page" })
+          ])
         ])])
       ]));
     });
-    if (!data.members.length) tb.appendChild(el("tr", {}, [el("td", { colspan: "7", text: "No members yet. Add yourself first." })]));
+    if (!data.members.length) tb.appendChild(el("tr", {}, [el("td", { colspan: "8", text: "No members yet. Import your Inner Circle sign-ups further down this page." })]));
+    else if (!shown.length) tb.appendChild(el("tr", {}, [el("td", { colspan: "8", text: view.filter === "close" ? "Nobody is close to a reward yet." : view.filter === "ready" ? "No rewards are ready yet." : "No members match that." })]));
   }
+  $("mSearch").addEventListener("input", function () { view.query = $("mSearch").value; renderMembers(); });
+
+  // ---- import the sign-up sheet (CSV from Google Sheets) ----
+  var importRows = [];
+  function parseCSV(text) {
+    var rows = [], row = [], cell = "", i = 0, inQ = false;
+    text = String(text).replace(/^\uFEFF/, "");
+    for (; i < text.length; i++) {
+      var c = text[i];
+      if (inQ) {
+        if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else inQ = false; }
+        else cell += c;
+      } else if (c === '"') inQ = true;
+      else if (c === ",") { row.push(cell); cell = ""; }
+      else if (c === "\n" || c === "\r") {
+        if (c === "\r" && text[i + 1] === "\n") i++;
+        row.push(cell); cell = ""; if (row.some(function (x) { return x.trim() !== ""; })) rows.push(row); row = [];
+      } else cell += c;
+    }
+    row.push(cell); if (row.some(function (x) { return x.trim() !== ""; })) rows.push(row);
+    return rows;
+  }
+  // The day they signed up, in Jeddah time, from the sheet's UTC column.
+  function jeddahDay(utc) {
+    var t = new Date(String(utc || "").trim());
+    if (isNaN(t)) return "";
+    return new Date(t.getTime() + 3 * 3600 * 1000).toISOString().slice(0, 10);
+  }
+  // "najia hamzah" -> "Najia Hamzah"; names already capitalised stay as typed.
+  function niceFull(s) {
+    return String(s || "").trim().replace(/\s+/g, " ").split(" ").map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(" ");
+  }
+  function signupRows(text) {
+    var all = parseCSV(text);
+    if (all.length < 2) return { error: "That file is empty." };
+    var head = all[0].map(function (h) { return h.trim().toLowerCase(); });
+    function col(names) { for (var n = 0; n < names.length; n++) { var k = head.indexOf(names[n]); if (k !== -1) return k; } return -1; }
+    var cNum = col(["member #", "member", "member no.", "number"]), cName = col(["full name", "first name", "name"]);
+    var cUtc = col(["signed up (utc)"]), cWa = col(["whatsapp"]), cWants = col(["wants to try"]);
+    if (cNum === -1 || cName === -1) return { error: "This doesn't look like the sign-up sheet: it needs the \"Member #\" and name columns." };
+    var rows = all.slice(1).map(function (r) {
+      return { number: (r[cNum] || "").trim(), full_name: niceFull(r[cName]),
+        clocked_in: cUtc === -1 ? "" : jeddahDay(r[cUtc]), whatsapp: cWa === -1 ? "" : (r[cWa] || "").trim(), wants: cWants === -1 ? "" : (r[cWants] || "").trim() };
+    }).filter(function (r) { return r.number || r.full_name; });
+    return { rows: rows };
+  }
+  $("importFile").addEventListener("change", function () {
+    var f = $("importFile").files[0]; importRows = []; $("importBtn").disabled = true; $("importSkipped").hidden = true;
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var r = signupRows(reader.result), info = $("importInfo");
+      info.hidden = false;
+      if (r.error) { info.className = "msg error"; info.textContent = r.error; return; }
+      importRows = r.rows;
+      var first = importRows[0], last = importRows[importRows.length - 1];
+      info.className = "msg";
+      info.textContent = importRows.length + " sign-ups found, from #" + first.number + " " + first.full_name + " to #" + last.number + " " + last.full_name + ". Press Import to add them.";
+      $("importBtn").disabled = !importRows.length;
+    };
+    reader.readAsText(f);
+  });
+  $("importForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    if (!importRows.length) return;
+    var btn = $("importBtn"), info = $("importInfo"), total = { created: 0, updated: 0, skipped: [] }, i = 0;
+    btn.disabled = true;
+    function next() {
+      if (i >= importRows.length) return done();
+      info.className = "msg"; info.textContent = "Importing… " + i + " of " + importRows.length;
+      api("member.import", { rows: importRows.slice(i, i + 25) }).then(function (r) {
+        if (r.error || r._status !== 200) { info.className = "msg error"; info.textContent = (r.error || "The import stopped.") + " " + total.created + " added so far; import again to carry on."; btn.disabled = false; load(); return; }
+        total.created += r.created; total.updated += r.updated; total.skipped = total.skipped.concat(r.skipped || []);
+        i += 25; next();
+      }, function () { info.className = "msg error"; info.textContent = "Lost the connection. Import again to carry on; nobody gets added twice."; btn.disabled = false; });
+    }
+    function done() {
+      info.className = "msg"; 
+      info.textContent = "Done: " + total.created + " added, " + total.updated + " updated" + (total.skipped.length ? ", " + total.skipped.length + " skipped (below)." : ".");
+      var ul = $("importSkipped"); ul.innerHTML = ""; ul.hidden = !total.skipped.length;
+      total.skipped.forEach(function (s) { ul.appendChild(el("li", {}, [el("div", {}, [el("b", { text: "#" + s.number + " " + s.name }), el("small", { text: s.why })])])); });
+      importRows = []; $("importForm").reset(); load();
+    }
+    next();
+  });
 
   function showStamps(m) {
     $("stampPanel").hidden = false;
@@ -312,10 +456,19 @@
     reader.onload = function () {
       var img = new Image();
       img.onload = function () {
-        var s = Math.min(img.naturalWidth, img.naturalHeight), size = 600;
-        var c = document.createElement("canvas"); c.width = size; c.height = size;
-        c.getContext("2d").drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, size, size);
-        photoData = c.toDataURL("image/jpeg", 0.85);
+        // A photo with its background already removed stays see-through (PNG);
+        // any other photo becomes a JPEG. Both are a centred square.
+        var s = Math.min(img.naturalWidth, img.naturalHeight);
+        function square(size) {
+          var c = document.createElement("canvas"); c.width = size; c.height = size;
+          c.getContext("2d").drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, size, size);
+          return c;
+        }
+        photoData = null;
+        if (hasTransparency(img)) {
+          [480, 400, 340, 280].some(function (size) { var u = square(size).toDataURL("image/png"); if (u.length < 390 * 1024) { photoData = u; return true; } return false; });
+        }
+        if (!photoData) photoData = square(600).toDataURL("image/jpeg", 0.85);
         $("mPreview").src = photoData; $("mPreview").hidden = false;
       };
       img.onerror = function () { flash("That photo didn't open. Try a JPEG or PNG.", true); };
@@ -327,6 +480,7 @@
   function editMember(m) {
     $("mId").value = m.id; $("mName").value = m.name; $("mFull").value = m.full_name || "";
     $("mNumber").value = m.number;
+    $("mJoined").value = dateOnly(m.clocked_in); $("mWa").value = m.whatsapp || ""; $("mWants").value = m.wants || "";
     $("mFav").value = m.favourite || ""; $("mIg").value = m.instagram || ""; $("mSc").value = m.snapchat || ""; $("mTt").value = m.tiktok || "";
     $("memberFormTitle").textContent = "EDIT " + m.name.toUpperCase() + " · " + m.no;
     $("memberSave").textContent = "Save changes"; $("memberCancel").hidden = false;
@@ -344,7 +498,8 @@
     ev.preventDefault();
     var id = $("mId").value;
     var payload = { id: id, name: $("mName").value, full_name: $("mFull").value, number: $("mNumber").value,
-      favourite: $("mFav").value, instagram: $("mIg").value, snapchat: $("mSc").value, tiktok: $("mTt").value, photo: photoData };
+      favourite: $("mFav").value, instagram: $("mIg").value, snapchat: $("mSc").value, tiktok: $("mTt").value, photo: photoData,
+      clocked_in: $("mJoined").value, whatsapp: $("mWa").value, wants: $("mWants").value };
     api(id ? "member.update" : "member.create", payload).then(function (r) {
       if (r.error) return flash(r.error, true);
       flash(id ? "Saved. Their card updates in a few seconds." : "Member added. Copy their card link and send it to them.");

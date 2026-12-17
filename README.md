@@ -154,7 +154,7 @@ back to "Inner Circle opens soon".
 
 | Address | What it is |
 |---|---|
-| `/admin` | Your dashboard: events, hosts, members, stamps. Password: `ADMIN_PASSWORD` |
+| `/admin` | Your dashboard: the members tracker (stamps on their page, close to a reward, WhatsApp links), events, hosts, stamps, and importing the Inner Circle sign-up sheet (download it as .csv). Password: `ADMIN_PASSWORD` |
 | `/host` | Host scanner. Hosts sign in with their own 6-digit PIN |
 | `/pass/SECRET` | A member's private card page: Add to Apple Wallet, and what their page shares |
 | `/m/CO-0001-xxxxxxxx` | A member's public page: what their card's QR code opens |

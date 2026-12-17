@@ -26,6 +26,25 @@
     <p class="msg" id="appleStatus"></p>
     <p class="msg" id="flash" role="status" hidden></p>
 
+    <section class="panel" id="tracker">
+      <h2>MEMBERS</h2>
+      <div class="stats">
+        <div class="stat"><span class="stat-l">MEMBERS</span><b id="stMembers">0</b></div>
+        <div class="stat"><span class="stat-l">STAMPS GIVEN</span><b id="stStamps">0</b></div>
+        <div class="stat close"><span class="stat-l">CLOSE TO A REWARD</span><b id="stClose">0</b><small>6 or 7 stamps on their page</small></div>
+        <div class="stat ready"><span class="stat-l">REWARD READY</span><b id="stReady">0</b><small>A full page of 8</small></div>
+      </div>
+      <div class="filter-row">
+        <label class="sr-only" for="mSearch">Search members</label>
+        <input class="input" id="mSearch" type="search" placeholder="Search a name or number">
+        <div class="chips" role="group" aria-label="Show members" id="chips"></div>
+      </div>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th scope="col">No.</th><th scope="col">Member</th><th scope="col">Joined</th><th scope="col">Wants to try</th><th scope="col">This page</th><th scope="col">Status</th><th scope="col">Card picture</th><th scope="col"></th></tr></thead>
+        <tbody id="memberRows"></tbody>
+      </table></div>
+    </section>
+
     <div class="cols">
       <section class="panel">
         <h2>EVENTS</h2>
@@ -77,6 +96,9 @@
         <div class="field"><label for="mName">NAME ON THE CARD</label><input class="input" id="mName" maxlength="30" required placeholder="Faisal N."></div>
         <div class="field"><label for="mFull">FULL NAME</label><input class="input" id="mFull" maxlength="100"></div>
         <div class="field"><label for="mNumber">MEMBER NO. (BLANK = NEXT)</label><input class="input" id="mNumber" inputmode="numeric" placeholder="from the Inner Circle sheet"></div>
+        <div class="field"><label for="mJoined">JOINED</label><input class="input" id="mJoined" type="date"></div>
+        <div class="field"><label for="mWa">WHATSAPP</label><input class="input" id="mWa" inputmode="tel" placeholder="+9665XXXXXXXX"></div>
+        <div class="field"><label for="mWants">WANTS TO TRY</label><input class="input" id="mWants" maxlength="160"></div>
         <div class="field"><label for="mPhoto">PHOTO</label><input class="input" id="mPhoto" type="file" accept="image/*"></div>
         <div class="field"><label for="mFav">FAVOURITE WAY TO CLOCK OUT</label><input class="input" id="mFav" maxlength="80"></div>
         <div class="field"><label for="mIg">INSTAGRAM</label><input class="input" id="mIg" autocapitalize="none" placeholder="@handle"></div>
@@ -87,12 +109,16 @@
       </form>
     </section>
 
+
     <section class="panel">
-      <h2>MEMBERS</h2>
-      <div class="table-wrap"><table class="table">
-        <thead><tr><th scope="col">No.</th><th scope="col">Name</th><th scope="col">Stamps</th><th scope="col">iPhones</th><th scope="col">Card picture</th><th scope="col">Links</th><th scope="col"></th></tr></thead>
-        <tbody id="memberRows"></tbody>
-      </table></div>
+      <h2>IMPORT YOUR INNER CIRCLE SIGN-UPS</h2>
+      <p class="hint">In the Google Sheet "Clocked Out · Inner Circle signups", choose <b>File › Download › Comma-separated values (.csv)</b>, then pick that file here. Everyone keeps their member number and sign-up date. Importing again only updates people already here; it never creates doubles.</p>
+      <form id="importForm" class="import-row">
+        <div class="field"><label for="importFile">SIGN-UP SHEET (.CSV)</label><input class="input" id="importFile" type="file" accept=".csv,text/csv" required></div>
+        <button class="btn primary" type="submit" id="importBtn" disabled>Import</button>
+      </form>
+      <p class="msg" id="importInfo" hidden></p>
+      <ul class="list" id="importSkipped" hidden></ul>
     </section>
 
     <section class="panel" id="stampPanel" hidden>

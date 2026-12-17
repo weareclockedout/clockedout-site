@@ -58,11 +58,13 @@ async function createMember(fields) {
   const last = await one("select coalesce(max(number), 0) as n from members", []);
   const number = fields.number ? parseInt(fields.number, 10) : Number(last.n) + 1;
   const row = await one(
-    "insert into members (number, code, secret, auth_token, name, full_name, photo, photo_type, favourite, instagram, snapchat, tiktok) " +
-    "values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning *",
+    "insert into members (number, code, secret, auth_token, name, full_name, photo, photo_type, favourite, instagram, snapchat, tiktok, " +
+    "whatsapp, wants, clocked_in) " +
+    "values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,coalesce($15::date, current_date)) returning *",
     [number, randomId(8), randomId(32), randomId(32), fields.name, fields.full_name || null,
       fields.photo || null, fields.photo_type || null, fields.favourite || null,
-      fields.instagram || null, fields.snapchat || null, fields.tiktok || null]
+      fields.instagram || null, fields.snapchat || null, fields.tiktok || null,
+      fields.whatsapp || null, fields.wants || null, fields.clocked_in || null]
   );
   return row;
 }

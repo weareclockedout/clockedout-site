@@ -51,7 +51,7 @@ function tree(view, scale) {
 
   const photo = m.photo
     ? img("data:" + (m.photo_type || "image/jpeg") + ";base64," + m.photo,
-        { position: "absolute", left: ins, top: ins, width: ps - 2 * ins, height: ps - 2 * ins, borderRadius: "50%", objectFit: "cover" })
+        { position: "absolute", left: ins, top: ins, width: ps - 2 * ins, height: ps - 2 * ins, borderRadius: "50%", objectFit: "cover", background: CARD })
     : el("div", { position: "absolute", left: ins, top: ins, width: ps - 2 * ins, height: ps - 2 * ins, borderRadius: "50%", background: CARD,
         display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "Anton", fontSize: 30 * s, color: NIGHT },
         (m.name || "?").trim().charAt(0).toUpperCase());

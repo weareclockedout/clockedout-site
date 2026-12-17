@@ -36,10 +36,35 @@ function memberFields(b) {
     favourite: String(b.favourite || "").trim().slice(0, 80) || null,
     instagram: U.cleanHandle(b.instagram),
     snapchat: U.cleanHandle(b.snapchat),
-    tiktok: U.cleanHandle(b.tiktok)
+    tiktok: U.cleanHandle(b.tiktok),
+    whatsapp: cleanPhone(b.whatsapp),
+    wants: String(b.wants || "").trim().slice(0, 160) || null,
+    clocked_in: cleanDate(b.clocked_in)
   };
   return f;
 }
+
+// "+966 53 193 4016" -> "+966531934016"; anything that isn't a phone number -> null.
+function cleanPhone(p) {
+  const s = String(p || "").replace(/[\s()\-.]/g, "");
+  return /^\+?\d{7,15}$/.test(s) ? s : null;
+}
+// "2026-12-09" -> "2026-12-09"; anything else -> null.
+function cleanDate(d) {
+  const s = String(d || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const t = new Date(s + "T12:00:00Z");
+  return isNaN(t) || t.toISOString().slice(0, 10) !== s ? null : s;
+}
+// "Leen Zaher" -> "Leen Z."; one word stays as it is. Fits the card's 30 characters.
+function cardName(full) {
+  const w = String(full || "").trim().split(/\s+/).filter(Boolean);
+  if (!w.length) return "";
+  const first = w[0].charAt(0).toUpperCase() + w[0].slice(1);
+  const short = w.length > 1 ? first + " " + w[w.length - 1].charAt(0).toUpperCase() + "." : first;
+  return short.slice(0, 30);
+}
+const sameName = (a, b) => String(a || "").trim().toLowerCase().replace(/\s+/g, " ") === String(b || "").trim().toLowerCase().replace(/\s+/g, " ");
 
 module.exports = async (req, res) => {
   try {
@@ -58,8 +83,8 @@ module.exports = async (req, res) => {
 
     if (action === "overview") {
       const [members, events, hosts, art] = await Promise.all([
-        q("select m.id, m.number, m.code, m.secret, m.name, m.full_name, m.instagram, m.snapchat, m.tiktok, m.favourite, " +
-          "(m.photo is not null) as has_photo, m.clocked_in, (select count(*)::int from stamps s where s.member_id = m.id) as stamps, " +
+        q("select m.id, m.number, m.code, m.secret, m.name, m.full_name, m.instagram, m.snapchat, m.tiktok, m.favourite, m.whatsapp, m.wants, " +
+          "(m.photo is not null) as has_photo, m.clocked_in, m.pass_updated_at, (select count(*)::int from stamps s where s.member_id = m.id) as stamps, " +
           "(select count(*)::int from devices d where d.member_id = m.id) as phones from members m order by m.number", []),
         q("select e.*, (select count(*)::int from stamps s where s.event_id = e.id) as stamped from events e order by e.starts_at desc", []),
         q("select id, name, active, created_at from hosts order by name", []),
@@ -94,13 +119,45 @@ module.exports = async (req, res) => {
       if (num !== null && await one("select 1 from members where number = $1 and id <> $2", [num, id])) {
         return U.json(res, 400, { error: "That member number is taken." });
       }
-      await q("update members set name=$2, full_name=$3, favourite=$4, instagram=$5, snapchat=$6, tiktok=$7 where id=$1",
-        [id, f.name, f.full_name, f.favourite, f.instagram, f.snapchat, f.tiktok]);
+      await q("update members set name=$2, full_name=$3, favourite=$4, instagram=$5, snapchat=$6, tiktok=$7, whatsapp=$8, wants=$9, " +
+        "clocked_in=coalesce($10::date, clocked_in) where id=$1",
+        [id, f.name, f.full_name, f.favourite, f.instagram, f.snapchat, f.tiktok, f.whatsapp, f.wants, f.clocked_in]);
       if (num !== null) await q("update members set number=$2 where id=$1", [id, num]);
       if (ph) await q("update members set photo=$2, photo_type=$3 where id=$1", [id, ph.photo, ph.photo_type]);
       await touchPass(id);
       await pushMember(id).catch(() => null);
       return U.json(res, 200, { ok: true });
+    }
+
+    // Import rows from the Inner Circle sign-up sheet (the dashboard reads the CSV
+    // and sends up to 25 rows at a time). A member number that's free becomes a new
+    // member. A number that's already this person (same WhatsApp, or same full name)
+    // is updated. A number that belongs to someone else is skipped and reported.
+    if (action === "member.import") {
+      const rows = Array.isArray(b.rows) ? b.rows.slice(0, 25) : [];
+      const out = { created: 0, updated: 0, skipped: [] };
+      for (const r of rows) {
+        const number = parseInt(r.number, 10);
+        const full = String(r.full_name || "").trim().slice(0, 100);
+        if (!Number.isInteger(number) || number < 1 || number > 999999 || !full) {
+          out.skipped.push({ number: r.number || "?", name: full || "(no name)", why: "missing a member number or name" });
+          continue;
+        }
+        const f = { full_name: full, whatsapp: cleanPhone(r.whatsapp), wants: String(r.wants || "").trim().slice(0, 160) || null, clocked_in: cleanDate(r.clocked_in) };
+        const ex = await one("select id, name, full_name, whatsapp from members where number = $1", [number]);
+        if (!ex) {
+          await createMember(Object.assign({ name: cardName(full), number }, f));
+          out.created++;
+        } else if ((ex.whatsapp && f.whatsapp && ex.whatsapp === f.whatsapp) || sameName(ex.full_name, full)) {
+          await q("update members set full_name=$2, whatsapp=coalesce($3, whatsapp), wants=$4, clocked_in=coalesce($5::date, clocked_in) where id=$1",
+            [ex.id, full, f.whatsapp, f.wants, f.clocked_in]);
+          await touchPass(ex.id);
+          out.updated++;
+        } else {
+          out.skipped.push({ number, name: full, why: U.memberNo(number) + " already belongs to " + (ex.full_name || ex.name) });
+        }
+      }
+      return U.json(res, 200, out);
     }
 
     if (action === "member.stamps") {
