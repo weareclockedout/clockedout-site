@@ -10,7 +10,7 @@
   "background_color": "#F1EBDF",
   "theme_color": "#F1EBDF",
   "icons": [
-    { "src": "/assets/logo/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
-    { "src": "/assets/logo/icon-512.png", "sizes": "512x512", "type": "image/png" }
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/logo/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
   ]
 }
