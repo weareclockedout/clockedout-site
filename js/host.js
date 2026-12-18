@@ -29,9 +29,12 @@
         sel.appendChild(o);
       });
       var none = state.events.length === 0;
+      state.noEvent = none;
       show("noEvent", none);
       sel.disabled = none;
-      $("startCam").disabled = none;
+      // The camera always works: with no open event a host can still scan
+      // and check who someone is; only "Add stamp" waits for an event.
+      $("startCam").disabled = false;
     });
   }
 
@@ -55,18 +58,36 @@
 
   function startCam() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      alertMsg("This phone's browser can't open the camera. Type the member's number below instead.");
+      // In-app browsers (Instagram, WhatsApp, Gmail…) often hide the camera.
+      alertMsg("This browser can't open the camera. Open app.weareclockedout.com/host in Safari, or type the member's number below.", "error");
       return;
     }
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }).then(function (stream) {
+    $("startCam").disabled = true;
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }).then(function (stream) {
       state.stream = stream;
+      video.setAttribute("playsinline", "");
+      video.muted = true;
       video.srcObject = stream;
-      video.play();
+      var p = video.play();
+      if (p && p.catch) p.catch(function () {});
       $("startCam").hidden = true;
+      $("startCam").disabled = false;
       state.scanning = true;
       requestAnimationFrame(tick);
-    }).catch(function () {
-      alertMsg("The camera didn't open. Allow camera access for this site in Settings, or type the member's number below.");
+    }).catch(function (err) {
+      $("startCam").disabled = false;
+      var name = err && err.name;
+      var text;
+      if (name === "NotAllowedError" || name === "SecurityError") {
+        text = "Camera access is blocked for this page. On iPhone: tap \"aA\" in Safari's address bar, then Website Settings, Camera, Allow (or Settings, Apps, Safari, Camera). Then tap Start scanning again.";
+      } else if (name === "NotFoundError" || name === "OverconstrainedError") {
+        text = "No camera was found on this device. Type the member's number below.";
+      } else if (name === "NotReadableError") {
+        text = "Another app is using the camera. Close it and tap Start scanning again.";
+      } else {
+        text = "The camera didn't open (" + (name || "unknown error") + "). Type the member's number below.";
+      }
+      alertMsg(text, "error");
     });
   }
   function stopCam() {
@@ -97,6 +118,7 @@
   // ---- lookup + stamp ----
   function alertMsg(text, kind) {
     show("result", true);
+    if (!state.member) show("addBtn", false);
     $("rStatus").textContent = text;
     $("rStatus").className = "msg" + (kind ? " " + kind : "");
     show("rStatus", true);
@@ -114,7 +136,8 @@
       if (m.photo) { var im = new Image(); im.src = m.photo; im.alt = "Photo of " + m.name; $("rPhoto").appendChild(im); }
       else $("rPhoto").textContent = m.name.charAt(0).toUpperCase();
       show("result", true);
-      if (j.already) { show("addBtn", false); alertMsg("Already stamped for this event.", ""); }
+      if (state.noEvent || !eventId) { show("addBtn", false); alertMsg("No event is open, so you can't add a stamp yet. Events open 3 hours before they start.", ""); }
+      else if (j.already) { show("addBtn", false); alertMsg("Already stamped for this event.", ""); }
       else { show("addBtn", true); $("addBtn").disabled = false; show("rStatus", false); }
       if (navigator.vibrate) navigator.vibrate(60);
     });
