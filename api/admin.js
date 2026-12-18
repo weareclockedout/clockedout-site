@@ -98,6 +98,10 @@ module.exports = async (req, res) => {
         }
         const f = { full_name: full, whatsapp: cleanPhone(r.whatsapp), wants: String(r.wants || "").trim().slice(0, 160) || null, clocked_in: cleanDate(r.clocked_in) };
         const ex = await one("select id, name, full_name, whatsapp from members where number = $1", [number]);
+        if (!ex && await one("select 1 from removed_members where number = $1", [number])) {
+          results.push({ number, status: "removed" }); // deleted in the dashboard: the sheet doesn't bring them back
+          continue;
+        }
         if (!ex) {
           await createMember(Object.assign({ name: cardName(full), number }, f));
           added.push(U.memberNo(number) + " " + full);
@@ -164,6 +168,7 @@ module.exports = async (req, res) => {
           return U.json(res, 400, { error: "That member number is taken." });
         }
         const m = await createMember(Object.assign(f, ph || {}, { number: b.number || null }));
+        if (b.number) await q("delete from removed_members where number = $1", [parseInt(b.number, 10)]);
         return U.json(res, 200, { ok: true, id: m.id });
       }
       const id = parseInt(b.id, 10);
@@ -198,6 +203,7 @@ module.exports = async (req, res) => {
         const ex = await one("select id, name, full_name, whatsapp from members where number = $1", [number]);
         if (!ex) {
           await createMember(Object.assign({ name: cardName(full), number }, f));
+          await q("delete from removed_members where number = $1", [number]);
           out.created++;
         } else if ((ex.whatsapp && f.whatsapp && ex.whatsapp === f.whatsapp) || sameName(ex.full_name, full)) {
           await q("update members set full_name=$2, whatsapp=coalesce($3, whatsapp), wants=$4, clocked_in=coalesce($5::date, clocked_in) where id=$1",
@@ -209,6 +215,19 @@ module.exports = async (req, res) => {
         }
       }
       return U.json(res, 200, out);
+    }
+
+    // Delete a member for good: their stamps and the iPhones holding their card go
+    // with them. Their number is remembered so the sheet sync doesn't add them back;
+    // adding that number again by hand (or by importing the sheet) clears it.
+    if (action === "member.delete") {
+      const id = parseInt(b.id, 10);
+      const m = await one("select number, full_name, name from members where id = $1", [id]);
+      if (!m) return U.json(res, 404, { error: "That member was already deleted." });
+      await q("delete from members where id = $1", [id]);
+      await q("insert into removed_members (number, full_name) values ($1, $2) on conflict (number) do update set full_name = excluded.full_name, removed_at = now()",
+        [m.number, m.full_name || m.name]);
+      return U.json(res, 200, { ok: true });
     }
 
     if (action === "member.stamps") {

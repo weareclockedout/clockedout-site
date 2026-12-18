@@ -292,7 +292,8 @@
         el("td", {}, [el("div", { class: "row-actions" }, [
           el("div", { class: "links" }, [
             el("button", { class: "mini-btn", type: "button", text: "Edit", on: { click: function () { editMember(m); } } }),
-            el("button", { class: "mini-btn", type: "button", text: "Stamps", on: { click: function () { openMember = m; showStamps(m); } } })
+            el("button", { class: "mini-btn", type: "button", text: "Stamps", on: { click: function () { openMember = m; showStamps(m); } } }),
+            el("button", { class: "mini-btn del", type: "button", text: "Delete", "aria-label": "Delete " + (m.full_name || m.name), on: { click: function () { deleteMember(m); } } })
           ]),
           el("div", { class: "text-links" }, [
             el("button", { class: "linkish", type: "button", text: "Copy card link", on: { click: function () { copy(cardLink, "Card link"); } } }),
@@ -508,17 +509,31 @@
     $("mJoined").value = dateOnly(m.clocked_in); $("mWa").value = m.whatsapp || ""; $("mWants").value = m.wants || "";
     $("mFav").value = m.favourite || ""; $("mIg").value = m.instagram || ""; $("mSc").value = m.snapchat || ""; $("mTt").value = m.tiktok || "";
     $("memberFormTitle").textContent = "EDIT " + m.name.toUpperCase() + " · " + m.no;
-    $("memberSave").textContent = "Save changes"; $("memberCancel").hidden = false;
+    $("memberSave").textContent = "Save changes"; $("memberCancel").hidden = false; $("memberDelete").hidden = false;
+    editing = m;
     $("mPreview").src = m.has_photo ? "/api/photo?c=" + m.code + "&v=" + new Date(m.pass_updated_at).getTime() : ""; $("mPreview").hidden = !m.has_photo;
     photoData = null;
     $("memberForm").scrollIntoView({ behavior: "smooth" });
   }
   function resetMemberForm() {
     $("memberForm").reset(); $("mId").value = ""; photoData = null;
-    $("mPreview").hidden = true; $("memberCancel").hidden = true;
+    $("mPreview").hidden = true; $("memberCancel").hidden = true; $("memberDelete").hidden = true; editing = null;
     $("memberFormTitle").textContent = "ADD A MEMBER"; $("memberSave").textContent = "Add member";
   }
   $("memberCancel").addEventListener("click", resetMemberForm);
+  var editing = null;
+  function deleteMember(m) {
+    var who = (m.full_name || m.name) + " (" + m.no + ")";
+    var lost = m.stamps ? "\n\nTheir " + m.stamps + (m.stamps === 1 ? " stamp" : " stamps") + ", photo and card will be deleted too." : "\n\nTheir photo and card will be deleted too.";
+    if (!confirm("Delete " + who + "? This can't be undone." + lost + "\n\nThe sign-up sheet won't add them back. To bring them back later, add them by hand with the same number.")) return;
+    api("member.delete", { id: m.id }).then(function (r) {
+      if (r.error) return flash(r.error, true);
+      flash(who + " was deleted.");
+      if (editing && editing.id === m.id) resetMemberForm();
+      load();
+    });
+  }
+  $("memberDelete").addEventListener("click", function () { if (editing) deleteMember(editing); });
   $("memberForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
     var id = $("mId").value;

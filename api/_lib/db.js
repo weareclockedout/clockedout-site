@@ -74,6 +74,11 @@ create table if not exists sheet_sync_log (
   skipped text,
   created_at timestamptz not null default now()
 );
+create table if not exists removed_members (
+  number integer primary key,
+  full_name text,
+  removed_at timestamptz not null default now()
+);
 alter table members add column if not exists whatsapp text;
 alter table members add column if not exists wants text;
 `;

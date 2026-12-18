@@ -223,6 +223,24 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   ok(sy.results[0].status === "filled" && ovS.members.find((m) => m.number === 81).whatsapp === "+966501234567" && ovS.members.filter((m) => m.number === 81).length === 1, "a later WhatsApp fills the gap without a double");
   ok(ovS.sheetSync.skipped.length === 1, "the clash stays listed after later syncs");
 
+  // Deleting a member: stamps go with them, and the sheet sync doesn't add them back.
+  const saraRow = ovS.members.find((m) => m.number === 81);
+  r = await A({ action: "member.delete", id: saraRow.id });
+  ovS = JSON.parse((await A({ action: "overview" })).body);
+  ok(r.status === 200 && !ovS.members.some((m) => m.number === 81), "delete removes the member from the dashboard");
+  r = await A({ action: "member.delete", id: saraRow.id });
+  ok(r.status === 404, "deleting twice says they're already gone");
+  r = await S({ key: ovSync.key, rows: [{ number: "81", full_name: "Sara Ahmed", whatsapp: "+966 50 123 4567", wants: "Padel", clocked_in: "2026-12-17" }] });
+  sy = JSON.parse(r.body);
+  ovS = JSON.parse((await A({ action: "overview" })).body);
+  ok(sy.results[0].status === "removed" && !ovS.members.some((m) => m.number === 81), "the sheet sync doesn't bring a deleted member back");
+  r = await call(admin, "POST", "/api/admin", { body: { action: "member.delete", id: 1 } });
+  ok(r.status === 401, "deleting needs the dashboard sign-in");
+  r = await A({ action: "member.create", name: "Sara A.", full_name: "Sara Ahmed", number: 81 });
+  ok(r.status === 200, "a deleted member's number can be added again by hand");
+  r = await S({ key: ovSync.key, rows: [{ number: "81", full_name: "Sara Ahmed", whatsapp: "+966 50 123 4567", wants: "Padel", clocked_in: "2026-12-17" }] });
+  ok(JSON.parse(r.body).results[0].status === "filled", "after re-adding by hand, the sync treats them as a member again");
+
   // A new photo gets a new address, so the member page never shows an old one.
   const tiny = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
   const photoSrc = async () => ((await call(member, "GET", "/m/x?ref=" + faisal.ref)).body.match(/class="photo" src="([^"]+)"/) || [null, ""])[1].replace(/&amp;/g, "&");
