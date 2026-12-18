@@ -17,11 +17,11 @@
 
 const SYNC = {
   // Dashboard › Automatic sync from the sign-up sheet › Set-up details
-  DASHBOARD_URL: "",
+  DASHBOARD_URL: "https://app.weareclockedout.com/api/admin",
   SYNC_KEY: "",
   // Vercel › clockedout-site › Settings › Deployment Protection ›
-  // Protection Bypass for Automation. Only needed while the dashboard is on the
-  // test site; leave it empty once the dashboard is on weareclockedout.com.
+  // Protection Bypass for Automation (note: "Google Sheet sign-up sync").
+  // Needed while the dashboard is on app.weareclockedout.com (a test address).
   VERCEL_BYPASS: ""
 };
 
@@ -57,8 +57,8 @@ function syncToDashboard() {
     const shown = range.getDisplayValues(), raw = range.getValues();
     const head = shown[0].map(function (h) { return String(h).trim().toLowerCase(); });
     const col = function (name) { return head.indexOf(name); };
-    const cNum = col("member #"), cName = col("full name"), cWa = col("whatsapp"), cWants = col("wants to try"), cUtc = col("signed up (utc)");
-    if (cNum === -1 || cName === -1) throw new Error("The Signups tab needs the \"Member #\" and \"Full name\" columns.");
+    const cNum = col("member #"), cName = col("full name") !== -1 ? col("full name") : col("first name"), cWa = col("whatsapp"), cWants = col("wants to try"), cUtc = col("signed up (utc)");
+    if (cNum === -1 || cName === -1) throw new Error("The Signups tab needs the \"Member #\" and \"First name\" (or \"Full name\") columns.");
 
     const props = PropertiesService.getScriptProperties();
     const done = props.getProperties();
