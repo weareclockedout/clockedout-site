@@ -192,13 +192,19 @@
     }, function () { $("artSave").disabled = false; flash("Didn't save. Check your connection and try again.", true); });
   });
 
+  // The share of all members who have an event's stamp (shown once the event has ended).
+  function share(e) {
+    if (!e.stamped || new Date(e.ends_at) > new Date()) return "";
+    var pct = e.stamped / Math.max(data.members.length, 1) * 100, whole = pct < 1 ? 0 : Math.round(pct);
+    return " · " + (whole ? whole + "%" : "<1%") + " of members" + (whole <= 5 ? " · Ultra rare" : whole <= 15 ? " · Rare" : "");
+  }
   function renderEvents() {
     var ul = $("eventList"); ul.innerHTML = "";
     var sel = $("stampEvent"); sel.innerHTML = "";
     data.events.forEach(function (e) {
       ul.appendChild(el("li", {}, [
         el("div", { class: "ev" }, [thumb(stampInfo(e.icon), "ev-thumb", 13),
-          el("div", {}, [el("b", { text: e.name }), el("small", { text: fmt.format(new Date(e.starts_at)) + (e.place ? " · " + e.place : "") + " · " + e.stamped + " stamped" })])]),
+          el("div", {}, [el("b", { text: e.name }), el("small", { text: fmt.format(new Date(e.starts_at)) + (e.place ? " · " + e.place : "") + " · " + e.stamped + " stamped" + share(e) })])]),
         e.stamped ? null : el("button", { class: "mini-btn", type: "button", text: "Delete", on: { click: function () {
           if (!confirm("Delete " + e.name + "?")) return;
           api("event.delete", { id: e.id }).then(function (r) { if (r.error) flash(r.error, true); load(); });
@@ -240,7 +246,7 @@
   function joinedText(d) { var s = dateOnly(d); return s ? joinedFmt.format(new Date(s + "T00:00:00Z")) : ""; }
   function waLink(phone) { return "https://wa.me/" + String(phone).replace(/[^\d]/g, ""); }
 
-  var FILTERS = [["all", "Everyone"], ["close", "Close to reward"], ["ready", "Reward ready"], ["none", "No stamps yet"], ["nophoto", "No photo yet"]];
+  var FILTERS = [["all", "Everyone"], ["close", "Close to reward"], ["ready", "Reward ready"], ["none", "No stamps yet"], ["nophoto", "No photo yet"], ["nofact", "No weird fact yet"]];
   function renderChips(counts) {
     var box = $("chips"); box.innerHTML = "";
     FILTERS.forEach(function (f) {
@@ -250,7 +256,7 @@
   }
   function renderMembers() {
     var tb = $("memberRows"); tb.innerHTML = "";
-    var counts = { all: 0, close: 0, ready: 0, none: 0, nophoto: 0 }, stamps = 0;
+    var counts = { all: 0, close: 0, ready: 0, none: 0, nophoto: 0, nofact: 0 }, stamps = 0;
     var rows = data.members.map(function (m) {
       var p = progress(m.stamps);
       counts.all++; stamps += m.stamps;
@@ -258,6 +264,7 @@
       if (p.key === "ready") counts.ready++;
       if (m.stamps === 0) counts.none++;
       if (!m.has_photo) counts.nophoto++;
+      if (!m.weird_fact) counts.nofact++;
       return { m: m, p: p };
     });
     $("stMembers").textContent = counts.all; $("stStamps").textContent = stamps;
@@ -270,6 +277,7 @@
       if (f === "ready" && r.p.key !== "ready") return false;
       if (f === "none" && m.stamps !== 0) return false;
       if (f === "nophoto" && m.has_photo) return false;
+      if (f === "nofact" && m.weird_fact) return false;
       if (!q) return true;
       return [m.name, m.full_name || "", m.no, String(m.number)].some(function (t) { return t.toLowerCase().indexOf(q) !== -1; });
     });
@@ -282,7 +290,8 @@
         el("td", {}, [
           el("b", { text: m.full_name || m.name }),
           el("small", { text: "Card: " + m.name + (m.phones ? " · on " + m.phones + (m.phones === 1 ? " iPhone" : " iPhones") : "") }),
-          m.whatsapp ? el("a", { class: "wa", href: waLink(m.whatsapp), target: "_blank", rel: "noopener", text: "WhatsApp " + m.whatsapp }) : null
+          m.whatsapp ? el("a", { class: "wa", href: waLink(m.whatsapp), target: "_blank", rel: "noopener", text: "WhatsApp " + m.whatsapp }) : null,
+          m.weird_fact ? el("small", { class: "fact", text: "Weird fact: " + m.weird_fact }) : null
         ]),
         el("td", { text: joinedText(m.clocked_in) }),
         el("td", { class: "wants", text: m.wants || "Not shared yet" }),
@@ -508,6 +517,7 @@
     $("mNumber").value = m.number;
     $("mJoined").value = dateOnly(m.clocked_in); $("mWa").value = m.whatsapp || ""; $("mWants").value = m.wants || "";
     $("mFav").value = m.favourite || ""; $("mIg").value = m.instagram || ""; $("mSc").value = m.snapchat || ""; $("mTt").value = m.tiktok || "";
+    $("mFact").value = m.weird_fact || "";
     $("memberFormTitle").textContent = "EDIT " + m.name.toUpperCase() + " · " + m.no;
     $("memberSave").textContent = "Save changes"; $("memberCancel").hidden = false; $("memberDelete").hidden = false;
     editing = m;
@@ -539,7 +549,7 @@
     var id = $("mId").value;
     var payload = { id: id, name: $("mName").value, full_name: $("mFull").value, number: $("mNumber").value,
       favourite: $("mFav").value, instagram: $("mIg").value, snapchat: $("mSc").value, tiktok: $("mTt").value, photo: photoData,
-      clocked_in: $("mJoined").value, whatsapp: $("mWa").value, wants: $("mWants").value };
+      clocked_in: $("mJoined").value, whatsapp: $("mWa").value, wants: $("mWants").value, weird_fact: $("mFact").value };
     api(id ? "member.update" : "member.create", payload).then(function (r) {
       if (r.error) return flash(r.error, true);
       flash(id ? "Saved. Their card updates in a few seconds." : "Member added. Copy their card link and send it to them.");

@@ -44,14 +44,13 @@ module.exports = async (req, res) => {
       const rows = await q("select event_id from stamps where member_id = $1 and event_id in (select event_id from stamps where member_id = $2)", [viewerId, m.id]);
       shared = new Set(rows.map((r) => r.event_id));
     }
-    const counts = new Map((await q("select event_id, count(*)::int as n from stamps where event_id in (select event_id from stamps where member_id = $1) group by event_id", [m.id]))
-      .map((r) => [r.event_id, r.n]));
 
     let html = topbar("MEMBER") + photoStamp(m, v.dateWindow) +
       '<div class="who"><h1>' + U.esc(m.name.toUpperCase()) + '</h1><p class="label">' + v.number + " · CLOCKED IN " + U.stampDate(m.clocked_in) + "</p></div>" +
       '<div class="stats"><div class="stat"><span class="label">STAMPS</span><b>' + v.total + '</b></div><div class="stat"><span class="label">PASSPORT</span><b>PAGE ' + v.page + "</b></div></div>";
 
     if (isMe) html += '<p class="msg">This is your page. <a href="/pass/' + U.esc(m.secret) + '">Edit what you share</a></p>';
+    if (m.weird_fact) html += '<div class="section fact"><p class="label strong">NEJAIM’S WEIRD FACT</p><p class="marker">' + U.esc(m.weird_fact) + "</p></div>";
     if (m.favourite) html += '<div class="section"><p class="label">FAVOURITE WAY TO CLOCK OUT</p><p class="marker">' + U.esc(m.favourite) + "</p></div>";
 
     if (m.show_stamps && v.total) {
@@ -62,15 +61,21 @@ module.exports = async (req, res) => {
       }
       html += '<div class="stamps">' + v.stamps.slice().reverse().map((s) => {
         const on = shared.has(s.event_id);
-        const n = counts.get(s.event_id) || 1;
-        return "<details><summary aria-label=\"" + U.esc(s.name) + " stamp, " + U.stampDate(s.stamped_at) + (on ? ", you both have it" : "") + '">' +
+        const n = s.holders || 1;
+        const r = s.rarity;
+        const tierCls = r && r.tier ? (r.tier === "Ultra rare" ? " ultra" : " rare") : "";
+        const haveIt = n + (n === 1 ? " member has" : " members have");
+        const rareLine = r
+          ? '<p class="rarity' + tierCls + '"><b>' + r.text + " of members</b> have this stamp" + (r.tier ? " · " + r.tier : "") + ".</p>"
+          : "<p>" + haveIt + " it so far. Its rarity shows once the event ends.</p>";
+        return "<details><summary aria-label=\"" + U.esc(s.name) + " stamp, " + U.stampDate(s.stamped_at) + (r ? ", " + r.text + " of members have it" : "") + (on ? ", you both have it" : "") + '">' +
           '<span class="mini' + (on ? " is-shared" : "") + '">' + (stampImageUrl(s.icon)
             ? '<img src="' + U.esc(stampImageUrl(s.icon)) + '" alt="">'
             : '<img src="/assets/passport/ring-red.png" alt="">') + "</span>" +
-          '<span class="stamp-name' + (on ? " is-shared" : "") + '">' + U.esc(s.name.toUpperCase()) + '</span><span class="stamp-date">' + U.stampDate(s.stamped_at).slice(0, 6) + "</span></summary>" +
+          '<span class="stamp-name' + (on ? " is-shared" : "") + '">' + U.esc(s.name.toUpperCase()) + '</span><span class="stamp-date">' + U.stampDate(s.stamped_at).slice(0, 6) + "</span>" +
+          (r ? '<span class="stamp-pct' + tierCls + '">' + r.text + "</span>" : "") + "</summary>" +
           '<div class="stamp-detail"><h3>' + U.esc(s.name.toUpperCase()) + '</h3><p class="label">' + U.stampDate(s.stamped_at) + (s.place ? " · " + U.esc(s.place.toUpperCase()) : "") + "</p>" +
-          (on ? '<p class="both"><b>You were both there.</b> ' + n + (n === 1 ? " member has" : " members have") + " this stamp.</p>"
-              : "<p>" + n + (n === 1 ? " member has" : " members have") + " this stamp.</p>") + "</div></details>";
+          (on ? '<p class="both"><b>You were both there.</b></p>' : "") + rareLine + "</div></details>";
       }).join("") + "</div></div>";
     }
 

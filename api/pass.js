@@ -61,6 +61,9 @@ module.exports = async (req, res) => {
         ? '<a class="btn dark" href="/pass/' + U.esc(m.secret) + '/card.pkpass">Add to Apple Wallet</a>'
         : '<button class="btn dark" type="button" disabled>Apple Wallet card coming soon</button>') +
       '<a class="btn" href="/m/' + U.esc(U.memberRef(m)) + '">See your public page</a>' +
+      '<div class="section fact"><p class="label strong">NEJAIM’S WEIRD FACT ABOUT YOU</p>' +
+      (m.weird_fact ? '<p class="marker">' + U.esc(m.weird_fact) + "</p>" : "<p>Nejaim hasn’t written yours yet. Give him time.</p>") +
+      '<p class="note">It shows on your card and your page. Want it changed or hidden? Tell us on WhatsApp.</p></div>' +
       '<div class="section qr-box"><p class="label strong">YOUR QR CODE · ' + U.esc(v.number) + '</p>' +
       '<div class="qr" role="img" aria-label="Your member QR code. Show it at the door to get your stamp.">' + qrSvg + '</div>' +
       "<p class=\"note\">Show this at the door if your card isn’t in Apple Wallet yet. It’s the same code as on your card.</p></div>" +

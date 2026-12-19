@@ -177,4 +177,14 @@ Settings in the Vercel project:
 | `APPLE_WWDR_CERT` | Apple's WWDR G4 intermediate certificate (PEM) |
 
 Until the Apple settings are added, everything works except the Add to Apple Wallet button.
+
+**Nejaim's weird fact:** a short note (up to 140 characters) in each member's dashboard form. It shows on their
+public page, on their own card page, and on the back of their Wallet card. Writing or changing it sends the
+member a notification ("Nejaim wrote something about you. Flip your card."). The tracker's "No weird fact yet"
+filter shows who's left. Anyone who scans the card can read it, so keep it funny, never private.
+
+**Rare stamp %:** every stamp shows the share of all members who have it, in whole percents ("<1%" below one).
+5% or less is Ultra rare, 15% or less is Rare. A stamp from an event that hasn't ended yet shows no % (the
+first person scanned would see "1%"). The back of the card names the member's rarest stamp; that line changes
+quietly, with no notification. The dashboard's events list shows each finished event's %.
 Check it all locally with `npm install` then `npm run test:passport`.

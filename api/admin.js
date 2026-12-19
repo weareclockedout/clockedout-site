@@ -39,6 +39,7 @@ function memberFields(b) {
     tiktok: U.cleanHandle(b.tiktok),
     whatsapp: cleanPhone(b.whatsapp),
     wants: String(b.wants || "").trim().slice(0, 160) || null,
+    weird_fact: String(b.weird_fact || "").trim().replace(/\s+/g, " ").slice(0, 140) || null,
     clocked_in: cleanDate(b.clocked_in)
   };
   return f;
@@ -125,7 +126,7 @@ module.exports = async (req, res) => {
 
     if (action === "overview") {
       const [members, events, hosts, art, syncLog] = await Promise.all([
-        q("select m.id, m.number, m.code, m.secret, m.name, m.full_name, m.instagram, m.snapchat, m.tiktok, m.favourite, m.whatsapp, m.wants, " +
+        q("select m.id, m.number, m.code, m.secret, m.name, m.full_name, m.instagram, m.snapchat, m.tiktok, m.favourite, m.whatsapp, m.wants, m.weird_fact, " +
           "(m.photo is not null) as has_photo, m.clocked_in, m.pass_updated_at, (select count(*)::int from stamps s where s.member_id = m.id) as stamps, " +
           "(select count(*)::int from devices d where d.member_id = m.id) as phones from members m order by m.number", []),
         q("select e.*, (select count(*)::int from stamps s where s.event_id = e.id) as stamped from events e order by e.starts_at desc", []),
@@ -176,8 +177,8 @@ module.exports = async (req, res) => {
         return U.json(res, 400, { error: "That member number is taken." });
       }
       await q("update members set name=$2, full_name=$3, favourite=$4, instagram=$5, snapchat=$6, tiktok=$7, whatsapp=$8, wants=$9, " +
-        "clocked_in=coalesce($10::date, clocked_in) where id=$1",
-        [id, f.name, f.full_name, f.favourite, f.instagram, f.snapchat, f.tiktok, f.whatsapp, f.wants, f.clocked_in]);
+        "clocked_in=coalesce($10::date, clocked_in), weird_fact=$11 where id=$1",
+        [id, f.name, f.full_name, f.favourite, f.instagram, f.snapchat, f.tiktok, f.whatsapp, f.wants, f.clocked_in, f.weird_fact]);
       if (num !== null) await q("update members set number=$2 where id=$1", [id, num]);
       if (ph) await q("update members set photo=$2, photo_type=$3 where id=$1", [id, ph.photo, ph.photo_type]);
       await touchPass(id);

@@ -100,3 +100,4 @@
 .sync-setup summary { cursor: pointer; font-weight: 700; margin-bottom: 10px; }
 .sync-setup .field { margin-bottom: 10px; }
 .sync-setup .actions { display: flex; gap: 10px; }
+.table td small.fact { font-style: italic; }

@@ -59,6 +59,13 @@ function passJson(view, opts) {
         { key: "next", label: "NEXT", value: view.next ? view.next.name : "See you soon", textAlignment: "PKTextAlignmentRight" }
       ],
       backFields: [
+        // Always on the card (with a stand-in until it's written), so adding or
+        // changing the fact is a change iOS notices and announces.
+        { key: "weird_fact", label: "NEJAIM’S WEIRD FACT", value: m.weird_fact || "Coming soon. Nejaim is still thinking about you.",
+          changeMessage: "Nejaim wrote something about you. Flip your card." },
+        { key: "rarest", label: "YOUR RAREST STAMP",
+          value: view.rarest ? view.rarest.name + " · " + view.rarest.rarity.text + " of members have it" + (view.rarest.rarity.tier ? " · " + view.rarest.rarity.tier : "")
+            : "Collect a few and we’ll tell you how rare they are." },
         { key: "page_link", label: "YOUR PASSPORT PAGE", value: opts.origin + "/m/" + ref, attributedValue: "<a href='" + opts.origin + "/m/" + ref + "'>See every stamp and what you share</a>" },
         { key: "settings", label: "EDIT WHAT YOU SHARE", value: opts.origin + "/pass/" + m.secret, attributedValue: "<a href='" + opts.origin + "/pass/" + m.secret + "'>Your settings</a>" },
         { key: "how", label: "HOW STAMPS WORK", value: "Show this card at the door. Our host scans it and your stamp lands here within seconds. Eight stamps fill a page; every full page earns a Fully Clocked Out night." },

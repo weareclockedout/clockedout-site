@@ -1,7 +1,7 @@
 // Reading members, their stamps and their passport page from the database.
 "use strict";
 const { q, one } = require("./db");
-const { PER_PAGE, parseRef, randomId, memberNo, stampDate } = require("./util");
+const { PER_PAGE, parseRef, randomId, memberNo, stampDate, rarity } = require("./util");
 const { uploadedId } = require("./icons");
 
 async function memberByRef(ref) {
@@ -20,7 +20,7 @@ async function memberByCode(code) {
 
 async function stampsFor(memberId) {
   return q(
-    "select s.id, s.stamped_at, e.id as event_id, e.name, e.place, e.icon, e.starts_at " +
+    "select s.id, s.stamped_at, e.id as event_id, e.name, e.place, e.icon, e.starts_at, e.ends_at " +
     "from stamps s join events e on e.id = s.event_id where s.member_id = $1 order by s.stamped_at asc, s.id asc",
     [memberId]
   );
@@ -33,6 +33,21 @@ async function passportView(m) {
   const page = Math.max(1, Math.ceil(total / PER_PAGE));
   const onPage = stamps.slice((page - 1) * PER_PAGE, page * PER_PAGE);
   const latest = stamps[total - 1] || null;
+  // Rarity: how many members have each of these stamps, out of all members. A stamp
+  // from an event that hasn't ended yet is still being handed out, so it gets no %
+  // (the first person scanned would otherwise see "1%").
+  const members = (await one("select count(*)::int as n from members", [])).n;
+  const holders = new Map((await q(
+    "select event_id, count(*)::int as n from stamps where event_id in (select event_id from stamps where member_id = $1) group by event_id",
+    [m.id])).map((r) => [r.event_id, r.n]));
+  const now = Date.now();
+  let rarest = null;
+  for (const s of stamps) {
+    s.holders = holders.get(s.event_id) || 1;
+    s.open = Boolean(s.ends_at) && new Date(s.ends_at).getTime() > now;
+    s.rarity = s.open ? null : rarity(s.holders, members);
+    if (s.rarity && (!rarest || s.holders < rarest.holders)) rarest = s;
+  }
   const next = await one("select name, starts_at from events where starts_at > now() order by starts_at asc limit 1", []);
   const art = {};
   const ids = [...new Set(onPage.map((s) => uploadedId(s.icon)).filter(Boolean))];
@@ -48,6 +63,8 @@ async function passportView(m) {
     page,
     onPage,
     latest,
+    rarest,
+    members,
     next,
     art,
     dateWindow: stampDate(latest ? latest.stamped_at : m.clocked_in)
@@ -59,12 +76,12 @@ async function createMember(fields) {
   const number = fields.number ? parseInt(fields.number, 10) : Number(last.n) + 1;
   const row = await one(
     "insert into members (number, code, secret, auth_token, name, full_name, photo, photo_type, favourite, instagram, snapchat, tiktok, " +
-    "whatsapp, wants, clocked_in) " +
-    "values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,coalesce($15::date, current_date)) returning *",
+    "whatsapp, wants, clocked_in, weird_fact) " +
+    "values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,coalesce($15::date, current_date),$16) returning *",
     [number, randomId(8), randomId(32), randomId(32), fields.name, fields.full_name || null,
       fields.photo || null, fields.photo_type || null, fields.favourite || null,
       fields.instagram || null, fields.snapchat || null, fields.tiktok || null,
-      fields.whatsapp || null, fields.wants || null, fields.clocked_in || null]
+      fields.whatsapp || null, fields.wants || null, fields.clocked_in || null, fields.weird_fact || null]
   );
   return row;
 }

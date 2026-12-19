@@ -257,5 +257,53 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   r = await call(photo, "GET", "/api/photo?c=" + faisal.code);
   ok(r.headers["cache-control"] === "no-cache", "a photo address without a version is always checked");
 
+  // Nejaim's weird fact: set in the dashboard, shown on the public page, the
+  // member's own page and the back of the Wallet card (with a notification).
+  const { passJson } = require("../api/_lib/pass");
+  const { passportView } = require("../api/_lib/passport");
+  const dbq = require("../api/_lib/db").q;
+  const ovF = JSON.parse((await A({ action: "overview" })).body);
+  const fF = ovF.members.find((m) => m.number === 1);
+  const cardBack = async (number) => {
+    const row = (await dbq("select * from members where number = $1", [number]))[0];
+    return passJson(await passportView(row), { passTypeId: "p", teamId: "t", origin: "https://test.local" }).storeCard.backFields;
+  };
+  let back = await cardBack(1);
+  const factField = (b) => b.find((f) => f.key === "weird_fact");
+  ok(factField(back) && /Coming soon/.test(factField(back).value) && /Flip your card/.test(factField(back).changeMessage), "card back has a weird-fact stand-in before one is written");
+  ok(!fF.weird_fact && (await A({ action: "overview" })).body.indexOf('"weird_fact":null') > -1, "dashboard knows who has no weird fact yet");
+  r = await A({ action: "member.update", id: fF.id, name: fF.name, full_name: fF.full_name, number: 1, weird_fact: "  Has   never once finished a cup of karak while it was hot.  " + "x".repeat(200) });
+  const fF2 = JSON.parse((await A({ action: "overview" })).body).members.find((m) => m.number === 1);
+  ok(r.status === 200 && fF2.weird_fact.startsWith("Has never once finished") && fF2.weird_fact.length === 140, "weird fact saves, tidied and capped at 140 characters");
+  r = await call(member, "GET", "/m/x?ref=" + faisal.ref);
+  ok(r.body.indexOf("NEJAIM’S WEIRD FACT") > -1 && r.body.indexOf("Has never once finished") > -1, "public page shows the weird fact");
+  back = await cardBack(1);
+  ok(factField(back).value.startsWith("Has never once finished"), "card back shows the weird fact");
+  r = await call(pass, "GET", "/pass/" + fF2.secret + "?secret=" + fF2.secret);
+  ok(r.body.indexOf("Has never once finished") > -1 && r.body.indexOf("Want it changed or hidden?") > -1, "member sees their weird fact on their own card page");
+  r = await call(member, "GET", "/m/x?ref=" + lama.ref);
+  ok(r.body.indexOf("WEIRD FACT") === -1, "no weird-fact box on a page without one");
+
+  // Rare stamp flex: share of all members, held back while the event is still on.
+  const memberTotal = ovF.members.length;
+  await call(pass, "POST", "/pass/x?secret=" + faisal.secret, { body: { show_socials: "on", show_stamps: "on" } }); // an earlier check hid them
+  r = await call(member, "GET", "/m/x?ref=" + faisal.ref);
+  ok(r.body.indexOf("Its rarity shows once the event ends") > -1 && r.body.indexOf('class="stamp-pct') === -1, "stamps from an event that's still on show no % yet");
+  r = await A({ action: "event.create", name: "Old Night", icon: "LABRAT", place: "Jeddah",
+    starts_at: new Date(now - 864e5 * 3).toISOString(), ends_at: new Date(now - 864e5 * 3 + 7200e3).toISOString() });
+  const oldEv = JSON.parse((await A({ action: "overview" })).body).events.find((e) => e.name === "Old Night");
+  await A({ action: "stamp.add", member_id: faisal.id, event_id: oldEv.id });
+  const expect = require("../api/_lib/util").rarity(1, memberTotal);
+  r = await call(member, "GET", "/m/x?ref=" + faisal.ref);
+  const cls = expect.tier === "Ultra rare" ? " ultra" : expect.tier === "Rare" ? " rare" : "";
+  ok(r.body.indexOf('<span class="stamp-pct' + cls + '">' + expect.text + "</span>") > -1 && r.body.indexOf(expect.text + " of members</b> have this stamp" + (expect.tier ? " · " + expect.tier : "") + ".") > -1,
+    "a finished event's stamp shows its % (" + expect.text + " of " + memberTotal + " members)");
+  back = await cardBack(1);
+  const rarest = back.find((f) => f.key === "rarest");
+  ok(rarest && rarest.value === "Old Night · " + expect.text + " of members have it" + (expect.tier ? " · " + expect.tier : "") && !rarest.changeMessage, "card back names the rarest stamp, without a notification");
+  ok(/Collect a few/.test((await cardBack(81)).find((f) => f.key === "rarest").value), "a member with no finished stamps gets the stand-in line");
+  const U2 = require("../api/_lib/util");
+  ok(U2.rarity(0.4, 100).text === "<1%" && U2.rarity(5, 100).tier === "Ultra rare" && U2.rarity(6, 100).tier === "Rare" && U2.rarity(15, 100).tier === "Rare" && U2.rarity(16, 100).tier === "", "rarity labels: <1%, Ultra rare to 5%, Rare to 15%");
+
   console.log("\nAll passport checks passed.");
 })().catch((e) => { console.error(e); process.exit(1); });

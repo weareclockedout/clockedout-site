@@ -81,6 +81,7 @@ create table if not exists removed_members (
 );
 alter table members add column if not exists whatsapp text;
 alter table members add column if not exists wants text;
+alter table members add column if not exists weird_fact text;
 `;
 
 let driver = null;   // async (text, params) => rows

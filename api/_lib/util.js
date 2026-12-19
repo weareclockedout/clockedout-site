@@ -120,12 +120,21 @@ function cleanHandle(h) {
 }
 
 const DATE_FMT = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", day: "2-digit", month: "short", year: "numeric" });
+// How rare a stamp is: the share of all members who have it. Whole percents,
+// "<1%" below one. 5% or less is Ultra rare, 15% or less is Rare.
+function rarity(holders, members) {
+  const pct = (Number(holders) || 0) / Math.max(Number(members) || 0, 1) * 100;
+  const whole = pct < 1 ? 0 : Math.round(pct);
+  return { pct, text: whole === 0 ? "<1%" : whole + "%", tier: whole <= 5 ? "Ultra rare" : whole <= 15 ? "Rare" : "" };
+}
+
 function stampDate(d) {
   // "21 JAN 2027"
   return DATE_FMT.format(new Date(d)).toUpperCase().replace(/\./g, "");
 }
 
 module.exports = {
+  rarity,
   PER_PAGE, randomId, memberNo, memberRef, parseRef, sign, verify, cookies, setCookie, session,
   hashPin, checkPin, syncKey, sameText, body, json, esc, origin, cleanHandle, stampDate
 };
