@@ -1,0 +1,341 @@
+// Your dashboard's API (/admin). Signed in with ADMIN_PASSWORD.
+"use strict";
+const { q, one } = require("./_lib/db");
+const U = require("./_lib/util");
+const { createMember, touchPass } = require("./_lib/passport");
+const { removeStamp, addStamp } = require("./_lib/stamping");
+const { pushMember } = require("./_lib/apns");
+const { appleConfig } = require("./_lib/pass");
+const { LABELS, ART, uploadedId } = require("./_lib/icons");
+
+const MAX_PHOTO = 400 * 1024; // base64 chars; the dashboard shrinks photos first
+
+function photoFrom(dataUrl) {
+  const m = String(dataUrl || "").match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!m || m[2].length > MAX_PHOTO) return null;
+  return { photo: m[2], photo_type: m[1] };
+}
+
+const MAX_ART = 700 * 1024; // base64 chars; the dashboard trims and shrinks stamps to 400 px first
+
+function artFrom(dataUrl) {
+  const m = String(dataUrl || "").match(/^data:(image\/(?:png|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!m || m[2].length > MAX_ART) return null;
+  return { image: m[2], image_type: m[1] };
+}
+
+// Built-in stamps for the picker (Lab Rat).
+function builtIns() {
+  return Object.keys(ART).map((k) => ({ key: k, label: LABELS[k], src: "/assets/passport/stamps/" + ART[k] }));
+}
+
+function memberFields(b) {
+  const f = {
+    name: String(b.name || "").trim().slice(0, 30),
+    full_name: String(b.full_name || "").trim().slice(0, 100) || null,
+    favourite: String(b.favourite || "").trim().slice(0, 80) || null,
+    instagram: U.cleanHandle(b.instagram),
+    snapchat: U.cleanHandle(b.snapchat),
+    tiktok: U.cleanHandle(b.tiktok),
+    whatsapp: cleanPhone(b.whatsapp),
+    wants: String(b.wants || "").trim().slice(0, 160) || null,
+    weird_fact: String(b.weird_fact || "").trim().replace(/\s+/g, " ").slice(0, 140) || null,
+    clocked_in: cleanDate(b.clocked_in)
+  };
+  return f;
+}
+
+// "+966 53 193 4016" -> "+966531934016"; anything that isn't a phone number -> null.
+function cleanPhone(p) {
+  const s = String(p || "").replace(/[\s()\-.]/g, "");
+  return /^\+?\d{7,15}$/.test(s) ? s : null;
+}
+// "2026-12-09" -> "2026-12-09"; anything else -> null.
+function cleanDate(d) {
+  const s = String(d || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const t = new Date(s + "T12:00:00Z");
+  return isNaN(t) || t.toISOString().slice(0, 10) !== s ? null : s;
+}
+// "Leen Zaher" -> "Leen Z."; one word stays as it is. Fits the card's 30 characters.
+function cardName(full) {
+  const w = String(full || "").trim().split(/\s+/).filter(Boolean);
+  if (!w.length) return "";
+  const first = w[0].charAt(0).toUpperCase() + w[0].slice(1);
+  const short = w.length > 1 ? first + " " + w[w.length - 1].charAt(0).toUpperCase() + "." : first;
+  return short.slice(0, 30);
+}
+const sameName = (a, b) => String(a || "").trim().toLowerCase().replace(/\s+/g, " ") === String(b || "").trim().toLowerCase().replace(/\s+/g, " ");
+
+// The public site. Links that go to members (card links, public pages) always
+// use it, even when the dashboard is opened on app.weareclockedout.com, which
+// sits behind Vercel's login.
+const PUBLIC_SITE = (process.env.PUBLIC_SITE || "https://www.weareclockedout.com").replace(/\/$/, "");
+// The dashboard only answers on app.weareclockedout.com (and test addresses),
+// never on the public site.
+const PUBLIC_HOST = /^(www\.)?weareclockedout\.com$/i;
+
+module.exports = async (req, res) => {
+  try {
+    const reqHost = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(":")[0];
+    if (PUBLIC_HOST.test(reqHost)) return U.json(res, 404, { error: "The dashboard lives at app.weareclockedout.com/admin." });
+    const b = req.method === "POST" ? await U.body(req) : {};
+    const action = b.action || req.query.action;
+
+    if (action === "login") {
+      const pw = process.env.ADMIN_PASSWORD;
+      if (!pw || pw.length < 8) return U.json(res, 500, { error: "Set ADMIN_PASSWORD (8+ characters) in the Vercel project." });
+      if (!U.sameText(b.password || "", pw)) return U.json(res, 401, { error: "That password didn't work." });
+      U.setCookie(res, "co_admin", U.sign("admin", 14), 14);
+      return U.json(res, 200, { ok: true });
+    }
+    if (action === "logout") { U.setCookie(res, "co_admin", "", 0); return U.json(res, 200, { ok: true }); }
+
+    // New and changed rows from the Inner Circle sign-up sheet, sent by the sheet's
+    // script (apps-script/dashboard-sync.gs) with the sync key instead of a sign-in.
+    // A free member number becomes a new member. The same person (same WhatsApp or
+    // same full name) only gets empty details filled in, so edits made here stay.
+    // A number that belongs to someone else is skipped and shown on the dashboard.
+    if (action === "sheet.sync") {
+      if (!U.sameText(b.key || "", U.syncKey())) return U.json(res, 401, { error: "That sync key didn't work. Copy it again from the dashboard." });
+      const rows = Array.isArray(b.rows) ? b.rows.slice(0, 25) : [];
+      const results = [], added = [], skipped = [];
+      for (const r of rows) {
+        const number = parseInt(r.number, 10);
+        const full = String(r.full_name || "").trim().replace(/\s+/g, " ").slice(0, 100);
+        if (!Number.isInteger(number) || number < 1 || number > 999999 || !full) {
+          results.push({ number: r.number || "", status: "incomplete" });
+          continue;
+        }
+        const f = { full_name: full, whatsapp: cleanPhone(r.whatsapp), wants: String(r.wants || "").trim().slice(0, 160) || null, clocked_in: cleanDate(r.clocked_in) };
+        const ex = await one("select id, name, full_name, whatsapp from members where number = $1", [number]);
+        if (!ex && await one("select 1 from removed_members where number = $1", [number])) {
+          results.push({ number, status: "removed" }); // deleted in the dashboard: the sheet doesn't bring them back
+          continue;
+        }
+        if (!ex) {
+          await createMember(Object.assign({ name: cardName(full), number }, f));
+          added.push(U.memberNo(number) + " " + full);
+          results.push({ number, status: "added" });
+        } else if ((ex.whatsapp && f.whatsapp && ex.whatsapp === f.whatsapp) || sameName(ex.full_name, full)) {
+          const filled = await one("update members set whatsapp = coalesce(whatsapp, $2), wants = coalesce(wants, $3) where id = $1 " +
+            "and ((whatsapp is null and $2::text is not null) or (wants is null and $3::text is not null)) returning id", [ex.id, f.whatsapp, f.wants]);
+          if (filled) await touchPass(ex.id);
+          results.push({ number, status: filled ? "filled" : "same" });
+        } else {
+          const why = U.memberNo(number) + " already belongs to " + (ex.full_name || ex.name);
+          skipped.push({ number, name: full, why });
+          results.push({ number, status: "clash", why });
+        }
+      }
+      await q("insert into sheet_sync_log (rows_seen, added, skipped) values ($1, $2, $3)",
+        [rows.length, JSON.stringify(added), JSON.stringify(skipped)]);
+      return U.json(res, 200, { ok: true, results });
+    }
+    if (U.session(req, "co_admin") !== "admin") return U.json(res, 401, { error: "signin" });
+
+    if (action === "overview") {
+      const [members, events, hosts, art, syncLog] = await Promise.all([
+        q("select m.id, m.number, m.code, m.secret, m.name, m.full_name, m.instagram, m.snapchat, m.tiktok, m.favourite, m.whatsapp, m.wants, m.weird_fact, m.card_sent_at, " +
+          "(m.photo is not null) as has_photo, m.clocked_in, m.pass_updated_at, (select count(*)::int from stamps s where s.member_id = m.id) as stamps, " +
+          "(select count(*)::int from devices d where d.member_id = m.id) as phones from members m order by m.number", []),
+        q("select e.*, (select count(*)::int from stamps s where s.event_id = e.id) as stamped from events e order by e.starts_at desc", []),
+        q("select id, name, active, created_at from hosts order by name", []),
+        q("select a.id, a.name, a.created_at, (select count(*)::int from events e where e.icon = 'ART:' || a.id) as used " +
+          "from stamp_art a order by a.created_at desc, a.id desc", []),
+        q("select rows_seen, added, skipped, created_at from sheet_sync_log order by id desc limit 20", [])
+      ]);
+      const parse = (t) => { try { return JSON.parse(t || "[]"); } catch (e) { return []; } };
+      const lastAdd = syncLog.find((l) => parse(l.added).length);
+      const sheetSync = {
+        key: U.syncKey(),
+        url: U.origin(req) + "/api/admin",
+        lastContact: syncLog[0] ? syncLog[0].created_at : null,
+        lastAdded: lastAdd ? { at: lastAdd.created_at, names: parse(lastAdd.added) } : null,
+        skipped: []
+      };
+      // Clashes from recent syncs, newest first, once per member number.
+      const seen = new Set();
+      syncLog.forEach((l) => parse(l.skipped).forEach((s) => { if (!seen.has(s.number)) { seen.add(s.number); sheetSync.skipped.push(s); } }));
+      const cfg = appleConfig();
+      return U.json(res, 200, {
+        members: members.map((m) => Object.assign(m, { ref: U.memberRef(m), no: U.memberNo(m.number) })),
+        events, hosts, icons: LABELS, builtIns: builtIns(),
+        art: art.map((a) => Object.assign(a, { key: "ART:" + a.id, src: "/api/photo?art=" + a.id })),
+        origin: U.origin(req), publicOrigin: PUBLIC_SITE, sheetSync,
+        apple: { ready: cfg.ready, passTypeId: cfg.passTypeId || null, teamId: cfg.teamId || null }
+      });
+    }
+
+    if (action === "member.create" || action === "member.update") {
+      const f = memberFields(b);
+      if (!f.name) return U.json(res, 400, { error: "Add the name shown on the card, e.g. Faisal N." });
+      const ph = b.photo ? photoFrom(b.photo) : null;
+      if (b.photo && !ph) return U.json(res, 400, { error: "That photo didn't work. Try a JPEG or PNG." });
+      const num = b.number === "" || b.number == null ? null : parseInt(b.number, 10);
+      if (num !== null && (!Number.isInteger(num) || num < 1 || num > 999999)) return U.json(res, 400, { error: "Member numbers start at 1." });
+      if (action === "member.create") {
+        if (b.number && await one("select 1 from members where number = $1", [parseInt(b.number, 10)])) {
+          return U.json(res, 400, { error: "That member number is taken." });
+        }
+        const m = await createMember(Object.assign(f, ph || {}, { number: b.number || null }));
+        if (b.number) await q("delete from removed_members where number = $1", [parseInt(b.number, 10)]);
+        return U.json(res, 200, { ok: true, id: m.id });
+      }
+      const id = parseInt(b.id, 10);
+      if (num !== null && await one("select 1 from members where number = $1 and id <> $2", [num, id])) {
+        return U.json(res, 400, { error: "That member number is taken." });
+      }
+      await q("update members set name=$2, full_name=$3, favourite=$4, instagram=$5, snapchat=$6, tiktok=$7, whatsapp=$8, wants=$9, " +
+        "clocked_in=coalesce($10::date, clocked_in), weird_fact=$11 where id=$1",
+        [id, f.name, f.full_name, f.favourite, f.instagram, f.snapchat, f.tiktok, f.whatsapp, f.wants, f.clocked_in, f.weird_fact]);
+      if (num !== null) await q("update members set number=$2 where id=$1", [id, num]);
+      if (ph) await q("update members set photo=$2, photo_type=$3 where id=$1", [id, ph.photo, ph.photo_type]);
+      await touchPass(id);
+      await pushMember(id).catch(() => null);
+      return U.json(res, 200, { ok: true });
+    }
+
+    // Import rows from the Inner Circle sign-up sheet (the dashboard reads the CSV
+    // and sends up to 25 rows at a time). A member number that's free becomes a new
+    // member. A number that's already this person (same WhatsApp, or same full name)
+    // is updated. A number that belongs to someone else is skipped and reported.
+    if (action === "member.import") {
+      const rows = Array.isArray(b.rows) ? b.rows.slice(0, 25) : [];
+      const out = { created: 0, updated: 0, skipped: [] };
+      for (const r of rows) {
+        const number = parseInt(r.number, 10);
+        const full = String(r.full_name || "").trim().slice(0, 100);
+        if (!Number.isInteger(number) || number < 1 || number > 999999 || !full) {
+          out.skipped.push({ number: r.number || "?", name: full || "(no name)", why: "missing a member number or name" });
+          continue;
+        }
+        const f = { full_name: full, whatsapp: cleanPhone(r.whatsapp), wants: String(r.wants || "").trim().slice(0, 160) || null, clocked_in: cleanDate(r.clocked_in) };
+        const ex = await one("select id, name, full_name, whatsapp from members where number = $1", [number]);
+        if (!ex) {
+          await createMember(Object.assign({ name: cardName(full), number }, f));
+          await q("delete from removed_members where number = $1", [number]);
+          out.created++;
+        } else if ((ex.whatsapp && f.whatsapp && ex.whatsapp === f.whatsapp) || sameName(ex.full_name, full)) {
+          await q("update members set full_name=$2, whatsapp=coalesce($3, whatsapp), wants=$4, clocked_in=coalesce($5::date, clocked_in) where id=$1",
+            [ex.id, full, f.whatsapp, f.wants, f.clocked_in]);
+          await touchPass(ex.id);
+          out.updated++;
+        } else {
+          out.skipped.push({ number, name: full, why: U.memberNo(number) + " already belongs to " + (ex.full_name || ex.name) });
+        }
+      }
+      return U.json(res, 200, out);
+    }
+
+    // Delete a member for good: their stamps and the iPhones holding their card go
+    // with them. Their number is remembered so the sheet sync doesn't add them back;
+    // adding that number again by hand (or by importing the sheet) clears it.
+    if (action === "member.delete") {
+      const id = parseInt(b.id, 10);
+      const m = await one("select number, full_name, name from members where id = $1", [id]);
+      if (!m) return U.json(res, 404, { error: "That member was already deleted." });
+      await q("delete from members where id = $1", [id]);
+      await q("insert into removed_members (number, full_name) values ($1, $2) on conflict (number) do update set full_name = excluded.full_name, removed_at = now()",
+        [m.number, m.full_name || m.name]);
+      return U.json(res, 200, { ok: true });
+    }
+
+    if (action === "member.stamps") {
+      const rows = await q("select e.id as event_id, e.name, s.stamped_at from stamps s join events e on e.id = s.event_id " +
+        "where s.member_id = $1 order by s.stamped_at", [parseInt(b.id, 10)]);
+      return U.json(res, 200, { stamps: rows });
+    }
+    if (action === "stamp.remove") {
+      await removeStamp(parseInt(b.member_id, 10), parseInt(b.event_id, 10));
+      return U.json(res, 200, { ok: true });
+    }
+    if (action === "stamp.add") {
+      const r = await addStamp(parseInt(b.member_id, 10), parseInt(b.event_id, 10), null);
+      return U.json(res, 200, r);
+    }
+
+    if (action === "event.create") {
+      const name = String(b.name || "").trim().slice(0, 40);
+      const starts = new Date(b.starts_at), ends = new Date(b.ends_at);
+      if (!name || isNaN(starts) || isNaN(ends) || ends <= starts) return U.json(res, 400, { error: "Add a name, a start and an end after the start." });
+      let icon = ART[b.icon] ? b.icon : null;
+      const artId = uploadedId(b.icon);
+      if (artId) {
+        if (!await one("select 1 from stamp_art where id = $1", [artId])) return U.json(res, 400, { error: "That stamp was deleted. Pick another one." });
+        icon = "ART:" + artId;
+      }
+      if (!icon) return U.json(res, 400, { error: "Pick a stamp for the event, or upload one." });
+      await q("insert into events (name, place, icon, starts_at, ends_at) values ($1,$2,$3,$4,$5)",
+        [name, String(b.place || "").trim().slice(0, 80) || null, icon, starts.toISOString(), ends.toISOString()]);
+      return U.json(res, 200, { ok: true });
+    }
+    // The founder tapped "Send card on WhatsApp" for this member.
+    if (action === "member.sent") {
+      const row = await one("update members set card_sent_at = now() where id = $1 returning card_sent_at", [parseInt(b.id, 10)]);
+      if (!row) return U.json(res, 404, { error: "That member doesn't exist any more." });
+      return U.json(res, 200, { ok: true, card_sent_at: row.card_sent_at });
+    }
+    if (action === "event.stamp") {
+      const id = parseInt(b.id, 10);
+      if (!await one("select 1 from events where id = $1", [id])) return U.json(res, 404, { error: "That event doesn't exist any more." });
+      let icon = ART[b.icon] ? b.icon : null;
+      const artId = uploadedId(b.icon);
+      if (artId) {
+        if (!await one("select 1 from stamp_art where id = $1", [artId])) return U.json(res, 400, { error: "That stamp was deleted. Pick another one." });
+        icon = "ART:" + artId;
+      }
+      if (!icon) return U.json(res, 400, { error: "Pick a stamp." });
+      await q("update events set icon = $2 where id = $1", [id, icon]);
+      // Everyone who already has this stamp gets the new picture on their Wallet card.
+      const holders = await q("select distinct member_id from stamps where event_id = $1", [id]);
+      for (const h of holders) { await touchPass(h.member_id); await pushMember(h.member_id).catch(() => null); }
+      return U.json(res, 200, { ok: true, updated: holders.length });
+    }
+    if (action === "event.delete") {
+      const n = await one("select count(*)::int as n from stamps where event_id = $1", [parseInt(b.id, 10)]);
+      if (n.n > 0) return U.json(res, 400, { error: "This event already has stamps. Remove them first." });
+      await q("delete from events where id = $1", [parseInt(b.id, 10)]);
+      return U.json(res, 200, { ok: true });
+    }
+
+    if (action === "art.create") {
+      const name = String(b.name || "").trim().slice(0, 40);
+      if (!name) return U.json(res, 400, { error: "Give the stamp a name." });
+      const a = artFrom(b.image);
+      if (!a) return U.json(res, 400, { error: "That picture didn't work. Try a PNG or JPEG under 10 MB." });
+      const row = await one("insert into stamp_art (name, image, image_type) values ($1,$2,$3) returning id", [name, a.image, a.image_type]);
+      return U.json(res, 200, { ok: true, id: row.id, key: "ART:" + row.id });
+    }
+    if (action === "art.rename") {
+      const name = String(b.name || "").trim().slice(0, 40);
+      if (!name) return U.json(res, 400, { error: "Give the stamp a name." });
+      await q("update stamp_art set name = $2 where id = $1", [parseInt(b.id, 10), name]);
+      return U.json(res, 200, { ok: true });
+    }
+    if (action === "art.delete") {
+      const id = parseInt(b.id, 10);
+      const n = await one("select count(*)::int as n from events where icon = $1", ["ART:" + id]);
+      if (n.n > 0) return U.json(res, 400, { error: "An event uses this stamp, so it can't be deleted." });
+      await q("delete from stamp_art where id = $1", [id]);
+      return U.json(res, 200, { ok: true });
+    }
+
+    if (action === "host.create") {
+      const name = String(b.name || "").trim().slice(0, 40);
+      const pin = String(b.pin || "").trim();
+      if (!name || !/^\d{6}$/.test(pin)) return U.json(res, 400, { error: "Add a name and a 6-digit PIN." });
+      await q("insert into hosts (name, pin_hash) values ($1,$2)", [name, U.hashPin(pin)]);
+      return U.json(res, 200, { ok: true });
+    }
+    if (action === "host.toggle") {
+      await q("update hosts set active = not active where id = $1", [parseInt(b.id, 10)]);
+      return U.json(res, 200, { ok: true });
+    }
+
+    return U.json(res, 400, { error: "Unknown action" });
+  } catch (e) {
+    console.error("admin", e);
+    return U.json(res, 500, { error: String(e.message || e) });
+  }
+};

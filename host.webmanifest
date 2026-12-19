@@ -1,0 +1,16 @@
+{
+  "name": "Clocked Out Host Scanner",
+  "short_name": "CO Host",
+  "description": "Scan members' passport codes and add tonight's stamp.",
+  "id": "/host",
+  "start_url": "/host",
+  "scope": "/host",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F1EBDF",
+  "theme_color": "#F1EBDF",
+  "icons": [
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/logo/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

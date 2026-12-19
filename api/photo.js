@@ -1,0 +1,38 @@
+// Member photos (/api/photo?c=CODE), card pictures (/api/photo?c=CODE&strip=2)
+// and uploaded stamp pictures (/api/photo?art=ID).
+"use strict";
+const { memberByCode, passportView } = require("./_lib/passport");
+const { renderStrip } = require("./_lib/strip");
+const { one } = require("./_lib/db");
+
+module.exports = async (req, res) => {
+  try {
+    if (req.query.art) {
+      const id = parseInt(req.query.art, 10);
+      const a = Number.isInteger(id) && id > 0 ? await one("select image, image_type from stamp_art where id = $1", [id]) : null;
+      if (!a) { res.statusCode = 404; return res.end(); }
+      res.setHeader("Content-Type", a.image_type);
+      res.setHeader("Cache-Control", "public, max-age=86400");
+      return res.end(Buffer.from(a.image, "base64"));
+    }
+    const m = await memberByCode(req.query.c);
+    if (!m) { res.statusCode = 404; return res.end(); }
+    if (req.query.strip) {
+      const scale = Math.min(3, Math.max(1, parseInt(req.query.strip, 10) || 2));
+      const png = await renderStrip(await passportView(m), scale);
+      res.setHeader("Content-Type", "image/png");
+      res.setHeader("Cache-Control", "no-store");
+      return res.end(png);
+    }
+    if (!m.photo) { res.statusCode = 404; return res.end(); }
+    res.setHeader("Content-Type", m.photo_type || "image/jpeg");
+    // With a version (?v=) the address is new for every new photo, so it can be kept;
+    // without one, always check for a newer photo.
+    res.setHeader("Cache-Control", req.query.v ? "public, max-age=31536000, immutable" : "no-cache");
+    return res.end(Buffer.from(m.photo, "base64"));
+  } catch (e) {
+    console.error("photo", e);
+    res.statusCode = 500;
+    return res.end();
+  }
+};

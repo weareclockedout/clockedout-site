@@ -149,3 +149,47 @@ back to "Inner Circle opens soon".
 - **Sound** is off by default. The toggle sits next to the hourglass.
 - **Time zone:** every date check uses Jeddah time (UTC+3), whatever the visitor's
   own time zone.
+
+## Member passport (Apple Wallet)
+
+| Address | What it is |
+|---|---|
+| `/admin` | Your dashboard: the members tracker (stamps on their page, close to a reward, WhatsApp links), events, hosts, stamps, and importing the Inner Circle sign-up sheet (download it as .csv). Password: `ADMIN_PASSWORD` |
+| `/host` | Host scanner. Hosts sign in with their own 6-digit PIN |
+| `/pass/SECRET` | A member's private card page: Add to Apple Wallet, and what their page shares |
+| `/m/CO-0001-xxxxxxxx` | A member's public page: what their card's QR code opens |
+| `/api/wallet/v1/...` | Apple Wallet's update service (Apple's phones call this) |
+
+Code: `api/admin.js`, `api/host.js`, `api/member.js`, `api/pass.js`, `api/photo.js`,
+`api/wallet.js`, helpers in `api/_lib/`. Card artwork in `assets/passport/`.
+
+Settings in the Vercel project:
+
+| Setting | |
+|---|---|
+| `DATABASE_URL` | Set by the Neon database (Storage tab) |
+| `SESSION_SECRET` | Long random text that signs sign-ins |
+| `ADMIN_PASSWORD` | Dashboard password |
+| `APPLE_PASS_TYPE_ID` | e.g. `pass.com.weareclockedout.passport` |
+| `APPLE_TEAM_ID` | From developer.apple.com, Membership |
+| `APPLE_PASS_CERT` / `APPLE_PASS_KEY` | The Pass Type ID certificate and its private key (PEM, or base64 of the PEM) |
+| `APPLE_PASS_KEY_PASSPHRASE` | Only if the key has a passphrase |
+| `APPLE_WWDR_CERT` | Apple's WWDR G4 intermediate certificate (PEM) |
+
+Until the Apple settings are added, everything works except the Add to Apple Wallet button.
+
+**Nejaim's weird fact:** a short note (up to 140 characters) in each member's dashboard form. It shows on their
+public page, on their own card page, and on the back of their Wallet card. Writing or changing it sends the
+member a notification ("Nejaim wrote something about you. Flip your card."). The tracker's "No weird fact yet"
+filter shows who's left. Anyone who scans the card can read it, so keep it funny, never private.
+
+**Change an event's stamp:** every event in the dashboard's Events list has a Change stamp button. Pick
+Lab Rat or any uploaded stamp; everyone who already has that event's stamp gets the new picture on their
+page and Wallet card. An event still tied to a removed stand-in drawing says "No stamp picture" in red and
+shows members a plain red ring until it's changed.
+
+**Rare stamp %:** every stamp shows the share of all members who have it, in whole percents ("<1%" below one).
+5% or less is Ultra rare, 15% or less is Rare. A stamp from an event that hasn't ended yet shows no % (the
+first person scanned would see "1%"). The back of the card names the member's rarest stamp; that line changes
+quietly, with no notification. The dashboard's events list shows each finished event's %.
+Check it all locally with `npm install` then `npm run test:passport`.

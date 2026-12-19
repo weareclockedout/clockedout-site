@@ -1,0 +1,621 @@
+/* Passport dashboard: events, hosts, members and their stamps. */
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var data = null, photoData = null, openMember = null;
+  var picked = "", artData = null, artImg = null;
+
+  function api(action, payload) {
+    return fetch("/api/admin", {
+      method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Object.assign({ action: action }, payload || {}))
+    }).then(function (r) { return r.json().then(function (j) { j._status = r.status; return j; }); });
+  }
+  function flash(text, isError) {
+    var f = $("flash");
+    f.textContent = text; f.className = "msg" + (isError ? " error" : ""); f.hidden = false;
+    clearTimeout(flash.t); flash.t = setTimeout(function () { f.hidden = true; }, 6000);
+  }
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === "text") n.textContent = attrs[k];
+      else if (k === "on") Object.keys(attrs.on).forEach(function (e) { n.addEventListener(e, attrs.on[e]); });
+      else n.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c) n.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+    return n;
+  }
+  var fmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+  function load() {
+    return api("overview").then(function (j) {
+      if (j._status === 401) { $("signin").hidden = false; $("app").hidden = true; return; }
+      if (j.error) { flash(j.error, true); }
+      data = j;
+      $("signin").hidden = true; $("app").hidden = false;
+      $("hostUrl").textContent = j.origin + "/host";
+      $("appleStatus").textContent = j.apple.ready
+        ? "Apple Wallet is connected (" + j.apple.passTypeId + "). Members can add their cards."
+        : "Apple Wallet isn't connected yet. Everything else works; the Add to Apple Wallet button switches on once the Apple settings are added.";
+      renderPicker(); renderEvents(); renderHosts(); renderMembers(); renderSync();
+      if (openMember) showStamps(openMember);
+    });
+  }
+
+  // ---- stamp picker ----
+  function stampInfo(key) {
+    var a = (data.art || []).filter(function (x) { return x.key === key; })[0];
+    if (a) return { key: a.key, label: a.name, src: a.src };
+    var b = (data.builtIns || []).filter(function (x) { return x.key === key; })[0];
+    return b || null;
+  }
+  function thumb(info, cls, size) {
+    var t = el("span", { class: cls, "aria-hidden": "true" });
+    if (!info) { t.appendChild(el("img", { src: "/assets/passport/ring-red.png", alt: "" })); return t; } // events from before uploads
+    t.appendChild(el("img", { src: info.src, alt: "", loading: "lazy" }));
+    return t;
+  }
+  function pick(key) {
+    picked = key; $("evIcon").value = key;
+    var info = stampInfo(key);
+    $("pickName").textContent = info ? info.label : "none yet, upload one";
+    Array.prototype.forEach.call(document.querySelectorAll("#eventForm .tile[role=radio]"), function (t) {
+      t.setAttribute("aria-checked", t.dataset.key === key ? "true" : "false");
+    });
+  }
+  function tile(info) {
+    return el("button", { class: "tile", type: "button", role: "radio", "aria-checked": "false", "data-key": info.key, title: info.label,
+      on: { click: function () { pick(info.key); } } }, [thumb(info, "thumb", 18), el("span", { class: "nm", text: info.label })]);
+  }
+  // Newest upload first, else Lab Rat.
+  function firstStamp() {
+    var a = (data.art || [])[0], b = (data.builtIns || [])[0];
+    return a ? a.key : b ? b.key : "";
+  }
+  function renderPicker() {
+    var box = $("stampPicker"); box.innerHTML = "";
+    box.appendChild(el("button", { class: "tile add", type: "button", on: { click: openUpload } },
+      [el("span", { class: "plus", "aria-hidden": "true", text: "+" }), el("span", { class: "nm", text: "Upload a stamp" })]));
+    (data.art || []).forEach(function (a) {
+      var info = { key: a.key, label: a.name, src: a.src };
+      var wrap = el("div", { class: "tile-wrap" }, [tile(info)]);
+      if (!a.used) wrap.appendChild(el("button", { class: "tile-x", type: "button", "aria-label": "Delete the " + a.name + " stamp", text: "×", on: { click: function () {
+        if (!confirm("Delete the " + a.name + " stamp from your library?")) return;
+        api("art.delete", { id: a.id }).then(function (r) { if (r.error) flash(r.error, true); else flash("Stamp deleted."); load(); });
+      } } }));
+      box.appendChild(wrap);
+    });
+    (data.builtIns || []).forEach(function (b) { box.appendChild(tile(b)); });
+    if (!stampInfo(picked)) picked = firstStamp();
+    pick(picked);
+  }
+
+  // ---- upload a stamp ----
+  function openUpload() {
+    var d = $("artDialog");
+    if (d.showModal) d.showModal(); else d.setAttribute("open", "");
+    $("artFile").focus();
+  }
+  function closeUpload() {
+    var d = $("artDialog");
+    if (d.open) { if (d.close) d.close(); else d.removeAttribute("open"); }
+    $("artForm").reset(); artData = null; artImg = null;
+    $("artPrev").hidden = true; $("artPrevEmpty").hidden = false; $("artCut").parentNode.hidden = false;
+  }
+  $("artCancel").addEventListener("click", closeUpload);
+  function niceName(file) {
+    return file.replace(/\.[a-z0-9]+$/i, "").replace(/clocked\s*out/ig, "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_\-]+/g, " ")
+      .replace(/\b(final|copy|stamp|v\d+)\b/ig, "").replace(/\s+/g, " ").trim().replace(/\b\w/g, function (c) { return c.toUpperCase(); }).slice(0, 40);
+  }
+  function hasTransparency(img) {
+    var c = document.createElement("canvas"), w = Math.min(img.naturalWidth, 400), h = Math.round(img.naturalHeight * w / img.naturalWidth);
+    c.width = w; c.height = h; var x = c.getContext("2d"); x.drawImage(img, 0, 0, w, h);
+    var d = x.getImageData(0, 0, w, h).data;
+    for (var i = 3; i < d.length; i += 4) if (d[i] < 250) return true;
+    return false;
+  }
+  // Trims the empty edges, optionally turns a plain background see-through, and
+  // fits the stamp into a 400 x 400 square with a clear background.
+  function prepareArt(img, cut) {
+    var scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    var w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
+    var c = document.createElement("canvas"); c.width = w; c.height = h;
+    var x = c.getContext("2d"); x.drawImage(img, 0, 0, w, h);
+    var id = x.getImageData(0, 0, w, h), d = id.data, i;
+    if (cut) {
+      var bg = [0, 0, 0], n = 0;
+      [[0, 0], [w - 4, 0], [0, h - 4], [w - 4, h - 4]].forEach(function (p) {
+        for (var yy = p[1]; yy < p[1] + 4; yy++) for (var xx = p[0]; xx < p[0] + 4; xx++) {
+          var k = (yy * w + xx) * 4; bg[0] += d[k]; bg[1] += d[k + 1]; bg[2] += d[k + 2]; n++;
+        }
+      });
+      bg = bg.map(function (v) { return v / n; });
+      for (i = 0; i < d.length; i += 4) {
+        var dist = Math.max(Math.abs(d[i] - bg[0]), Math.abs(d[i + 1] - bg[1]), Math.abs(d[i + 2] - bg[2]));
+        var a = Math.max(0, Math.min(1, (dist - 16) / 60));
+        if (a < 1 && a > 0) for (var ch = 0; ch < 3; ch++) d[i + ch] = Math.max(0, Math.min(255, (d[i + ch] - bg[ch] * (1 - a)) / a));
+        d[i + 3] = Math.round(d[i + 3] * a);
+      }
+      x.putImageData(id, 0, 0);
+    }
+    var minX = w, minY = h, maxX = -1, maxY = -1;
+    for (var y = 0; y < h; y++) for (var xx2 = 0; xx2 < w; xx2++) {
+      if (d[(y * w + xx2) * 4 + 3] > 12) { if (xx2 < minX) minX = xx2; if (xx2 > maxX) maxX = xx2; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+    }
+    if (maxX < 0) return null;
+    var bw = maxX - minX + 1, bh = maxY - minY + 1, side = Math.max(bw, bh), S = 400, pad = 4;
+    var out = document.createElement("canvas"); out.width = S; out.height = S;
+    var o = out.getContext("2d"); o.imageSmoothingQuality = "high";
+    var k2 = (S - 2 * pad) / side;
+    o.drawImage(c, minX, minY, bw, bh, pad + (side - bw) * k2 / 2, pad + (side - bh) * k2 / 2, bw * k2, bh * k2);
+    var url = out.toDataURL("image/png");
+    if (url.length > 690 * 1024) url = out.toDataURL("image/webp", 0.92);
+    return url;
+  }
+  function refreshArt() {
+    if (!artImg) return;
+    artData = prepareArt(artImg, $("artCut").checked && !$("artCut").parentNode.hidden);
+    if (!artData) { flash("That picture looks empty. Try another one.", true); return; }
+    $("artPrev").src = artData; $("artPrev").hidden = false; $("artPrevEmpty").hidden = true;
+  }
+  $("artFile").addEventListener("change", function () {
+    var f = $("artFile").files[0]; artData = null; artImg = null;
+    if (!f) return;
+    if (f.size > 10 * 1024 * 1024) { flash("That picture is over 10 MB. Try a smaller one.", true); return; }
+    if (!$("artName").value) $("artName").value = niceName(f.name);
+    var reader = new FileReader();
+    reader.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        artImg = img;
+        var clear = hasTransparency(img);
+        $("artCut").parentNode.hidden = clear; // already see-through: nothing to remove
+        refreshArt();
+      };
+      img.onerror = function () { flash("That picture didn't open. Try a PNG or JPEG.", true); };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(f);
+  });
+  $("artCut").addEventListener("change", refreshArt);
+  $("artForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    if (!artData) return flash("Pick a picture first.", true);
+    $("artSave").disabled = true;
+    api("art.create", { name: $("artName").value, image: artData }).then(function (r) {
+      $("artSave").disabled = false;
+      if (r.error) return flash(r.error, true);
+      picked = r.key; closeUpload();
+      flash("Stamp saved. It's picked for the event you're adding.");
+      load();
+    }, function () { $("artSave").disabled = false; flash("Didn't save. Check your connection and try again.", true); });
+  });
+
+  // The share of all members who have an event's stamp (shown once the event has ended).
+  function share(e) {
+    if (!e.stamped || new Date(e.ends_at) > new Date()) return "";
+    var pct = e.stamped / Math.max(data.members.length, 1) * 100, whole = pct < 1 ? 0 : Math.round(pct);
+    return " · " + (whole ? whole + "%" : "<1%") + " of members" + (whole <= 5 ? " · Ultra rare" : whole <= 15 ? " · Rare" : "");
+  }
+  // ---- change an event's stamp ----
+  function openSwap(e) {
+    var d = $("swapDialog"), box = $("swapPicker");
+    $("swapFor").textContent = "Pick the stamp for " + e.name + "." + (e.stamped ? " The " + e.stamped + (e.stamped === 1 ? " member" : " members") + " who have it will see the new picture." : "");
+    box.innerHTML = "";
+    var all = (data.art || []).map(function (a) { return { key: a.key, label: a.name, src: a.src }; }).concat(data.builtIns || []);
+    all.forEach(function (info) {
+      box.appendChild(el("button", { class: "tile", type: "button", "aria-pressed": info.key === e.icon ? "true" : "false", "aria-checked": info.key === e.icon ? "true" : "false", title: info.label,
+        on: { click: function () {
+          api("event.stamp", { id: e.id, icon: info.key }).then(function (r) {
+            if (r.error) { flash(r.error, true); return; }
+            closeSwap(); flash(e.name + " now uses the " + info.label + " stamp."); load();
+          });
+        } } }, [thumb(info, "thumb", 18), el("span", { class: "nm", text: info.label })]));
+    });
+    if (d.showModal) d.showModal(); else d.setAttribute("open", "");
+  }
+  function closeSwap() { var d = $("swapDialog"); if (d.close) d.close(); else d.removeAttribute("open"); }
+  $("swapCancel").addEventListener("click", closeSwap);
+
+  function renderEvents() {
+    var ul = $("eventList"); ul.innerHTML = "";
+    var sel = $("stampEvent"); sel.innerHTML = "";
+    data.events.forEach(function (e) {
+      ul.appendChild(el("li", {}, [
+        el("div", { class: "ev" }, [thumb(stampInfo(e.icon), "ev-thumb", 13),
+          el("div", {}, [el("b", { text: e.name }), el("small", { text: fmt.format(new Date(e.starts_at)) + (e.place ? " · " + e.place : "") + " · " + e.stamped + " stamped" + share(e) }),
+            stampInfo(e.icon) ? null : el("small", { class: "warn", text: "No stamp picture: members see a plain red ring. Tap Change stamp." })])]),
+        el("div", { class: "ev-actions" }, [
+          el("button", { class: "mini-btn", type: "button", text: "Change stamp", on: { click: function () { openSwap(e); } } }),
+          e.stamped ? null : el("button", { class: "mini-btn", type: "button", text: "Delete", on: { click: function () {
+            if (!confirm("Delete " + e.name + "?")) return;
+            api("event.delete", { id: e.id }).then(function (r) { if (r.error) flash(r.error, true); load(); });
+          } } })
+        ])
+      ]));
+      sel.appendChild(el("option", { value: e.id, text: e.name + " · " + fmt.format(new Date(e.starts_at)) }));
+    });
+    if (!data.events.length) ul.appendChild(el("li", { text: "No events yet." }));
+  }
+  function renderHosts() {
+    var ul = $("hostList"); ul.innerHTML = "";
+    data.hosts.forEach(function (h) {
+      ul.appendChild(el("li", {}, [
+        el("div", {}, [el("b", { text: h.name }), el("small", { text: h.active ? "Can sign in" : "Switched off" })]),
+        el("button", { class: "mini-btn", type: "button", text: h.active ? "Switch off" : "Switch on", on: { click: function () { api("host.toggle", { id: h.id }).then(load); } } })
+      ]));
+    });
+    if (!data.hosts.length) ul.appendChild(el("li", { text: "No hosts yet. Add yourself first so you can test the scanner." }));
+  }
+  function copy(text, what) {
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(
+      function () { flash(what + " copied: " + text); },
+      function () { prompt("Copy this " + what.toLowerCase() + ":", text); });
+  }
+  // ---- members tracker ----
+  // A page holds 8 stamps. 6 or 7 on the current page = close to a reward;
+  // a full page = reward ready (until their next stamp starts a new page).
+  var view = { filter: "all", query: "" };
+  function progress(total) {
+    var onPage = total === 0 ? 0 : ((total - 1) % 8) + 1;
+    var s = { onPage: onPage, page: total === 0 ? 1 : Math.floor((total - 1) / 8) + 1, key: "none", label: "No stamps yet" };
+    if (total > 0 && onPage === 8) { s.key = "ready"; s.label = "Reward ready"; }
+    else if (onPage >= 6) { s.key = "close"; s.label = "Close to reward"; }
+    else if (total > 0) { s.key = "collecting"; s.label = "Collecting"; }
+    return s;
+  }
+  var joinedFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+  function dateOnly(d) { return d ? String(d).slice(0, 10) : ""; }
+  function joinedText(d) { var s = dateOnly(d); return s ? joinedFmt.format(new Date(s + "T00:00:00Z")) : ""; }
+  // WhatsApp needs the full international number: 05x xxx xxxx -> 9665x..., 00... -> ...
+  function waNumber(phone) {
+    var d = String(phone || "").replace(/[^\d]/g, "");
+    if (/^05\d{8}$/.test(d)) d = "966" + d.slice(1);
+    else if (/^5\d{8}$/.test(d)) d = "966" + d;
+    else if (/^00/.test(d)) d = d.slice(2);
+    return d;
+  }
+  function waLink(phone, text) { return "https://wa.me/" + waNumber(phone) + (text ? "?text=" + encodeURIComponent(text) : ""); }
+  // The message that goes with a member's card link.
+  function cardMessage(m, link) {
+    var first = String(m.full_name || m.name || "").trim().split(/\s+/)[0] || "there";
+    var wallet = data.apple && data.apple.ready
+      ? "Open it on your iPhone and tap \u201cAdd to Apple Wallet\u201d. Show the card at the door to get stamped."
+      : "Save it to your Home Screen and show the QR code at the door to get stamped. Apple Wallet is coming soon: the same link will get an \u201cAdd to Apple Wallet\u201d button.";
+    return "Hey " + first + ", your Clocked Out passport is here.\n\n" + link + "\n\n" +
+      "This link is yours, so keep it to yourself. Open it to see your card" + (m.weird_fact ? ", read the weird fact Nejaim wrote about you," : "") +
+      " and add the socials you want other members to see. " + wallet + "\n\nLog off. Show face.";
+  }
+  function sentText(m) { return m.card_sent_at ? "Card sent " + new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", day: "numeric", month: "short" }).format(new Date(m.card_sent_at)) : ""; }
+  function sendCard(m, link) {
+    // Open WhatsApp first: phones only allow a new window straight from the tap.
+    window.open(waLink(m.whatsapp, cardMessage(m, link)), "_blank", "noopener");
+    api("member.sent", { id: m.id }).then(function (r) {
+      if (r.error) { flash(r.error, true); return; }
+      m.card_sent_at = r.card_sent_at; renderMembers();
+    });
+  }
+
+  var FILTERS = [["all", "Everyone"], ["close", "Close to reward"], ["ready", "Reward ready"], ["none", "No stamps yet"], ["nophoto", "No photo yet"], ["nofact", "No weird fact yet"], ["notsent", "Card not sent"]];
+  function renderChips(counts) {
+    var box = $("chips"); box.innerHTML = "";
+    FILTERS.forEach(function (f) {
+      box.appendChild(el("button", { class: "chip", type: "button", "aria-pressed": view.filter === f[0] ? "true" : "false",
+        text: f[1] + " · " + counts[f[0]], on: { click: function () { view.filter = f[0]; renderMembers(); } } }));
+    });
+  }
+  function renderMembers() {
+    var tb = $("memberRows"); tb.innerHTML = "";
+    var counts = { all: 0, close: 0, ready: 0, none: 0, nophoto: 0, nofact: 0, notsent: 0 }, stamps = 0;
+    var rows = data.members.map(function (m) {
+      var p = progress(m.stamps);
+      counts.all++; stamps += m.stamps;
+      if (p.key === "close") counts.close++;
+      if (p.key === "ready") counts.ready++;
+      if (m.stamps === 0) counts.none++;
+      if (!m.has_photo) counts.nophoto++;
+      if (!m.weird_fact) counts.nofact++;
+      if (!m.card_sent_at) counts.notsent++;
+      return { m: m, p: p };
+    });
+    $("stMembers").textContent = counts.all; $("stStamps").textContent = stamps;
+    $("stClose").textContent = counts.close; $("stReady").textContent = counts.ready;
+    renderChips(counts);
+    var q = view.query.trim().toLowerCase();
+    var shown = rows.filter(function (r) {
+      var f = view.filter, m = r.m;
+      if (f === "close" && r.p.key !== "close") return false;
+      if (f === "ready" && r.p.key !== "ready") return false;
+      if (f === "none" && m.stamps !== 0) return false;
+      if (f === "nophoto" && m.has_photo) return false;
+      if (f === "nofact" && m.weird_fact) return false;
+      if (f === "notsent" && m.card_sent_at) return false;
+      if (!q) return true;
+      return [m.name, m.full_name || "", m.no, String(m.number)].some(function (t) { return t.toLowerCase().indexOf(q) !== -1; });
+    });
+    shown.forEach(function (r) {
+      var m = r.m, p = r.p;
+      var site = data.publicOrigin || data.origin;
+      var cardLink = site + "/pass/" + m.secret, pageLink = site + "/m/" + m.ref;
+      var bar = el("span", { class: "bar", "aria-hidden": "true" }, [el("span", { class: "fill " + p.key, style: "width:" + Math.round(p.onPage / 8 * 100) + "%" })]);
+      tb.appendChild(el("tr", { class: p.key === "close" || p.key === "ready" ? "hot" : "" }, [
+        el("td", { class: "mono", text: m.no }),
+        el("td", {}, [
+          el("b", { text: m.full_name || m.name }),
+          el("small", { text: "Card: " + m.name + (m.phones ? " · on " + m.phones + (m.phones === 1 ? " iPhone" : " iPhones") : "") }),
+          m.whatsapp ? el("a", { class: "wa", href: waLink(m.whatsapp), target: "_blank", rel: "noopener", text: "WhatsApp " + m.whatsapp }) : null,
+          m.weird_fact ? el("small", { class: "fact", text: "Weird fact: " + m.weird_fact }) : null
+        ]),
+        el("td", { text: joinedText(m.clocked_in) }),
+        el("td", { class: "wants", text: m.wants || "Not shared yet" }),
+        el("td", {}, [el("div", { class: "prog" }, [el("span", { class: "mono", text: p.onPage + "/8" + (p.page > 1 ? " · page " + p.page : "") }), bar])]),
+        el("td", {}, [el("span", { class: "status " + p.key, text: p.label })]),
+        el("td", {}, [el("img", { class: "strip", loading: "lazy", alt: "Card picture for " + m.name, src: "/api/photo?c=" + m.code + "&strip=1&v=" + encodeURIComponent(String(m.pass_updated_at || m.stamps)) })]),
+        el("td", {}, [el("div", { class: "row-actions" }, [
+          el("div", { class: "links" }, [
+            el("button", { class: "mini-btn", type: "button", text: "Edit", on: { click: function () { editMember(m); } } }),
+            el("button", { class: "mini-btn", type: "button", text: "Stamps", on: { click: function () { openMember = m; showStamps(m); } } }),
+            el("button", { class: "mini-btn del", type: "button", text: "Delete", "aria-label": "Delete " + (m.full_name || m.name), on: { click: function () { deleteMember(m); } } })
+          ]),
+          m.whatsapp
+            ? el("button", { class: "mini-btn send" + (m.card_sent_at ? " sent" : ""), type: "button",
+                text: m.card_sent_at ? "Send again on WhatsApp" : "Send card on WhatsApp",
+                "aria-label": "Send " + (m.full_name || m.name) + " their card on WhatsApp", on: { click: function () { sendCard(m, cardLink); } } })
+            : el("small", { class: "muted", text: "No WhatsApp number: copy the card link" }),
+          m.card_sent_at ? el("small", { class: "sent-note", text: sentText(m) }) : null,
+          el("div", { class: "text-links" }, [
+            el("button", { class: "linkish", type: "button", text: "Copy card link", on: { click: function () { copy(cardLink, "Card link"); } } }),
+            el("a", { class: "linkish", href: pageLink, target: "_blank", rel: "noopener", text: "Public page" })
+          ])
+        ])])
+      ]));
+    });
+    if (!data.members.length) tb.appendChild(el("tr", {}, [el("td", { colspan: "8", text: "No members yet. Import your Inner Circle sign-ups further down this page." })]));
+    else if (!shown.length) tb.appendChild(el("tr", {}, [el("td", { colspan: "8", text: view.filter === "close" ? "Nobody is close to a reward yet." : view.filter === "ready" ? "No rewards are ready yet." : "No members match that." })]));
+  }
+  $("mSearch").addEventListener("input", function () { view.query = $("mSearch").value; renderMembers(); });
+
+  // ---- automatic sync from the sign-up sheet ----
+  function renderSync() {
+    var s = data.sheetSync, st = $("syncStatus");
+    if (!s) return;
+    $("syncUrl").value = s.url; $("syncKey").value = s.key;
+    if (!s.lastContact) {
+      st.className = "msg"; st.textContent = "Not connected yet: the sheet hasn't sent anything. Follow the set-up steps for the sheet's sync script.";
+    } else {
+      var t = "Connected. The sheet last sent changes " + fmt.format(new Date(s.lastContact)) + ".";
+      if (s.lastAdded) t += " Last new member" + (s.lastAdded.names.length > 1 ? "s" : "") + ": " + s.lastAdded.names.join(", ") + " (" + fmt.format(new Date(s.lastAdded.at)) + ").";
+      st.className = "msg"; st.textContent = t;
+    }
+    var ul = $("syncSkipped"); ul.innerHTML = ""; ul.hidden = !s.skipped.length;
+    s.skipped.forEach(function (k) { ul.appendChild(el("li", {}, [el("div", {}, [el("b", { text: "Not added: #" + k.number + " " + k.name }), el("small", { text: k.why + ". Fix the number in the sheet or here." })])])); });
+  }
+  $("syncShow").addEventListener("click", function () {
+    var k = $("syncKey"), show = k.type === "password";
+    k.type = show ? "text" : "password"; $("syncShow").textContent = show ? "Hide key" : "Show key";
+  });
+  $("syncCopy").addEventListener("click", function () {
+    var k = $("syncKey").value;
+    (navigator.clipboard ? navigator.clipboard.writeText(k) : Promise.reject()).then(function () { flash("Sync key copied."); },
+      function () { $("syncKey").type = "text"; $("syncKey").select(); flash("Press Ctrl+C (or Cmd+C) to copy the key."); });
+  });
+
+  // ---- import the sign-up sheet (CSV from Google Sheets) ----
+  var importRows = [];
+  function parseCSV(text) {
+    var rows = [], row = [], cell = "", i = 0, inQ = false;
+    text = String(text).replace(/^\uFEFF/, "");
+    for (; i < text.length; i++) {
+      var c = text[i];
+      if (inQ) {
+        if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else inQ = false; }
+        else cell += c;
+      } else if (c === '"') inQ = true;
+      else if (c === ",") { row.push(cell); cell = ""; }
+      else if (c === "\n" || c === "\r") {
+        if (c === "\r" && text[i + 1] === "\n") i++;
+        row.push(cell); cell = ""; if (row.some(function (x) { return x.trim() !== ""; })) rows.push(row); row = [];
+      } else cell += c;
+    }
+    row.push(cell); if (row.some(function (x) { return x.trim() !== ""; })) rows.push(row);
+    return rows;
+  }
+  // The day they signed up, in Jeddah time, from the sheet's UTC column.
+  function jeddahDay(utc) {
+    var t = new Date(String(utc || "").trim());
+    if (isNaN(t)) return "";
+    return new Date(t.getTime() + 3 * 3600 * 1000).toISOString().slice(0, 10);
+  }
+  // "najia hamzah" -> "Najia Hamzah"; names already capitalised stay as typed.
+  function niceFull(s) {
+    return String(s || "").trim().replace(/\s+/g, " ").split(" ").map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(" ");
+  }
+  function signupRows(text) {
+    var all = parseCSV(text);
+    if (all.length < 2) return { error: "That file is empty." };
+    var head = all[0].map(function (h) { return h.trim().toLowerCase(); });
+    function col(names) { for (var n = 0; n < names.length; n++) { var k = head.indexOf(names[n]); if (k !== -1) return k; } return -1; }
+    var cNum = col(["member #", "member", "member no.", "number"]), cName = col(["full name", "first name", "name"]);
+    var cUtc = col(["signed up (utc)"]), cWa = col(["whatsapp"]), cWants = col(["wants to try"]);
+    if (cNum === -1 || cName === -1) return { error: "This doesn't look like the sign-up sheet: it needs the \"Member #\" and name columns." };
+    var rows = all.slice(1).map(function (r) {
+      return { number: (r[cNum] || "").trim(), full_name: niceFull(r[cName]),
+        clocked_in: cUtc === -1 ? "" : jeddahDay(r[cUtc]), whatsapp: cWa === -1 ? "" : (r[cWa] || "").trim(), wants: cWants === -1 ? "" : (r[cWants] || "").trim() };
+    }).filter(function (r) { return r.number || r.full_name; });
+    return { rows: rows };
+  }
+  $("importFile").addEventListener("change", function () {
+    var f = $("importFile").files[0]; importRows = []; $("importBtn").disabled = true; $("importSkipped").hidden = true;
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var r = signupRows(reader.result), info = $("importInfo");
+      info.hidden = false;
+      if (r.error) { info.className = "msg error"; info.textContent = r.error; return; }
+      importRows = r.rows;
+      var first = importRows[0], last = importRows[importRows.length - 1];
+      info.className = "msg";
+      info.textContent = importRows.length + " sign-ups found, from #" + first.number + " " + first.full_name + " to #" + last.number + " " + last.full_name + ". Press Import to add them.";
+      $("importBtn").disabled = !importRows.length;
+    };
+    reader.readAsText(f);
+  });
+  $("importForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    if (!importRows.length) return;
+    var btn = $("importBtn"), info = $("importInfo"), total = { created: 0, updated: 0, skipped: [] }, i = 0;
+    btn.disabled = true;
+    function next() {
+      if (i >= importRows.length) return done();
+      info.className = "msg"; info.textContent = "Importing… " + i + " of " + importRows.length;
+      api("member.import", { rows: importRows.slice(i, i + 25) }).then(function (r) {
+        if (r.error || r._status !== 200) { info.className = "msg error"; info.textContent = (r.error || "The import stopped.") + " " + total.created + " added so far; import again to carry on."; btn.disabled = false; load(); return; }
+        total.created += r.created; total.updated += r.updated; total.skipped = total.skipped.concat(r.skipped || []);
+        i += 25; next();
+      }, function () { info.className = "msg error"; info.textContent = "Lost the connection. Import again to carry on; nobody gets added twice."; btn.disabled = false; });
+    }
+    function done() {
+      info.className = "msg"; 
+      info.textContent = "Done: " + total.created + " added, " + total.updated + " updated" + (total.skipped.length ? ", " + total.skipped.length + " skipped (below)." : ".");
+      var ul = $("importSkipped"); ul.innerHTML = ""; ul.hidden = !total.skipped.length;
+      total.skipped.forEach(function (s) { ul.appendChild(el("li", {}, [el("div", {}, [el("b", { text: "#" + s.number + " " + s.name }), el("small", { text: s.why })])])); });
+      importRows = []; $("importForm").reset(); load();
+    }
+    next();
+  });
+
+  function showStamps(m) {
+    $("stampPanel").hidden = false;
+    $("stampTitle").textContent = "STAMPS · " + m.name.toUpperCase() + " · " + m.no;
+    api("member.stamps", { id: m.id }).then(function (j) {
+      var ul = $("stampList"); ul.innerHTML = "";
+      (j.stamps || []).forEach(function (s) {
+        ul.appendChild(el("li", {}, [
+          el("div", {}, [el("b", { text: s.name }), el("small", { text: fmt.format(new Date(s.stamped_at)) })]),
+          el("button", { class: "mini-btn", type: "button", text: "Remove", on: { click: function () {
+            if (!confirm("Remove the " + s.name + " stamp from " + m.name + "?")) return;
+            api("stamp.remove", { member_id: m.id, event_id: s.event_id }).then(load);
+          } } })
+        ]));
+      });
+      if (!(j.stamps || []).length) ul.appendChild(el("li", { text: "No stamps yet." }));
+    });
+    $("stampPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  $("stampAddForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    if (!openMember) return;
+    api("stamp.add", { member_id: openMember.id, event_id: $("stampEvent").value }).then(function (r) {
+      flash(r.added ? "Stamp added." : r.reason === "already" ? "They already have that stamp." : (r.error || "Didn't save."), !r.added && r.reason !== "already");
+      load();
+    });
+  });
+
+  // ---- forms ----
+  $("loginForm").addEventListener("submit", function (ev) {
+    ev.preventDefault(); $("loginError").hidden = true;
+    api("login", { password: $("pw").value }).then(function (j) {
+      if (!j.ok) { $("loginError").textContent = j.error || "That didn't work."; $("loginError").hidden = false; return; }
+      $("pw").value = ""; load();
+    });
+  });
+  $("logout").addEventListener("click", function () { api("logout").then(load); });
+
+  $("eventForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var d = $("evDate").value;
+    var start = d + "T" + $("evStart").value + ":00+03:00";
+    var endDay = $("evEnd").value <= $("evStart").value ? nextDay(d) : d; // ends after midnight
+    api("event.create", { name: $("evName").value, place: $("evPlace").value, icon: $("evIcon").value,
+      starts_at: start, ends_at: endDay + "T" + $("evEnd").value + ":00+03:00" }).then(function (r) {
+      if (r.error) return flash(r.error, true);
+      $("eventForm").reset(); $("evStart").value = "19:00"; $("evEnd").value = "22:00"; pick(firstStamp());
+      flash("Event added."); load();
+    });
+  });
+  function nextDay(d) { var t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); }
+
+  $("hostForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    api("host.create", { name: $("hName").value, pin: $("hPin").value }).then(function (r) {
+      if (r.error) return flash(r.error, true);
+      $("hostForm").reset(); flash("Host added. Share their PIN with them privately."); load();
+    });
+  });
+
+  $("mPhoto").addEventListener("change", function () {
+    var f = $("mPhoto").files[0]; photoData = null;
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        // A photo with its background already removed stays see-through (PNG);
+        // any other photo becomes a JPEG. Both are a centred square.
+        var s = Math.min(img.naturalWidth, img.naturalHeight);
+        function square(size) {
+          var c = document.createElement("canvas"); c.width = size; c.height = size;
+          c.getContext("2d").drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, size, size);
+          return c;
+        }
+        photoData = null;
+        if (hasTransparency(img)) {
+          [480, 400, 340, 280].some(function (size) { var u = square(size).toDataURL("image/png"); if (u.length < 390 * 1024) { photoData = u; return true; } return false; });
+        }
+        if (!photoData) photoData = square(600).toDataURL("image/jpeg", 0.85);
+        $("mPreview").src = photoData; $("mPreview").hidden = false;
+      };
+      img.onerror = function () { flash("That photo didn't open. Try a JPEG or PNG.", true); };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(f);
+  });
+
+  function editMember(m) {
+    $("mId").value = m.id; $("mName").value = m.name; $("mFull").value = m.full_name || "";
+    $("mNumber").value = m.number;
+    $("mJoined").value = dateOnly(m.clocked_in); $("mWa").value = m.whatsapp || ""; $("mWants").value = m.wants || "";
+    $("mFav").value = m.favourite || ""; $("mIg").value = m.instagram || ""; $("mSc").value = m.snapchat || ""; $("mTt").value = m.tiktok || "";
+    $("mFact").value = m.weird_fact || "";
+    $("memberFormTitle").textContent = "EDIT " + m.name.toUpperCase() + " · " + m.no;
+    $("memberSave").textContent = "Save changes"; $("memberCancel").hidden = false; $("memberDelete").hidden = false;
+    editing = m;
+    $("mPreview").src = m.has_photo ? "/api/photo?c=" + m.code + "&v=" + new Date(m.pass_updated_at).getTime() : ""; $("mPreview").hidden = !m.has_photo;
+    photoData = null;
+    $("memberForm").scrollIntoView({ behavior: "smooth" });
+  }
+  function resetMemberForm() {
+    $("memberForm").reset(); $("mId").value = ""; photoData = null;
+    $("mPreview").hidden = true; $("memberCancel").hidden = true; $("memberDelete").hidden = true; editing = null;
+    $("memberFormTitle").textContent = "ADD A MEMBER"; $("memberSave").textContent = "Add member";
+  }
+  $("memberCancel").addEventListener("click", resetMemberForm);
+  var editing = null;
+  function deleteMember(m) {
+    var who = (m.full_name || m.name) + " (" + m.no + ")";
+    var lost = m.stamps ? "\n\nTheir " + m.stamps + (m.stamps === 1 ? " stamp" : " stamps") + ", photo and card will be deleted too." : "\n\nTheir photo and card will be deleted too.";
+    if (!confirm("Delete " + who + "? This can't be undone." + lost + "\n\nThe sign-up sheet won't add them back. To bring them back later, add them by hand with the same number.")) return;
+    api("member.delete", { id: m.id }).then(function (r) {
+      if (r.error) return flash(r.error, true);
+      flash(who + " was deleted.");
+      if (editing && editing.id === m.id) resetMemberForm();
+      load();
+    });
+  }
+  $("memberDelete").addEventListener("click", function () { if (editing) deleteMember(editing); });
+  $("memberForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var id = $("mId").value;
+    var payload = { id: id, name: $("mName").value, full_name: $("mFull").value, number: $("mNumber").value,
+      favourite: $("mFav").value, instagram: $("mIg").value, snapchat: $("mSc").value, tiktok: $("mTt").value, photo: photoData,
+      clocked_in: $("mJoined").value, whatsapp: $("mWa").value, wants: $("mWants").value, weird_fact: $("mFact").value };
+    api(id ? "member.update" : "member.create", payload).then(function (r) {
+      if (r.error) return flash(r.error, true);
+      flash(id ? "Saved. Their card updates in a few seconds." : "Member added. Copy their card link and send it to them.");
+      resetMemberForm(); load();
+    });
+  });
+
+  load();
+})();

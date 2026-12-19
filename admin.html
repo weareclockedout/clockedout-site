@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Passport dashboard · Clocked Out</title>
+<link rel="icon" href="/assets/logo/favicon-32.png">
+<link rel="stylesheet" href="/css/passport.css">
+<link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+<main class="wrap wide">
+  <header class="topbar"><span class="brand"><img src="/assets/passport/logo@2x.png" alt="">CLOCKED OUT</span><span class="tag">PASSPORT DASHBOARD</span></header>
+
+  <section id="signin" class="section narrow" hidden>
+    <h1 style="font-size:34px">SIGN IN</h1>
+    <form id="loginForm" class="section">
+      <div class="field"><label for="pw">DASHBOARD PASSWORD</label><input class="input" id="pw" type="password" autocomplete="current-password" required></div>
+      <p class="msg error" id="loginError" role="alert" hidden></p>
+      <button class="btn primary" type="submit">Sign in</button>
+    </form>
+  </section>
+
+  <div id="app" hidden>
+    <p class="msg" id="appleStatus"></p>
+    <p class="msg" id="flash" role="status" hidden></p>
+
+    <section class="panel" id="tracker">
+      <h2>MEMBERS</h2>
+      <div class="stats">
+        <div class="stat"><span class="stat-l">MEMBERS</span><b id="stMembers">0</b></div>
+        <div class="stat"><span class="stat-l">STAMPS GIVEN</span><b id="stStamps">0</b></div>
+        <div class="stat close"><span class="stat-l">CLOSE TO A REWARD</span><b id="stClose">0</b><small>6 or 7 stamps on their page</small></div>
+        <div class="stat ready"><span class="stat-l">REWARD READY</span><b id="stReady">0</b><small>A full page of 8</small></div>
+      </div>
+      <div class="filter-row">
+        <label class="sr-only" for="mSearch">Search members</label>
+        <input class="input" id="mSearch" type="search" placeholder="Search a name or number">
+        <div class="chips" role="group" aria-label="Show members" id="chips"></div>
+      </div>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th scope="col">No.</th><th scope="col">Member</th><th scope="col">Joined</th><th scope="col">Wants to try</th><th scope="col">This page</th><th scope="col">Status</th><th scope="col">Card picture</th><th scope="col"></th></tr></thead>
+        <tbody id="memberRows"></tbody>
+      </table></div>
+    </section>
+
+    <div class="cols">
+      <section class="panel">
+        <h2>EVENTS</h2>
+        <p class="hint">Hosts can stamp from 3 hours before an event starts until 3 hours after it ends.</p>
+        <form id="eventForm" class="grid2">
+          <div class="field span2"><label for="evName">NAME ON THE STAMP</label><input class="input" id="evName" maxlength="40" required placeholder="Short Shift"></div>
+          <div class="field span2"><label for="evPlace">PLACE (OPTIONAL)</label><input class="input" id="evPlace" maxlength="80" placeholder="Corniche, Jeddah"></div>
+          <div class="field"><label for="evDate">DATE</label><input class="input" id="evDate" type="date" required></div>
+          <div class="field"><label for="evStart">STARTS</label><input class="input" id="evStart" type="time" required value="19:00"></div>
+          <div class="field"><label for="evEnd">ENDS</label><input class="input" id="evEnd" type="time" required value="22:00"></div>
+          <div class="field span2">
+            <div class="row-between"><span class="pick-label" id="pickLabel">STAMP · <b id="pickName">Lab Rat</b></span></div>
+            <input type="hidden" id="evIcon" value="">
+            <div class="picker" id="stampPicker" role="radiogroup" aria-labelledby="pickLabel"></div>
+          </div>
+          <button class="btn primary span2" type="submit">Add event</button>
+        </form>
+        <dialog id="artDialog" class="upload-dialog" aria-labelledby="artTitle"><form id="artForm" class="upload-box">
+          <h3 id="artTitle">UPLOAD A STAMP</h3>
+          <div class="upload-row">
+            <div class="art-prev" id="artPrevWrap"><img id="artPrev" alt="Preview of the stamp" hidden><span id="artPrevEmpty">No picture yet</span></div>
+            <div class="upload-fields">
+              <div class="field"><label for="artFile">STAMP PICTURE (PNG OR JPEG)</label><input class="input" id="artFile" type="file" accept="image/png,image/jpeg,image/webp" required></div>
+              <label class="check"><input type="checkbox" id="artCut" checked> Remove the plain background</label>
+              <div class="field"><label for="artName">NAME</label><input class="input" id="artName" maxlength="40" required placeholder="Lab Rat"></div>
+            </div>
+          </div>
+          <div class="actions"><button class="btn primary" type="submit" id="artSave">Save stamp</button><button class="btn" type="button" id="artCancel">Cancel</button></div>
+        </form></dialog>
+        <dialog id="swapDialog" class="upload-dialog" aria-labelledby="swapTitle"><div class="upload-box">
+          <h3 id="swapTitle">CHANGE THE STAMP</h3>
+          <p class="hint" id="swapFor"></p>
+          <div class="picker" id="swapPicker"></div>
+          <div class="actions"><button class="btn" type="button" id="swapCancel">Cancel</button></div>
+        </div></dialog>
+        <ul class="list" id="eventList"></ul>
+      </section>
+
+      <section class="panel">
+        <h2>HOSTS</h2>
+        <p class="hint">Each host signs in to the scanner at <b id="hostUrl">/host</b> with their own 6-digit PIN.</p>
+        <form id="hostForm" class="grid2">
+          <div class="field"><label for="hName">NAME</label><input class="input" id="hName" maxlength="40" required></div>
+          <div class="field"><label for="hPin">6-DIGIT PIN</label><input class="input" id="hPin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div>
+          <button class="btn primary span2" type="submit">Add host</button>
+        </form>
+        <ul class="list" id="hostList"></ul>
+      </section>
+    </div>
+
+    <section class="panel">
+      <h2 id="memberFormTitle">ADD A MEMBER</h2>
+      <form id="memberForm" class="grid3">
+        <input type="hidden" id="mId">
+        <div class="field"><label for="mName">NAME ON THE CARD</label><input class="input" id="mName" maxlength="30" required placeholder="Faisal N."></div>
+        <div class="field"><label for="mFull">FULL NAME</label><input class="input" id="mFull" maxlength="100"></div>
+        <div class="field"><label for="mNumber">MEMBER NO. (BLANK = NEXT)</label><input class="input" id="mNumber" inputmode="numeric" placeholder="from the Inner Circle sheet"></div>
+        <div class="field"><label for="mJoined">JOINED</label><input class="input" id="mJoined" type="date"></div>
+        <div class="field"><label for="mWa">WHATSAPP</label><input class="input" id="mWa" inputmode="tel" placeholder="+9665XXXXXXXX"></div>
+        <div class="field"><label for="mWants">WANTS TO TRY</label><input class="input" id="mWants" maxlength="160"></div>
+        <div class="field"><label for="mPhoto">PHOTO</label><input class="input" id="mPhoto" type="file" accept="image/*"></div>
+        <div class="field"><label for="mFav">FAVOURITE WAY TO CLOCK OUT</label><input class="input" id="mFav" maxlength="80"></div>
+        <div class="field"><label for="mIg">INSTAGRAM</label><input class="input" id="mIg" autocapitalize="none" placeholder="@handle"></div>
+        <div class="field"><label for="mSc">SNAPCHAT</label><input class="input" id="mSc" autocapitalize="none" placeholder="@handle"></div>
+        <div class="field"><label for="mTt">TIKTOK</label><input class="input" id="mTt" autocapitalize="none" placeholder="@handle"></div>
+        <div class="field span3"><label for="mFact">NEJAIM’S WEIRD FACT (ON THEIR CARD AND PUBLIC PAGE, UP TO 140 CHARACTERS)</label><input class="input" id="mFact" maxlength="140" placeholder="Keep it funny, never private. Anyone who scans their card can read it."></div>
+        <div class="field photo-prev"><img id="mPreview" alt="" hidden></div>
+        <div class="actions span3"><button class="btn primary" type="submit" id="memberSave">Add member</button><button class="btn" type="button" id="memberCancel" hidden>Cancel editing</button><button class="btn danger" type="button" id="memberDelete" hidden>Delete member</button></div>
+      </form>
+    </section>
+
+
+    <section class="panel">
+      <h2>AUTOMATIC SYNC FROM THE SIGN-UP SHEET</h2>
+      <p class="hint">Once the sheet's sync script is set up, everyone who joins is added here within a minute, with their member number, sign-up date, WhatsApp and what they want to try. Changes you make here are never overwritten by the sheet.</p>
+      <p class="msg" id="syncStatus"></p>
+      <ul class="list" id="syncSkipped" hidden></ul>
+      <details class="sync-setup">
+        <summary>Set-up details for the sheet</summary>
+        <div class="field"><label for="syncUrl">DASHBOARD ADDRESS (DASHBOARD_URL)</label><input class="input" id="syncUrl" readonly></div>
+        <div class="field"><label for="syncKey">SYNC KEY (SYNC_KEY): keep it private</label><input class="input" id="syncKey" type="password" readonly></div>
+        <div class="actions"><button class="btn" type="button" id="syncShow">Show key</button><button class="btn" type="button" id="syncCopy">Copy key</button></div>
+      </details>
+    </section>
+
+    <section class="panel">
+      <h2>IMPORT YOUR INNER CIRCLE SIGN-UPS</h2>
+      <p class="hint">In the Google Sheet "Clocked Out · Inner Circle signups", choose <b>File › Download › Comma-separated values (.csv)</b>, then pick that file here. Everyone keeps their member number and sign-up date. Importing again only updates people already here; it never creates doubles.</p>
+      <form id="importForm" class="import-row">
+        <div class="field"><label for="importFile">SIGN-UP SHEET (.CSV)</label><input class="input" id="importFile" type="file" accept=".csv,text/csv" required></div>
+        <button class="btn primary" type="submit" id="importBtn" disabled>Import</button>
+      </form>
+      <p class="msg" id="importInfo" hidden></p>
+      <ul class="list" id="importSkipped" hidden></ul>
+    </section>
+
+    <section class="panel" id="stampPanel" hidden>
+      <h2 id="stampTitle">STAMPS</h2>
+      <ul class="list" id="stampList"></ul>
+      <form id="stampAddForm" class="manual-row"><select class="input" id="stampEvent" aria-label="Event to stamp"></select><button class="btn" type="submit">Add stamp by hand</button></form>
+    </section>
+
+    <button class="btn" id="logout" type="button">Sign out</button>
+  </div>
+</main>
+<script src="/js/admin.js"></script>
+</body>
+</html>

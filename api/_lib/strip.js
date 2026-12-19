@@ -1,0 +1,109 @@
+// The stamp picture on the card ("strip image", 375 x 144 points): the
+// member's photo inside the Clocked Out ring with the date window, their name
+// and number, and the 8 stamp spots of their current passport page.
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const { artFile } = require("./icons");
+const { PER_PAGE } = require("./util");
+
+const ROOT = path.join(process.cwd(), "assets", "passport");
+const read = (f) => fs.readFileSync(path.join(ROOT, f));
+let cache = null;
+function assets() {
+  if (cache) return cache;
+  const uri = (buf, type) => "data:" + type + ";base64," + buf.toString("base64");
+  cache = {
+    fonts: [
+      { name: "Space Mono", data: read("fonts/space-mono-latin-700-normal.woff"), weight: 700, style: "normal" },
+      { name: "Space Mono", data: read("fonts/space-mono-latin-400-normal.woff"), weight: 400, style: "normal" },
+      { name: "Anton", data: read("fonts/anton-latin-400-normal.woff"), weight: 400, style: "normal" }
+    ],
+    ringNight: uri(read("ring-night.png"), "image/png"),
+    ringRed: uri(read("ring-red.png"), "image/png"),
+    watermark: uri(read("watermark.png"), "image/png"),
+    art: {}
+  };
+  return cache;
+}
+
+function artUri(key, view) {
+  if (view && view.art && view.art[key]) return view.art[key];
+  const f = artFile(key);
+  if (!f) return null;
+  const a = assets();
+  if (!a.art[f]) a.art[f] = "data:image/png;base64," + read("stamps/" + f).toString("base64");
+  return a.art[f];
+}
+
+const RED = "#B4281E", NIGHT = "#16120F", PAPER = "#F1EBDF", CARD = "#FBF9F4", GOLD = "#9E7A2C", GOLD_DARK = "#6E5018";
+const ROT = [-7, 5, -3, 8, -5, 3, -8, 6];
+
+const el = (type, style, children, extra) => ({ type, props: Object.assign({ style, children }, extra || {}) });
+const img = (src, style) => ({ type: "img", props: { src, style } });
+
+function tree(view, scale) {
+  const a = assets();
+  const s = scale;
+  const W = 375 * s, H = 144 * s;
+  const m = view.member;
+  const ps = Math.round(H * 0.92), top = Math.round((H - ps) / 2), ins = Math.round(ps * 0.172);
+
+  const photo = m.photo
+    ? img("data:" + (m.photo_type || "image/jpeg") + ";base64," + m.photo,
+        { position: "absolute", left: ins, top: ins, width: ps - 2 * ins, height: ps - 2 * ins, borderRadius: "50%", objectFit: "cover", background: CARD })
+    : el("div", { position: "absolute", left: ins, top: ins, width: ps - 2 * ins, height: ps - 2 * ins, borderRadius: "50%", background: CARD,
+        display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "Anton", fontSize: 30 * s, color: NIGHT },
+        (m.name || "?").trim().charAt(0).toUpperCase());
+
+  const photoStamp = el("div", { position: "absolute", left: 6 * s, top, width: ps, height: ps, display: "flex", transform: "rotate(-3deg)" },
+    [photo, img(a.ringNight, { position: "absolute", left: 0, top: 0, width: ps, height: ps })]);
+
+  const fs = 8 * s;
+  const dateWin = el("div", {
+    position: "absolute", left: 6 * s + ps / 2 - 34 * s, top: top + Math.round(ps * 0.78), width: 68 * s, display: "flex", justifyContent: "center",
+    transform: "rotate(-3deg)"
+  }, [el("div", { display: "flex", padding: (1 * s) + "px " + (4 * s) + "px", background: CARD, border: (1.5 * s) + "px solid " + RED,
+      fontFamily: "Space Mono", fontWeight: 700, fontSize: fs, color: RED, lineHeight: 1.2 }, view.dateWindow)]);
+
+  const x0 = ps + 18 * s, avail = W - x0 - 8 * s, gap = 6 * s;
+  const cell = Math.min(Math.floor((avail - 3 * gap) / 4), Math.floor((H - 34 * s) / 2));
+  const gx = (avail - 4 * cell) / 3;
+
+  const header = el("div", { position: "absolute", left: x0, top: 8 * s, width: avail, display: "flex", justifyContent: "space-between" }, [
+    el("div", { display: "flex", fontFamily: "Space Mono", fontWeight: 700, fontSize: fs, color: NIGHT },
+      (m.name || "").toUpperCase().slice(0, 16) + " · " + view.number),
+    el("div", { display: "flex", fontFamily: "Space Mono", fontWeight: 700, fontSize: fs, color: RED }, "PAGE " + view.page)
+  ]);
+
+  const spots = [];
+  for (let i = 0; i < PER_PAGE; i++) {
+    const x = Math.round(x0 + (i % 4) * (cell + gx)), y = 26 * s + Math.floor(i / 4) * (cell + 4 * s);
+    const st = view.onPage[i];
+    if (st) {
+      const art = artUri(st.icon, view) || a.ringRed; // events from before uploads: plain red ring
+      spots.push(el("div", { position: "absolute", left: x, top: y, width: cell, height: cell, display: "flex", alignItems: "center",
+          justifyContent: "center", transform: "rotate(" + ROT[i] + "deg)", opacity: 0.92 },
+        [img(art, { position: "absolute", left: 0, top: 0, width: cell, height: cell })]));
+    } else {
+      spots.push(el("div", { position: "absolute", left: x, top: y, width: cell, height: cell, borderRadius: "50%",
+          border: (1.5 * s) + "px dashed " + GOLD, display: "flex", alignItems: "center", justifyContent: "center",
+          fontFamily: "Space Mono", fontWeight: 400, fontSize: Math.round(cell * 0.24), color: GOLD_DARK }, String(i + 1)));
+    }
+  }
+
+  return el("div", { width: W, height: H, display: "flex", position: "relative", background: PAPER, overflow: "hidden" }, [
+    img(a.watermark, { position: "absolute", right: -40 * s, top: -40 * s, width: H * 1.6, height: H * 1.6, opacity: 0.55 }),
+    photoStamp, dateWin, header
+  ].concat(spots));
+}
+
+async function renderStrip(view, scale) {
+  const satori = (await import("satori")).default;
+  const { Resvg } = require("@resvg/resvg-js");
+  const s = scale || 2;
+  const svg = await satori(tree(view, s), { width: 375 * s, height: 144 * s, fonts: assets().fonts });
+  return new Resvg(svg, { fitTo: { mode: "original" } }).render().asPng();
+}
+
+module.exports = { renderStrip };
