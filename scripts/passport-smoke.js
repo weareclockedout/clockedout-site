@@ -305,5 +305,17 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   const U2 = require("../api/_lib/util");
   ok(U2.rarity(0.4, 100).text === "<1%" && U2.rarity(5, 100).tier === "Ultra rare" && U2.rarity(6, 100).tier === "Rare" && U2.rarity(15, 100).tier === "Rare" && U2.rarity(16, 100).tier === "", "rarity labels: <1%, Ultra rare to 5%, Rare to 15%");
 
+  // Change an event's stamp: an event left on a removed stand-in drawing shows the
+  // red ring until it's switched to Lab Rat; then the member page shows the artwork.
+  await dbq("update events set icon = 'COFFEE' where name = 'Old Night'");
+  r = await call(member, "GET", "/m/x?ref=" + faisal.ref);
+  ok(r.body.indexOf("/assets/passport/ring-red.png") > -1, "an event on a removed stand-in stamp shows the plain red ring");
+  r = await A({ action: "event.stamp", id: oldEv.id, icon: "NOPE" });
+  ok(r.status === 400, "changing to an unknown stamp is refused");
+  r = await A({ action: "event.stamp", id: oldEv.id, icon: "LABRAT" });
+  ok(r.status === 200 && JSON.parse(r.body).updated === 1, "event stamp changed to Lab Rat; the 1 member with it gets a card update");
+  r = await call(member, "GET", "/m/x?ref=" + faisal.ref);
+  ok(r.body.indexOf("/assets/passport/ring-red.png") === -1 && r.body.indexOf("/assets/passport/stamps/labrat.png") > -1, "member page now shows the Lab Rat artwork");
+
   console.log("\nAll passport checks passed.");
 })().catch((e) => { console.error(e); process.exit(1); });

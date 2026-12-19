@@ -260,6 +260,22 @@ module.exports = async (req, res) => {
         [name, String(b.place || "").trim().slice(0, 80) || null, icon, starts.toISOString(), ends.toISOString()]);
       return U.json(res, 200, { ok: true });
     }
+    if (action === "event.stamp") {
+      const id = parseInt(b.id, 10);
+      if (!await one("select 1 from events where id = $1", [id])) return U.json(res, 404, { error: "That event doesn't exist any more." });
+      let icon = ART[b.icon] ? b.icon : null;
+      const artId = uploadedId(b.icon);
+      if (artId) {
+        if (!await one("select 1 from stamp_art where id = $1", [artId])) return U.json(res, 400, { error: "That stamp was deleted. Pick another one." });
+        icon = "ART:" + artId;
+      }
+      if (!icon) return U.json(res, 400, { error: "Pick a stamp." });
+      await q("update events set icon = $2 where id = $1", [id, icon]);
+      // Everyone who already has this stamp gets the new picture on their Wallet card.
+      const holders = await q("select distinct member_id from stamps where event_id = $1", [id]);
+      for (const h of holders) { await touchPass(h.member_id); await pushMember(h.member_id).catch(() => null); }
+      return U.json(res, 200, { ok: true, updated: holders.length });
+    }
     if (action === "event.delete") {
       const n = await one("select count(*)::int as n from stamps where event_id = $1", [parseInt(b.id, 10)]);
       if (n.n > 0) return U.json(res, 400, { error: "This event already has stamps. Remove them first." });

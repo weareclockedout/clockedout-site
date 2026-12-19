@@ -101,3 +101,5 @@
 .sync-setup .field { margin-bottom: 10px; }
 .sync-setup .actions { display: flex; gap: 10px; }
 .table td small.fact { font-style: italic; }
+.list li small.warn { color: var(--red, #B4281E); font-weight: 700; }
+.ev-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; flex-shrink: 0; }

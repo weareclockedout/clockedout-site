@@ -183,6 +183,11 @@ public page, on their own card page, and on the back of their Wallet card. Writi
 member a notification ("Nejaim wrote something about you. Flip your card."). The tracker's "No weird fact yet"
 filter shows who's left. Anyone who scans the card can read it, so keep it funny, never private.
 
+**Change an event's stamp:** every event in the dashboard's Events list has a Change stamp button. Pick
+Lab Rat or any uploaded stamp; everyone who already has that event's stamp gets the new picture on their
+page and Wallet card. An event still tied to a removed stand-in drawing says "No stamp picture" in red and
+shows members a plain red ring until it's changed.
+
 **Rare stamp %:** every stamp shows the share of all members who have it, in whole percents ("<1%" below one).
 5% or less is Ultra rare, 15% or less is Rare. A stamp from an event that hasn't ended yet shows no % (the
 first person scanned would see "1%"). The back of the card names the member's rarest stamp; that line changes

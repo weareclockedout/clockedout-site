@@ -198,17 +198,41 @@
     var pct = e.stamped / Math.max(data.members.length, 1) * 100, whole = pct < 1 ? 0 : Math.round(pct);
     return " · " + (whole ? whole + "%" : "<1%") + " of members" + (whole <= 5 ? " · Ultra rare" : whole <= 15 ? " · Rare" : "");
   }
+  // ---- change an event's stamp ----
+  function openSwap(e) {
+    var d = $("swapDialog"), box = $("swapPicker");
+    $("swapFor").textContent = "Pick the stamp for " + e.name + "." + (e.stamped ? " The " + e.stamped + (e.stamped === 1 ? " member" : " members") + " who have it will see the new picture." : "");
+    box.innerHTML = "";
+    var all = (data.art || []).map(function (a) { return { key: a.key, label: a.name, src: a.src }; }).concat(data.builtIns || []);
+    all.forEach(function (info) {
+      box.appendChild(el("button", { class: "tile", type: "button", "aria-pressed": info.key === e.icon ? "true" : "false", "aria-checked": info.key === e.icon ? "true" : "false", title: info.label,
+        on: { click: function () {
+          api("event.stamp", { id: e.id, icon: info.key }).then(function (r) {
+            if (r.error) { flash(r.error, true); return; }
+            closeSwap(); flash(e.name + " now uses the " + info.label + " stamp."); load();
+          });
+        } } }, [thumb(info, "thumb", 18), el("span", { class: "nm", text: info.label })]));
+    });
+    if (d.showModal) d.showModal(); else d.setAttribute("open", "");
+  }
+  function closeSwap() { var d = $("swapDialog"); if (d.close) d.close(); else d.removeAttribute("open"); }
+  $("swapCancel").addEventListener("click", closeSwap);
+
   function renderEvents() {
     var ul = $("eventList"); ul.innerHTML = "";
     var sel = $("stampEvent"); sel.innerHTML = "";
     data.events.forEach(function (e) {
       ul.appendChild(el("li", {}, [
         el("div", { class: "ev" }, [thumb(stampInfo(e.icon), "ev-thumb", 13),
-          el("div", {}, [el("b", { text: e.name }), el("small", { text: fmt.format(new Date(e.starts_at)) + (e.place ? " · " + e.place : "") + " · " + e.stamped + " stamped" + share(e) })])]),
-        e.stamped ? null : el("button", { class: "mini-btn", type: "button", text: "Delete", on: { click: function () {
-          if (!confirm("Delete " + e.name + "?")) return;
-          api("event.delete", { id: e.id }).then(function (r) { if (r.error) flash(r.error, true); load(); });
-        } } })
+          el("div", {}, [el("b", { text: e.name }), el("small", { text: fmt.format(new Date(e.starts_at)) + (e.place ? " · " + e.place : "") + " · " + e.stamped + " stamped" + share(e) }),
+            stampInfo(e.icon) ? null : el("small", { class: "warn", text: "No stamp picture: members see a plain red ring. Tap Change stamp." })])]),
+        el("div", { class: "ev-actions" }, [
+          el("button", { class: "mini-btn", type: "button", text: "Change stamp", on: { click: function () { openSwap(e); } } }),
+          e.stamped ? null : el("button", { class: "mini-btn", type: "button", text: "Delete", on: { click: function () {
+            if (!confirm("Delete " + e.name + "?")) return;
+            api("event.delete", { id: e.id }).then(function (r) { if (r.error) flash(r.error, true); load(); });
+          } } })
+        ])
       ]));
       sel.appendChild(el("option", { value: e.id, text: e.name + " · " + fmt.format(new Date(e.starts_at)) }));
     });
