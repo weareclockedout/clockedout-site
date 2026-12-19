@@ -97,5 +97,29 @@
     "api/**/*.js": {
       "includeFiles": "assets/passport/**"
     }
-  }
+  },
+  "redirects": [
+    {
+      "source": "/admin",
+      "has": [
+        {
+          "type": "host",
+          "value": "(www\\.)?weareclockedout\\.com"
+        }
+      ],
+      "destination": "https://app.weareclockedout.com/admin",
+      "permanent": false
+    },
+    {
+      "source": "/admin.html",
+      "has": [
+        {
+          "type": "host",
+          "value": "(www\\.)?weareclockedout\\.com"
+        }
+      ],
+      "destination": "https://app.weareclockedout.com/admin",
+      "permanent": false
+    }
+  ]
 }

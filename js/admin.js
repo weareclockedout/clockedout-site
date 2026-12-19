@@ -268,9 +268,36 @@
   var joinedFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
   function dateOnly(d) { return d ? String(d).slice(0, 10) : ""; }
   function joinedText(d) { var s = dateOnly(d); return s ? joinedFmt.format(new Date(s + "T00:00:00Z")) : ""; }
-  function waLink(phone) { return "https://wa.me/" + String(phone).replace(/[^\d]/g, ""); }
+  // WhatsApp needs the full international number: 05x xxx xxxx -> 9665x..., 00... -> ...
+  function waNumber(phone) {
+    var d = String(phone || "").replace(/[^\d]/g, "");
+    if (/^05\d{8}$/.test(d)) d = "966" + d.slice(1);
+    else if (/^5\d{8}$/.test(d)) d = "966" + d;
+    else if (/^00/.test(d)) d = d.slice(2);
+    return d;
+  }
+  function waLink(phone, text) { return "https://wa.me/" + waNumber(phone) + (text ? "?text=" + encodeURIComponent(text) : ""); }
+  // The message that goes with a member's card link.
+  function cardMessage(m, link) {
+    var first = String(m.full_name || m.name || "").trim().split(/\s+/)[0] || "there";
+    var wallet = data.apple && data.apple.ready
+      ? "Open it on your iPhone and tap \u201cAdd to Apple Wallet\u201d. Show the card at the door to get stamped."
+      : "Save it to your Home Screen and show the QR code at the door to get stamped. Apple Wallet is coming soon: the same link will get an \u201cAdd to Apple Wallet\u201d button.";
+    return "Hey " + first + ", your Clocked Out passport is here.\n\n" + link + "\n\n" +
+      "This link is yours, so keep it to yourself. Open it to see your card" + (m.weird_fact ? ", read the weird fact Nejaim wrote about you," : "") +
+      " and add the socials you want other members to see. " + wallet + "\n\nLog off. Show face.";
+  }
+  function sentText(m) { return m.card_sent_at ? "Card sent " + new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", day: "numeric", month: "short" }).format(new Date(m.card_sent_at)) : ""; }
+  function sendCard(m, link) {
+    // Open WhatsApp first: phones only allow a new window straight from the tap.
+    window.open(waLink(m.whatsapp, cardMessage(m, link)), "_blank", "noopener");
+    api("member.sent", { id: m.id }).then(function (r) {
+      if (r.error) { flash(r.error, true); return; }
+      m.card_sent_at = r.card_sent_at; renderMembers();
+    });
+  }
 
-  var FILTERS = [["all", "Everyone"], ["close", "Close to reward"], ["ready", "Reward ready"], ["none", "No stamps yet"], ["nophoto", "No photo yet"], ["nofact", "No weird fact yet"]];
+  var FILTERS = [["all", "Everyone"], ["close", "Close to reward"], ["ready", "Reward ready"], ["none", "No stamps yet"], ["nophoto", "No photo yet"], ["nofact", "No weird fact yet"], ["notsent", "Card not sent"]];
   function renderChips(counts) {
     var box = $("chips"); box.innerHTML = "";
     FILTERS.forEach(function (f) {
@@ -280,7 +307,7 @@
   }
   function renderMembers() {
     var tb = $("memberRows"); tb.innerHTML = "";
-    var counts = { all: 0, close: 0, ready: 0, none: 0, nophoto: 0, nofact: 0 }, stamps = 0;
+    var counts = { all: 0, close: 0, ready: 0, none: 0, nophoto: 0, nofact: 0, notsent: 0 }, stamps = 0;
     var rows = data.members.map(function (m) {
       var p = progress(m.stamps);
       counts.all++; stamps += m.stamps;
@@ -289,6 +316,7 @@
       if (m.stamps === 0) counts.none++;
       if (!m.has_photo) counts.nophoto++;
       if (!m.weird_fact) counts.nofact++;
+      if (!m.card_sent_at) counts.notsent++;
       return { m: m, p: p };
     });
     $("stMembers").textContent = counts.all; $("stStamps").textContent = stamps;
@@ -302,12 +330,14 @@
       if (f === "none" && m.stamps !== 0) return false;
       if (f === "nophoto" && m.has_photo) return false;
       if (f === "nofact" && m.weird_fact) return false;
+      if (f === "notsent" && m.card_sent_at) return false;
       if (!q) return true;
       return [m.name, m.full_name || "", m.no, String(m.number)].some(function (t) { return t.toLowerCase().indexOf(q) !== -1; });
     });
     shown.forEach(function (r) {
       var m = r.m, p = r.p;
-      var cardLink = data.origin + "/pass/" + m.secret, pageLink = data.origin + "/m/" + m.ref;
+      var site = data.publicOrigin || data.origin;
+      var cardLink = site + "/pass/" + m.secret, pageLink = site + "/m/" + m.ref;
       var bar = el("span", { class: "bar", "aria-hidden": "true" }, [el("span", { class: "fill " + p.key, style: "width:" + Math.round(p.onPage / 8 * 100) + "%" })]);
       tb.appendChild(el("tr", { class: p.key === "close" || p.key === "ready" ? "hot" : "" }, [
         el("td", { class: "mono", text: m.no }),
@@ -328,6 +358,12 @@
             el("button", { class: "mini-btn", type: "button", text: "Stamps", on: { click: function () { openMember = m; showStamps(m); } } }),
             el("button", { class: "mini-btn del", type: "button", text: "Delete", "aria-label": "Delete " + (m.full_name || m.name), on: { click: function () { deleteMember(m); } } })
           ]),
+          m.whatsapp
+            ? el("button", { class: "mini-btn send" + (m.card_sent_at ? " sent" : ""), type: "button",
+                text: m.card_sent_at ? "Send again on WhatsApp" : "Send card on WhatsApp",
+                "aria-label": "Send " + (m.full_name || m.name) + " their card on WhatsApp", on: { click: function () { sendCard(m, cardLink); } } })
+            : el("small", { class: "muted", text: "No WhatsApp number: copy the card link" }),
+          m.card_sent_at ? el("small", { class: "sent-note", text: sentText(m) }) : null,
           el("div", { class: "text-links" }, [
             el("button", { class: "linkish", type: "button", text: "Copy card link", on: { click: function () { copy(cardLink, "Card link"); } } }),
             el("a", { class: "linkish", href: pageLink, target: "_blank", rel: "noopener", text: "Public page" })

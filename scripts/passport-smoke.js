@@ -317,5 +317,21 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   r = await call(member, "GET", "/m/x?ref=" + faisal.ref);
   ok(r.body.indexOf("/assets/passport/ring-red.png") === -1 && r.body.indexOf("/assets/passport/stamps/labrat.png") > -1, "member page now shows the Lab Rat artwork");
 
+  // Sending cards: links always point at the public site, "sent" is remembered,
+  // and the dashboard never answers on the public site.
+  const ovSend = JSON.parse((await A({ action: "overview" })).body);
+  ok(ovSend.publicOrigin === "https://www.weareclockedout.com", "dashboard links use the public site");
+  const mSend = ovSend.members.find((m) => m.number === 1);
+  ok(mSend.card_sent_at === null, "a member starts as card not sent");
+  r = await A({ action: "member.sent", id: mSend.id });
+  ok(r.status === 200 && JSON.parse(r.body).card_sent_at, "tapping Send card on WhatsApp marks the card as sent");
+  ok(JSON.parse((await A({ action: "overview" })).body).members.find((m) => m.number === 1).card_sent_at, "sent stays marked");
+  r = await call(admin, "POST", "/api/admin", { body: { action: "overview" }, headers: { cookie: adminCookie, host: "www.weareclockedout.com" } });
+  ok(r.status === 404, "dashboard doesn't answer on www.weareclockedout.com");
+  r = await call(admin, "POST", "/api/admin", { body: { action: "login", password: "x" }, headers: { host: "weareclockedout.com" } });
+  ok(r.status === 404, "dashboard sign-in doesn't answer on weareclockedout.com");
+  const vj = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "../vercel.json"), "utf8"));
+  ok((vj.redirects || []).some((x) => x.source === "/admin" && /app\.weareclockedout\.com\/admin/.test(x.destination)), "weareclockedout.com/admin sends you to app.weareclockedout.com/admin");
+
   console.log("\nAll passport checks passed.");
 })().catch((e) => { console.error(e); process.exit(1); });

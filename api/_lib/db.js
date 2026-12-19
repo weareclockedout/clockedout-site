@@ -82,6 +82,7 @@ create table if not exists removed_members (
 alter table members add column if not exists whatsapp text;
 alter table members add column if not exists wants text;
 alter table members add column if not exists weird_fact text;
+alter table members add column if not exists card_sent_at timestamptz;
 `;
 
 let driver = null;   // async (text, params) => rows

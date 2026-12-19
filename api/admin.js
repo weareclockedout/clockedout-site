@@ -67,8 +67,18 @@ function cardName(full) {
 }
 const sameName = (a, b) => String(a || "").trim().toLowerCase().replace(/\s+/g, " ") === String(b || "").trim().toLowerCase().replace(/\s+/g, " ");
 
+// The public site. Links that go to members (card links, public pages) always
+// use it, even when the dashboard is opened on app.weareclockedout.com, which
+// sits behind Vercel's login.
+const PUBLIC_SITE = (process.env.PUBLIC_SITE || "https://www.weareclockedout.com").replace(/\/$/, "");
+// The dashboard only answers on app.weareclockedout.com (and test addresses),
+// never on the public site.
+const PUBLIC_HOST = /^(www\.)?weareclockedout\.com$/i;
+
 module.exports = async (req, res) => {
   try {
+    const reqHost = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(":")[0];
+    if (PUBLIC_HOST.test(reqHost)) return U.json(res, 404, { error: "The dashboard lives at app.weareclockedout.com/admin." });
     const b = req.method === "POST" ? await U.body(req) : {};
     const action = b.action || req.query.action;
 
@@ -126,7 +136,7 @@ module.exports = async (req, res) => {
 
     if (action === "overview") {
       const [members, events, hosts, art, syncLog] = await Promise.all([
-        q("select m.id, m.number, m.code, m.secret, m.name, m.full_name, m.instagram, m.snapchat, m.tiktok, m.favourite, m.whatsapp, m.wants, m.weird_fact, " +
+        q("select m.id, m.number, m.code, m.secret, m.name, m.full_name, m.instagram, m.snapchat, m.tiktok, m.favourite, m.whatsapp, m.wants, m.weird_fact, m.card_sent_at, " +
           "(m.photo is not null) as has_photo, m.clocked_in, m.pass_updated_at, (select count(*)::int from stamps s where s.member_id = m.id) as stamps, " +
           "(select count(*)::int from devices d where d.member_id = m.id) as phones from members m order by m.number", []),
         q("select e.*, (select count(*)::int from stamps s where s.event_id = e.id) as stamped from events e order by e.starts_at desc", []),
@@ -152,7 +162,7 @@ module.exports = async (req, res) => {
         members: members.map((m) => Object.assign(m, { ref: U.memberRef(m), no: U.memberNo(m.number) })),
         events, hosts, icons: LABELS, builtIns: builtIns(),
         art: art.map((a) => Object.assign(a, { key: "ART:" + a.id, src: "/api/photo?art=" + a.id })),
-        origin: U.origin(req), sheetSync,
+        origin: U.origin(req), publicOrigin: PUBLIC_SITE, sheetSync,
         apple: { ready: cfg.ready, passTypeId: cfg.passTypeId || null, teamId: cfg.teamId || null }
       });
     }
@@ -259,6 +269,12 @@ module.exports = async (req, res) => {
       await q("insert into events (name, place, icon, starts_at, ends_at) values ($1,$2,$3,$4,$5)",
         [name, String(b.place || "").trim().slice(0, 80) || null, icon, starts.toISOString(), ends.toISOString()]);
       return U.json(res, 200, { ok: true });
+    }
+    // The founder tapped "Send card on WhatsApp" for this member.
+    if (action === "member.sent") {
+      const row = await one("update members set card_sent_at = now() where id = $1 returning card_sent_at", [parseInt(b.id, 10)]);
+      if (!row) return U.json(res, 404, { error: "That member doesn't exist any more." });
+      return U.json(res, 200, { ok: true, card_sent_at: row.card_sent_at });
     }
     if (action === "event.stamp") {
       const id = parseInt(b.id, 10);
