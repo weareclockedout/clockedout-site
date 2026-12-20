@@ -452,7 +452,8 @@
           m.card_sent_at ? el("small", { class: "sent-note", text: sentText(m) }) : null,
           el("div", { class: "text-links" }, [
             el("button", { class: "linkish", type: "button", text: "Copy card link", on: { click: function () { copy(cardLink, "Card link"); } } }),
-            el("a", { class: "linkish", href: pageLink, target: "_blank", rel: "noopener", text: "Public page" })
+            el("a", { class: "linkish", href: pageLink, target: "_blank", rel: "noopener", text: "Public page" }),
+            onTestSite() ? el("a", { class: "linkish", href: data.origin + "/pass/" + m.secret, target: "_blank", rel: "noopener", text: "Card page (test site)" }) : null
           ])
         ])])
       ]));
@@ -461,6 +462,10 @@
     else if (!shown.length) tb.appendChild(el("tr", {}, [el("td", { colspan: "8", text: view.filter === "close" ? "Nobody is close to a reward yet." : view.filter === "ready" ? "No rewards are ready yet." : "No members match that." })]));
   }
   $("mSearch").addEventListener("input", function () { view.query = $("mSearch").value; renderMembers(); });
+
+  // On app.weareclockedout.com, before the new pages are on the live site,
+  // these extra links open them here instead.
+  function onTestSite() { return data.origin && data.publicOrigin && data.origin !== data.publicOrigin; }
 
   // ---- visas ----
   var VISA_STATE = { waiting: "Waiting for you", valid: "Approved", used: "Came \u2713", expired: "Approved, didn\u2019t come", rejected: "Declined", lapsed: "Lapsed (not approved in time)" };
@@ -500,7 +505,8 @@
       ul2.appendChild(el("li", {}, [
         el("div", {}, [el("b", { text: v.guest_name + " · " + v.code }), el("small", { text: v.event_name + " · " + dayFmt.format(new Date(v.starts_at)) + " · guest of " + v.sponsor_name + " (" + v.sponsor_no + ")" })]),
         el("div", { class: "ev-actions" }, [el("span", { class: "vstate " + v.state, text: VISA_STATE[v.state] || v.state }),
-          v.state === "valid" ? el("button", { class: "linkish", type: "button", text: "Copy visa link", on: { click: function () { copy(v.link, "Visa link"); } } }) : null])
+          v.state === "valid" ? el("button", { class: "linkish", type: "button", text: "Copy visa link", on: { click: function () { copy(v.link, "Visa link"); } } }) : null,
+          v.state !== "waiting" && v.state !== "rejected" && onTestSite() ? el("a", { class: "linkish", href: data.origin + "/v/" + v.token, target: "_blank", rel: "noopener", text: "Open (test site)" }) : null])
       ]));
     });
     if (!all.length) ul2.appendChild(el("li", { text: "No visas yet." }));
@@ -531,6 +537,7 @@
         el("div", { class: "ev-actions" }, i.state === "open" ? [
           el("a", { class: "mini-btn send", href: "https://wa.me/?text=" + encodeURIComponent(inviteMessage(i)), target: "_blank", rel: "noopener", text: "Send on WhatsApp" }),
           el("button", { class: "mini-btn", type: "button", text: "Copy link", on: { click: function () { copy(i.link, "Invite link"); } } }),
+          onTestSite() ? el("a", { class: "mini-btn", href: data.origin + "/join/" + i.token, target: "_blank", rel: "noopener", text: "Try it (test site)" }) : null,
           el("button", { class: "mini-btn", type: "button", text: "Switch off", on: { click: function () {
             if (!confirm("Switch off " + i.first_name + "'s invite link? It stops working straight away.")) return;
             api("invite.revoke", { id: i.id }).then(function (r) { if (r.error) flash(r.error, true); load(); });
