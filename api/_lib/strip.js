@@ -20,6 +20,7 @@ function assets() {
       { name: "Anton", data: read("fonts/anton-latin-400-normal.woff"), weight: 400, style: "normal" }
     ],
     ringNight: uri(read("ring-night.png"), "image/png"),
+    ringWhite: uri(read("ring-white.png"), "image/png"),
     ringRed: uri(read("ring-red.png"), "image/png"),
     watermark: uri(read("watermark.png"), "image/png"),
     art: {}
@@ -41,11 +42,11 @@ const ROT = [-7, 5, -3, 8, -5, 3, -8, 6];
 
 // Card colours. "white" is the real card. "red" is a test of a Rug Red Inner
 // Circle card (dashboard preview only, ?theme=red): the strip turns deep red,
-// the text cream and gold, and each stamp sits on a cream paper disc so red
+// the photo ring white, the text cream and gold, and each stamp sits on a cream paper disc so red
 // stamp artwork still shows.
 const THEMES = {
-  white: { bg: PAPER, wm: 0.55, name: NIGHT, page: RED, slot: GOLD, slotNum: GOLD_DARK, disc: null },
-  red: { bg: "#9E2219", wm: 0.1, name: CARD, page: "#F3D9A0", slot: "#E8C877", slotNum: "#F3D9A0", disc: PAPER }
+  white: { ring: "ringNight", bg: PAPER, wm: 0.55, name: NIGHT, page: RED, slot: GOLD, slotNum: GOLD_DARK, disc: null },
+  red: { ring: "ringWhite", bg: "#9E2219", wm: 0.1, name: CARD, page: "#F3D9A0", slot: "#E8C877", slotNum: "#F3D9A0", disc: PAPER }
 };
 
 const el = (type, style, children, extra) => ({ type, props: Object.assign({ style, children }, extra || {}) });
@@ -67,7 +68,7 @@ function tree(view, scale, theme) {
         (m.name || "?").trim().charAt(0).toUpperCase());
 
   const photoStamp = el("div", { position: "absolute", left: 6 * s, top, width: ps, height: ps, display: "flex", transform: "rotate(-3deg)" },
-    [photo, img(a.ringNight, { position: "absolute", left: 0, top: 0, width: ps, height: ps })]);
+    [photo, img(a[t.ring], { position: "absolute", left: 0, top: 0, width: ps, height: ps })]);
 
   const fs = 8 * s;
   const dateWin = el("div", {
