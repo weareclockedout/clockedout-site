@@ -109,11 +109,15 @@ module.exports = async (req, res) => {
         }
         const f = { full_name: full, whatsapp: cleanPhone(r.whatsapp), wants: String(r.wants || "").trim().slice(0, 160) || null, clocked_in: cleanDate(r.clocked_in) };
         const ex = await one("select id, name, full_name, whatsapp from members where number = $1", [number]);
-        if (!ex && await one("select 1 from removed_members where number = $1", [number])) {
-          results.push({ number, status: "removed" }); // deleted in the dashboard: the sheet doesn't bring them back
+        const gone = ex ? null : await one("select full_name from removed_members where number = $1", [number]);
+        if (gone && sameName(gone.full_name, full)) {
+          results.push({ number, status: "removed" }); // this person was deleted in the dashboard: the sheet doesn't bring them back
           continue;
         }
         if (!ex) {
+          // A deleted number only blocks the person who was deleted. Someone else
+          // with that number in the sheet (e.g. a test member was deleted) is added.
+          if (gone) await q("delete from removed_members where number = $1", [number]);
           await createMember(Object.assign({ name: cardName(full), number }, f));
           added.push(U.memberNo(number) + " " + full);
           results.push({ number, status: "added" });
@@ -130,12 +134,14 @@ module.exports = async (req, res) => {
       }
       await q("insert into sheet_sync_log (rows_seen, added, skipped) values ($1, $2, $3)",
         [rows.length, JSON.stringify(added), JSON.stringify(skipped)]);
+      // The sheet retries a clash every minute until it's fixed, so keep the log short.
+      await q("delete from sheet_sync_log where created_at < now() - interval '30 days'", []);
       return U.json(res, 200, { ok: true, results });
     }
     if (U.session(req, "co_admin") !== "admin") return U.json(res, 401, { error: "signin" });
 
     if (action === "overview") {
-      const [members, events, hosts, art, syncLog] = await Promise.all([
+      const [members, events, hosts, art, syncLog, lastAddRows] = await Promise.all([
         q("select m.id, m.number, m.code, m.secret, m.name, m.full_name, m.instagram, m.snapchat, m.tiktok, m.favourite, m.whatsapp, m.wants, m.weird_fact, m.card_sent_at, " +
           "(m.photo is not null) as has_photo, m.clocked_in, m.pass_updated_at, (select count(*)::int from stamps s where s.member_id = m.id) as stamps, " +
           "(select count(*)::int from devices d where d.member_id = m.id) as phones from members m order by m.number", []),
@@ -143,10 +149,11 @@ module.exports = async (req, res) => {
         q("select id, name, active, created_at from hosts order by name", []),
         q("select a.id, a.name, a.created_at, (select count(*)::int from events e where e.icon = 'ART:' || a.id) as used " +
           "from stamp_art a order by a.created_at desc, a.id desc", []),
-        q("select rows_seen, added, skipped, created_at from sheet_sync_log order by id desc limit 20", [])
+        q("select rows_seen, added, skipped, created_at from sheet_sync_log order by id desc limit 20", []),
+        q("select added, created_at from sheet_sync_log where added <> '[]' order by id desc limit 1", [])
       ]);
       const parse = (t) => { try { return JSON.parse(t || "[]"); } catch (e) { return []; } };
-      const lastAdd = syncLog.find((l) => parse(l.added).length);
+      const lastAdd = lastAddRows[0] && parse(lastAddRows[0].added).length ? lastAddRows[0] : null;
       const sheetSync = {
         key: U.syncKey(),
         url: U.origin(req) + "/api/admin",
@@ -154,9 +161,18 @@ module.exports = async (req, res) => {
         lastAdded: lastAdd ? { at: lastAdd.created_at, names: parse(lastAdd.added) } : null,
         skipped: []
       };
-      // Clashes from recent syncs, newest first, once per member number.
-      const seen = new Set();
-      syncLog.forEach((l) => parse(l.skipped).forEach((s) => { if (!seen.has(s.number)) { seen.add(s.number); sheetSync.skipped.push(s); } }));
+      // Clashes from recent syncs, newest first, once per member number. Only ones
+      // that still stand: once the number is free or holds that person, it's gone.
+      const seen = new Set(), byNumber = new Map(members.map((m) => [m.number, m]));
+      syncLog.forEach((l) => parse(l.skipped).forEach((s) => {
+        if (seen.has(s.number)) return;
+        seen.add(s.number);
+        const now = byNumber.get(Number(s.number));
+        if (now && sameName(now.full_name, s.name)) return;
+        sheetSync.skipped.push(Object.assign({}, s, { why: now
+          ? U.memberNo(s.number) + " already belongs to " + (now.full_name || now.name) + ". Fix the number in the sheet or here"
+          : U.memberNo(s.number) + " is free now, so the sheet adds them on its next check (within a minute)" }));
+      }));
       const cfg = appleConfig();
       return U.json(res, 200, {
         members: members.map((m) => Object.assign(m, { ref: U.memberRef(m), no: U.memberNo(m.number) })),
@@ -175,6 +191,9 @@ module.exports = async (req, res) => {
       const num = b.number === "" || b.number == null ? null : parseInt(b.number, 10);
       if (num !== null && (!Number.isInteger(num) || num < 1 || num > 999999)) return U.json(res, 400, { error: "Member numbers start at 1." });
       if (action === "member.create") {
+        // Member numbers come from the sign-up sheet. Taking "the next number" here
+        // would take the spot of whoever signs up next on the website.
+        if (num === null) return U.json(res, 400, { error: "Type their member number from the sign-up sheet. Leaving it blank would take the next sign-up's number." });
         if (b.number && await one("select 1 from members where number = $1", [parseInt(b.number, 10)])) {
           return U.json(res, 400, { error: "That member number is taken." });
         }

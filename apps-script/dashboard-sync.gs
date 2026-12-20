@@ -83,7 +83,9 @@ function syncToDashboard() {
       res.results.forEach(function (r) {
         const c = batch.find(function (x) { return x.row.number === String(r.number); });
         if (!c || r.status === "incomplete") return;
-        props.setProperty(SYNC_DONE + c.row.number, c.version);
+        // A clash isn't remembered, so the row is tried again every minute and goes
+        // in by itself as soon as the number is fixed in the sheet or the dashboard.
+        if (r.status !== "clash") props.setProperty(SYNC_DONE + c.row.number, c.version);
         if (tally[r.status] !== undefined) tally[r.status]++;
         if (r.status === "clash") Logger.log("Not added: #" + c.row.number + " " + c.row.full_name + ". " + r.why);
       });

@@ -389,7 +389,7 @@
       st.className = "msg"; st.textContent = t;
     }
     var ul = $("syncSkipped"); ul.innerHTML = ""; ul.hidden = !s.skipped.length;
-    s.skipped.forEach(function (k) { ul.appendChild(el("li", {}, [el("div", {}, [el("b", { text: "Not added: #" + k.number + " " + k.name }), el("small", { text: k.why + ". Fix the number in the sheet or here." })])])); });
+    s.skipped.forEach(function (k) { ul.appendChild(el("li", {}, [el("div", {}, [el("b", { text: "Not added: #" + k.number + " " + k.name }), el("small", { text: k.why + "." })])])); });
   }
   $("syncShow").addEventListener("click", function () {
     var k = $("syncKey"), show = k.type === "password";

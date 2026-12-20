@@ -53,7 +53,11 @@ function doPost(e) {
       return json({ ok: false, error: "missing" });
     }
     const sheet = getSheet();
-    const member = sheet.getLastRow(); // row 2 = member 1
+    // Next number = highest Member # so far + 1, so deleting or moving a row
+    // never hands out a number someone already has.
+    const last = sheet.getLastRow();
+    const taken = last > 1 ? sheet.getRange(2, 1, last - 1, 1).getValues().map(r => parseInt(r[0], 10)).filter(n => n > 0) : [];
+    const member = (taken.length ? Math.max.apply(null, taken) : 0) + 1;
     d.member = member;
     d.consent = "Yes";
     sheet.appendRow(COLUMNS.map(c => clean(d[c[0]])));

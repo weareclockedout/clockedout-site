@@ -222,6 +222,16 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   ovS = JSON.parse((await A({ action: "overview" })).body);
   ok(sy.results[0].status === "filled" && ovS.members.find((m) => m.number === 81).whatsapp === "+966501234567" && ovS.members.filter((m) => m.number === 81).length === 1, "a later WhatsApp fills the gap without a double");
   ok(ovS.sheetSync.skipped.length === 1, "the clash stays listed after later syncs");
+  const lama7 = ovS.members.find((m) => m.number === 7);
+  await A({ action: "member.update", id: lama7.id, name: lama7.name, full_name: lama7.full_name || "", number: 77 });
+  ovS = JSON.parse((await A({ action: "overview" })).body);
+  ok(ovS.sheetSync.skipped.length === 1 && /is free now/.test(ovS.sheetSync.skipped[0].why), "once the number is free, the clash says the sheet will add them");
+  r = await S({ key: ovSync.key, rows: [{ number: "7", full_name: "Someone Else", whatsapp: "+966500000077", wants: "", clocked_in: "" }] });
+  ovS = JSON.parse((await A({ action: "overview" })).body);
+  ok(JSON.parse(r.body).results[0].status === "added" && ovS.sheetSync.skipped.length === 0, "a retried row goes in and the clash disappears from the dashboard");
+  await A({ action: "member.delete", id: ovS.members.find((m) => m.number === 7).id });
+  await A({ action: "member.update", id: lama7.id, name: lama7.name, full_name: lama7.full_name || "", number: 7 });
+  ovS = JSON.parse((await A({ action: "overview" })).body);
 
   // Deleting a member: stamps go with them, and the sheet sync doesn't add them back.
   const saraRow = ovS.members.find((m) => m.number === 81);
@@ -236,6 +246,13 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   ok(sy.results[0].status === "removed" && !ovS.members.some((m) => m.number === 81), "the sheet sync doesn't bring a deleted member back");
   r = await call(admin, "POST", "/api/admin", { body: { action: "member.delete", id: 1 } });
   ok(r.status === 401, "deleting needs the dashboard sign-in");
+  r = await S({ key: ovSync.key, rows: [{ number: "81", full_name: "Halla Ali", whatsapp: "+966551619999", wants: "", clocked_in: "2026-12-20" }] });
+  sy = JSON.parse(r.body);
+  ovS = JSON.parse((await A({ action: "overview" })).body);
+  ok(sy.results[0].status === "added" && ovS.members.find((m) => m.number === 81).full_name === "Halla Ali", "a deleted number doesn't block someone else who has it in the sheet");
+  r = await A({ action: "member.delete", id: ovS.members.find((m) => m.number === 81).id });
+  r = await A({ action: "member.create", name: "No Number" });
+  ok(r.status === 400 && /sign-up sheet/.test(r.body), "adding by hand needs the member number from the sheet, so it never takes the next sign-up's spot");
   r = await A({ action: "member.create", name: "Sara A.", full_name: "Sara Ahmed", number: 81 });
   ok(r.status === 200, "a deleted member's number can be added again by hand");
   r = await S({ key: ovSync.key, rows: [{ number: "81", full_name: "Sara Ahmed", whatsapp: "+966 50 123 4567", wants: "Padel", clocked_in: "2026-12-17" }] });
