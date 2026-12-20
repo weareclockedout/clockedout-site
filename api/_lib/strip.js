@@ -39,11 +39,21 @@ function artUri(key, view) {
 const RED = "#B4281E", NIGHT = "#16120F", PAPER = "#F1EBDF", CARD = "#FBF9F4", GOLD = "#9E7A2C", GOLD_DARK = "#6E5018";
 const ROT = [-7, 5, -3, 8, -5, 3, -8, 6];
 
+// Card colours. "white" is the real card. "red" is a test of a Rug Red Inner
+// Circle card (dashboard preview only, ?theme=red): the strip turns deep red,
+// the text cream and gold, and each stamp sits on a cream paper disc so red
+// stamp artwork still shows.
+const THEMES = {
+  white: { bg: PAPER, wm: 0.55, name: NIGHT, page: RED, slot: GOLD, slotNum: GOLD_DARK, disc: null },
+  red: { bg: "#9E2219", wm: 0.1, name: CARD, page: "#F3D9A0", slot: "#E8C877", slotNum: "#F3D9A0", disc: PAPER }
+};
+
 const el = (type, style, children, extra) => ({ type, props: Object.assign({ style, children }, extra || {}) });
 const img = (src, style) => ({ type: "img", props: { src, style } });
 
-function tree(view, scale) {
+function tree(view, scale, theme) {
   const a = assets();
+  const t = THEMES[theme] || THEMES.white;
   const s = scale;
   const W = 375 * s, H = 144 * s;
   const m = view.member;
@@ -71,9 +81,9 @@ function tree(view, scale) {
   const gx = (avail - 4 * cell) / 3;
 
   const header = el("div", { position: "absolute", left: x0, top: 8 * s, width: avail, display: "flex", justifyContent: "space-between" }, [
-    el("div", { display: "flex", fontFamily: "Space Mono", fontWeight: 700, fontSize: fs, color: NIGHT },
+    el("div", { display: "flex", fontFamily: "Space Mono", fontWeight: 700, fontSize: fs, color: t.name },
       (m.name || "").toUpperCase().slice(0, 16) + " · " + view.number),
-    el("div", { display: "flex", fontFamily: "Space Mono", fontWeight: 700, fontSize: fs, color: RED }, "PAGE " + view.page)
+    el("div", { display: "flex", fontFamily: "Space Mono", fontWeight: 700, fontSize: fs, color: t.page }, "PAGE " + view.page)
   ]);
 
   const spots = [];
@@ -84,25 +94,26 @@ function tree(view, scale) {
       const art = artUri(st.icon, view) || a.ringRed; // events from before uploads: plain red ring
       spots.push(el("div", { position: "absolute", left: x, top: y, width: cell, height: cell, display: "flex", alignItems: "center",
           justifyContent: "center", transform: "rotate(" + ROT[i] + "deg)", opacity: 0.92 },
-        [img(art, { position: "absolute", left: 0, top: 0, width: cell, height: cell })]));
+        (t.disc ? [el("div", { position: "absolute", left: 0, top: 0, width: cell, height: cell, borderRadius: "50%", background: t.disc, display: "flex" }, [])] : [])
+          .concat([img(art, { position: "absolute", left: 0, top: 0, width: cell, height: cell })])));
     } else {
       spots.push(el("div", { position: "absolute", left: x, top: y, width: cell, height: cell, borderRadius: "50%",
-          border: (1.5 * s) + "px dashed " + GOLD, display: "flex", alignItems: "center", justifyContent: "center",
-          fontFamily: "Space Mono", fontWeight: 400, fontSize: Math.round(cell * 0.24), color: GOLD_DARK }, String(i + 1)));
+          border: (1.5 * s) + "px dashed " + t.slot, display: "flex", alignItems: "center", justifyContent: "center",
+          fontFamily: "Space Mono", fontWeight: 400, fontSize: Math.round(cell * 0.24), color: t.slotNum }, String(i + 1)));
     }
   }
 
-  return el("div", { width: W, height: H, display: "flex", position: "relative", background: PAPER, overflow: "hidden" }, [
-    img(a.watermark, { position: "absolute", right: -40 * s, top: -40 * s, width: H * 1.6, height: H * 1.6, opacity: 0.55 }),
+  return el("div", { width: W, height: H, display: "flex", position: "relative", background: t.bg, overflow: "hidden" }, [
+    img(a.watermark, { position: "absolute", right: -40 * s, top: -40 * s, width: H * 1.6, height: H * 1.6, opacity: t.wm }),
     photoStamp, dateWin, header
   ].concat(spots));
 }
 
-async function renderStrip(view, scale) {
+async function renderStrip(view, scale, theme) {
   const satori = (await import("satori")).default;
   const { Resvg } = require("@resvg/resvg-js");
   const s = scale || 2;
-  const svg = await satori(tree(view, s), { width: 375 * s, height: 144 * s, fonts: assets().fonts });
+  const svg = await satori(tree(view, s, theme), { width: 375 * s, height: 144 * s, fonts: assets().fonts });
   return new Resvg(svg, { fitTo: { mode: "original" } }).render().asPng();
 }
 

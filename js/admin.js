@@ -256,7 +256,7 @@
   // ---- members tracker ----
   // A page holds 8 stamps. 6 or 7 on the current page = close to a reward;
   // a full page = reward ready (until their next stamp starts a new page).
-  var view = { filter: "all", query: "" };
+  var view = { filter: "all", query: "", cardTheme: "white" };
   function progress(total) {
     var onPage = total === 0 ? 0 : ((total - 1) % 8) + 1;
     var s = { onPage: onPage, page: total === 0 ? 1 : Math.floor((total - 1) / 8) + 1, key: "none", label: "No stamps yet" };
@@ -305,8 +305,29 @@
         text: f[1] + " · " + counts[f[0]], on: { click: function () { view.filter = f[0]; renderMembers(); } } }));
     });
   }
+  // Test colours for the card picture. Preview only: members' real cards stay white.
+  var THEMES = [["white", "White (current)"], ["red", "Red Inner Circle (test)"]];
+  function renderThemeChips() {
+    var box = $("themeChips"); box.innerHTML = "";
+    THEMES.forEach(function (t) {
+      box.appendChild(el("button", { class: "chip", type: "button", "aria-pressed": view.cardTheme === t[0] ? "true" : "false",
+        text: t[1], on: { click: function () { view.cardTheme = t[0]; renderMembers(); } } }));
+    });
+  }
+  function cardPicture(m) {
+    var red = view.cardTheme === "red";
+    var pic = el("img", { class: "strip", loading: "lazy", alt: "Card picture for " + m.name + (red ? " in the red Inner Circle test colours" : ""),
+      src: "/api/photo?c=" + m.code + "&strip=" + (red ? 2 : 1) + (red ? "&theme=red" : "") + "&v=" + encodeURIComponent(String(m.pass_updated_at || m.stamps)) });
+    if (!red) return pic;
+    return el("div", { class: "mini-card red" }, [
+      el("div", { class: "mini-head" }, [el("span", { class: "mini-brand", text: "CLOCKED OUT" }), el("span", { class: "mini-tier", text: "\u2605 INNER CIRCLE" })]),
+      pic,
+      el("div", { class: "mini-fields" }, [el("span", { text: (m.full_name || m.name) }), el("span", { class: "mono", text: m.no })])
+    ]);
+  }
   function renderMembers() {
     var tb = $("memberRows"); tb.innerHTML = "";
+    renderThemeChips();
     var counts = { all: 0, close: 0, ready: 0, none: 0, nophoto: 0, nofact: 0, notsent: 0 }, stamps = 0;
     var rows = data.members.map(function (m) {
       var p = progress(m.stamps);
@@ -351,7 +372,7 @@
         el("td", { class: "wants", text: m.wants || "Not shared yet" }),
         el("td", {}, [el("div", { class: "prog" }, [el("span", { class: "mono", text: p.onPage + "/8" + (p.page > 1 ? " · page " + p.page : "") }), bar])]),
         el("td", {}, [el("span", { class: "status " + p.key, text: p.label })]),
-        el("td", {}, [el("img", { class: "strip", loading: "lazy", alt: "Card picture for " + m.name, src: "/api/photo?c=" + m.code + "&strip=1&v=" + encodeURIComponent(String(m.pass_updated_at || m.stamps)) })]),
+        el("td", {}, [cardPicture(m)]),
         el("td", {}, [el("div", { class: "row-actions" }, [
           el("div", { class: "links" }, [
             el("button", { class: "mini-btn", type: "button", text: "Edit", on: { click: function () { editMember(m); } } }),

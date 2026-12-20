@@ -19,7 +19,8 @@ module.exports = async (req, res) => {
     if (!m) { res.statusCode = 404; return res.end(); }
     if (req.query.strip) {
       const scale = Math.min(3, Math.max(1, parseInt(req.query.strip, 10) || 2));
-      const png = await renderStrip(await passportView(m), scale);
+      // ?theme=red: test colours for the dashboard preview; real cards stay white.
+      const png = await renderStrip(await passportView(m), scale, req.query.theme === "red" ? "red" : undefined);
       res.setHeader("Content-Type", "image/png");
       res.setHeader("Cache-Control", "no-store");
       return res.end(png);

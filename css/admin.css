@@ -107,3 +107,14 @@
 .mini-btn.send.sent { background: transparent; color: #1F7A4D; }
 .row-actions small.sent-note { display: block; color: #1F7A4D; font-family: "Space Mono", monospace; font-size: 11px; font-weight: 700; }
 .row-actions small.muted { display: block; color: var(--muted); font-size: 11px; }
+
+/* Card picture colour test (dashboard preview only) */
+.theme-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 4px 0 14px; }
+.theme-l { font-family: "Space Mono", monospace; font-size: 11px; letter-spacing: 1px; color: var(--muted, #6B6258); }
+.mini-card { width: 240px; border-radius: 10px; overflow: hidden; }
+.mini-card.red { background: #B4281E; color: #FBF9F4; box-shadow: 0 6px 16px rgba(22,18,15,.2); }
+.mini-card .mini-head, .mini-card .mini-fields { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 10px; font-size: 11px; }
+.mini-card .mini-brand { font-weight: 700; letter-spacing: 1px; }
+.mini-card .mini-tier { font-weight: 700; color: #F3D9A0; }
+.mini-card .mini-fields { padding-bottom: 9px; }
+.table td .mini-card img.strip { width: 100%; border-radius: 0; }
