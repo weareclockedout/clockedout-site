@@ -65,6 +65,15 @@ function cardName(full) {
   const short = w.length > 1 ? first + " " + w[w.length - 1].charAt(0).toUpperCase() + "." : first;
   return short.slice(0, 30);
 }
+// For the dashboard's list of clashes: is the member who has the number now the
+// person the sheet sent? Same WhatsApp, or the same name give or take a small
+// spelling change ("Alhadiya" / "Alhadiyah").
+function looksSame(m, s) {
+  if (m.whatsapp && s.whatsapp && m.whatsapp === s.whatsapp) return true;
+  const a = String(m.full_name || m.name || "").toLowerCase().replace(/[^a-z\u0600-\u06ff]/g, "");
+  const b = String(s.name || "").toLowerCase().replace(/[^a-z\u0600-\u06ff]/g, "");
+  return !!a && !!b && (a === b || (Math.min(a.length, b.length) >= 6 && (a.startsWith(b) || b.startsWith(a))));
+}
 const sameName = (a, b) => String(a || "").trim().toLowerCase().replace(/\s+/g, " ") === String(b || "").trim().toLowerCase().replace(/\s+/g, " ");
 
 // The public site. Links that go to members (card links, public pages) always
@@ -128,7 +137,7 @@ module.exports = async (req, res) => {
           results.push({ number, status: filled ? "filled" : "same" });
         } else {
           const why = U.memberNo(number) + " already belongs to " + (ex.full_name || ex.name);
-          skipped.push({ number, name: full, why });
+          skipped.push({ number, name: full, whatsapp: f.whatsapp, why });
           results.push({ number, status: "clash", why });
         }
       }
@@ -168,7 +177,7 @@ module.exports = async (req, res) => {
         if (seen.has(s.number)) return;
         seen.add(s.number);
         const now = byNumber.get(Number(s.number));
-        if (now && sameName(now.full_name, s.name)) return;
+        if (now && looksSame(now, s)) return;
         sheetSync.skipped.push(Object.assign({}, s, { why: now
           ? U.memberNo(s.number) + " already belongs to " + (now.full_name || now.name) + ". Fix the number in the sheet or here"
           : U.memberNo(s.number) + " is free now, so the sheet adds them on its next check (within a minute)" }));

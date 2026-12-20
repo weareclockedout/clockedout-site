@@ -229,6 +229,10 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   r = await S({ key: ovSync.key, rows: [{ number: "7", full_name: "Someone Else", whatsapp: "+966500000077", wants: "", clocked_in: "" }] });
   ovS = JSON.parse((await A({ action: "overview" })).body);
   ok(JSON.parse(r.body).results[0].status === "added" && ovS.sheetSync.skipped.length === 0, "a retried row goes in and the clash disappears from the dashboard");
+  const se = ovS.members.find((m) => m.number === 7);
+  await A({ action: "member.update", id: se.id, name: se.name, full_name: "Someone Elsee" });
+  ovS = JSON.parse((await A({ action: "overview" })).body);
+  ok(ovS.sheetSync.skipped.length === 0, "a small spelling change on the dashboard doesn't bring the clash back");
   await A({ action: "member.delete", id: ovS.members.find((m) => m.number === 7).id });
   await A({ action: "member.update", id: lama7.id, name: lama7.name, full_name: lama7.full_name || "", number: 7 });
   ovS = JSON.parse((await A({ action: "overview" })).body);
