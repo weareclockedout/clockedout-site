@@ -354,5 +354,119 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   const vj = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "../vercel.json"), "utf8"));
   ok((vj.redirects || []).some((x) => x.source === "/admin" && /app\.weareclockedout\.com\/admin/.test(x.destination)), "weareclockedout.com/admin sends you to app.weareclockedout.com/admin");
 
+  // ---- Tiers, RSVPs, visas and invite links (2026-12-20) ----
+  const visaApi = require("../api/visa");
+  const dbq2 = async (t, p) => (await pg.query(t, p || [])).rows;
+  r = await A({ action: "member.create", name: "Nour K.", full_name: "Nour Khalid", number: 120, clocked_in: "2027-01-10", whatsapp: "+966500000120" });
+  ok(r.status === 200, "a member who joined after the cut-off is created");
+  let ovT = JSON.parse((await A({ action: "overview" })).body);
+  const nour = ovT.members.find((m) => m.number === 120), fz = ovT.members.find((m) => m.number === 1);
+  ok(fz.tier === "inner" && nour.tier === "member", "tiers: signed up by 6 Jan = Inner Circle, after = Member");
+  r = await A({ action: "event.create", name: "Launch Night", icon: "LABRAT", place: "Jeddah", capacity: 40, visas_on: true,
+    starts_at: new Date(Date.now() + 2 * 3600e3).toISOString(), ends_at: new Date(Date.now() + 5 * 3600e3).toISOString() });
+  ok(r.status === 200, "event with capacity and visas created");
+  ovT = JSON.parse((await A({ action: "overview" })).body);
+  const launch = ovT.events.find((e) => e.name === "Launch Night");
+  ok(launch.capacity === 40 && launch.visas_on && launch.rsvp_open && launch.going === 0, "event keeps capacity, visas on, RSVPs on");
+
+  const P = (m, body) => call(pass, "POST", "/pass/" + m.secret + "?secret=" + m.secret, { body });
+  const G = async (m) => (await call(pass, "GET", "/pass/" + m.secret + "?secret=" + m.secret)).body;
+  let page = await G(fz);
+  ok(/★ INNER CIRCLE/.test(page) && /COMING UP/.test(page) && /LAUNCH NIGHT/.test(page) && /I’m in/.test(page) && /VISAS LEFT · 6 \/ 6/.test(page), "Inner Circle card page: tier, Coming up, I'm in, 6 visas");
+  ok(/>MEMBER</.test(await G(nour)) && /VISAS LEFT · 3 \/ 3/.test(await G(nour)), "Member card page: tier and 3 visas");
+  r = await P(fz, { do: "rsvp", event_id: String(launch.id), going: "1" });
+  ok(r.status === 303 && /m=in/.test(r.headers.location), "tapping I'm in saves the RSVP");
+  ok(/YOU’RE IN/.test(await G(fz)), "card page shows You're in");
+  await P(nour, { do: "rsvp", event_id: String(launch.id), going: "0" });
+
+  r = await P(fz, { do: "visa", event_id: String(launch.id), guest_name: "Sara", guest_whatsapp: "0551234567" });
+  ok(/m=asked/.test(r.headers.location), "Faisal asks for a visa for Sara (waiting for approval)");
+  r = await P(fz, { do: "visa", event_id: String(launch.id), guest_name: "Sara", guest_whatsapp: "+966551234567" });
+  ok(/e=/.test(r.headers.location) && /already/.test(decodeURIComponent(r.headers.location)), "the same guest can't get two visas for one event");
+  r = await P(fz, { do: "visa", event_id: String(launch.id), guest_name: "Nour", guest_whatsapp: "+966500000120" });
+  ok(/member/.test(decodeURIComponent(r.headers.location)), "a member's number can't get a visa");
+  for (const n of [1, 2, 3]) await P(nour, { do: "visa", event_id: String(launch.id), guest_name: "Guest" + n, guest_whatsapp: "+96655000000" + n });
+  r = await P(nour, { do: "visa", event_id: String(launch.id), guest_name: "Guest4", guest_whatsapp: "+966550000004" });
+  ok(/e=/.test(r.headers.location), "a Member can't ask for a 4th visa this quarter");
+  ok(/Waiting for approval/.test(await G(fz)), "card page shows Waiting for approval");
+
+  ovT = JSON.parse((await A({ action: "overview" })).body);
+  let waiting = ovT.visas.filter((v) => v.state === "waiting");
+  ok(waiting.length === 4 && ovT.visaMode === "approve", "dashboard lists 4 visas waiting, approve mode");
+  const saraV = waiting.find((v) => v.guest_name === "Sara");
+  ok(saraV.code === "V-0001-1" && saraV.allowance.total === 6, "visa numbers carry the sponsor's number (V-0001-1)");
+  r = await A({ action: "visa.decide", id: saraV.id, approve: true });
+  ok(r.status === 200, "founder approves Sara's visa");
+  r = await A({ action: "visa.decide", id: saraV.id, approve: false });
+  ok(r.status === 400, "a decided visa can't be decided again");
+  const g1 = waiting.find((v) => v.guest_name === "Guest1");
+  await A({ action: "visa.decide", id: g1.id, approve: false });
+  ok(/Not this time/.test(await G(nour)), "a declined visa shows Not this time");
+  ok(/VISAS LEFT · 3 \/ 3/.test(await G(nour)), "a declined visa doesn't count toward the member's visas");
+  page = await G(fz);
+  ok(/Send Sara the visa/.test(page) && /wa\.me\/966551234567/.test(page), "approved visa: Send Sara the visa on WhatsApp");
+
+  const V = (token, method, body) => call(visaApi, method || "GET", "/v/" + token + "?token=" + token, { body });
+  r = await V(saraV.token);
+  ok(r.status === 200 && /VISA · SINGLE ENTRY/.test(r.body) && /SARA/.test(r.body) && /I agree/.test(r.body) && !/<svg/.test(r.body), "visa page: green visa, consent first, no QR yet");
+  r = await V(saraV.token, "POST", { consent: "on" });
+  ok(r.status === 303, "guest ticks consent");
+  r = await V(saraV.token);
+  ok(/<svg/.test(r.body) && /GUEST OF FAISAL N\./.test(r.body), "visa page now shows the QR code");
+  fs.writeFileSync("/tmp/visa-page.html", r.body);
+  r = await V(g1.token);
+  ok(/NOT READY/.test(r.body), "a declined visa's page says it wasn't issued");
+
+  const vl = JSON.parse((await H({ action: "lookup", ref: "https://test.local/v/" + saraV.token, event_id: launch.id })).body);
+  ok(vl.visa && vl.visa.state === "valid" && !vl.visa.wrong_event && vl.visa.consent, "scanner reads the visa QR: valid tonight");
+  const vw = JSON.parse((await H({ action: "lookup", ref: "V-1-1", event_id: st.events[0].id })).body);
+  ok(vw.visa && vw.visa.wrong_event, "typed visa number works; flags a visa for another event");
+  r = await H({ action: "visa.checkin", id: vl.visa.id });
+  ok(r.status === 200, "host lets Sara in");
+  r = await H({ action: "visa.checkin", id: vl.visa.id });
+  ok(r.status === 400, "the visa can't be used twice");
+  ok(JSON.parse((await H({ action: "lookup", ref: "V-0001-1", event_id: launch.id })).body).visa.state === "used", "scanner now shows the visa as used");
+  ok(/USED · CHECKED IN/.test((await V(saraV.token)).body), "guest's visa page shows Used");
+  ok(JSON.parse((await H({ action: "lookup", ref: "CO-0001", event_id: launch.id })).body).member.tier === "inner", "member scan includes their tier");
+
+  ovT = JSON.parse((await A({ action: "overview" })).body);
+  const l2 = ovT.events.find((e) => e.name === "Launch Night");
+  ok(l2.going === 1 && l2.not_going === 1 && l2.guests === 1 && l2.guests_in === 1 && l2.guests_waiting === 2, "head count: 1 member, 1 can't, 1 guest (checked in), 2 visas waiting");
+  const gl = JSON.parse((await A({ action: "event.guests", id: launch.id })).body);
+  ok(gl.rsvps.length === 2 && gl.visas.length === 3, "Who's coming lists members and visa guests");
+  r = await A({ action: "event.settings", id: launch.id, capacity: "60", visas_on: false, rsvp_open: true });
+  ok(r.status === 200, "event settings saved");
+  ok(!/BRING A GUEST/.test(await G(fz)), "visas switched off: no Bring a guest on the card page");
+  await A({ action: "event.settings", id: launch.id, capacity: "60", visas_on: true, rsvp_open: true });
+
+  await A({ action: "visa.mode", mode: "auto" });
+  r = await P(fz, { do: "visa", event_id: String(launch.id), guest_name: "Omar", guest_whatsapp: "+966550000099" });
+  ok(/m=approved/.test(r.headers.location), "Just tell me mode: a visa is approved straight away");
+  await A({ action: "visa.mode", mode: "approve" });
+
+  // Invite links
+  r = await A({ action: "invite.create", first_name: "Rana", days: 7 });
+  const inv = JSON.parse(r.body).invite;
+  ok(r.status === 200 && /\/join\//.test(inv.link) && inv.state === "open", "invite link made");
+  const J = (token, method, body) => call(visaApi, method || "GET", "/join/" + token + "?join=1&token=" + token, { body });
+  r = await J(inv.token);
+  ok(r.status === 200 && /HI RANA/.test(r.body) && /TEST SITE/.test(r.body), "invite page greets Rana (test site: nothing sent to the sheet)");
+  r = await J(inv.token, "POST", { fullName: "Rana Saleh", whatsapp: "0551112222", email: "nope" });
+  ok(/Add an email/.test(r.body), "invite form checks the email");
+  r = await J(inv.token, "POST", { fullName: "Rana Saleh", whatsapp: "0551112222", email: "rana@example.com", consent: "on" });
+  ok(/YOU’RE IN/.test(r.body), "Rana joins through her invite");
+  r = await J(inv.token);
+  ok(/ALREADY IN/.test(r.body), "the invite only works once");
+  ok((await A({ action: "invite.revoke", id: inv.id })).status === 400, "a used invite can't be switched off");
+  const inv2 = JSON.parse((await A({ action: "invite.create", first_name: "Late", days: 1 })).body).invite;
+  await dbq2("update invites set expires_at = now() - interval '1 hour' where id = $1", [inv2.id]);
+  ok(/EXPIRED/.test((await J(inv2.token)).body), "an expired invite stops working");
+  const inv3 = JSON.parse((await A({ action: "invite.create", first_name: "Off", days: 7 })).body).invite;
+  await A({ action: "invite.revoke", id: inv3.id });
+  ok(/SWITCHED OFF/.test((await J(inv3.token)).body), "a switched-off invite stops working");
+  ovT = JSON.parse((await A({ action: "overview" })).body);
+  ok(ovT.invites.find((i) => i.first_name === "Rana").state === "used", "dashboard shows Rana's invite as Joined");
+  fs.writeFileSync("/tmp/card-page.html", await G(fz));
+
   console.log("\nAll passport checks passed.");
 })().catch((e) => { console.error(e); process.exit(1); });

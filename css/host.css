@@ -13,3 +13,21 @@
 .result-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .msg.ok { background: #E3EBD0; color: #2F3D12; font-weight: 700; }
 .linkish { align-self: center; background: none; border: 0; color: var(--muted); text-decoration: underline; font: 14px Archivo, Arial, sans-serif; min-height: 44px; cursor: pointer; }
+/* Result screens: member = black + gold tick, valid visa = green, used/expired = grey. */
+.result-mark { display: none; }
+.result-kind { display: none; margin: 0; font: 700 12px "Space Mono", monospace; letter-spacing: 1.2px; }
+.result.member, .result.visa-ok, .result.visa-bad { padding: 22px 18px; }
+.result.member .result-mark, .result.visa-ok .result-mark, .result.visa-bad .result-mark { display: flex; align-self: center; width: 72px; height: 72px; border-radius: 50%; align-items: center; justify-content: center; font: 700 40px Archivo, Arial, sans-serif; }
+.result.member .result-kind, .result.visa-ok .result-kind, .result.visa-bad .result-kind { display: block; text-align: center; }
+.result.member { background: var(--night); color: var(--card); }
+.result.member .result-mark { border: 3px solid #E9C46A; color: #E9C46A; }
+.result.member .result-kind { color: #E9C46A; }
+.result.member .label { color: #CFC6B8; }
+.result.member .btn { border-color: var(--card); color: var(--card); }
+.result.member .btn.primary { background: var(--red); border-color: var(--red); }
+.result.visa-ok { background: #A9BF5B; color: var(--night); }
+.result.visa-ok .result-mark { background: var(--night); color: #A9BF5B; }
+.result.visa-ok .label { color: #2E3610; }
+.result.visa-ok .btn.primary { background: var(--night); border-color: var(--night); color: #A9BF5B; }
+.result.visa-bad { background: #C9C5BC; color: var(--night); }
+.result.visa-bad .result-mark { background: #6B665E; color: #F1EBDF; }

@@ -27,10 +27,14 @@ window.CLOCKED_OUT = {
 
     // Where the Inner Circle form sends its answers (JSON).
     // Leave empty and the form shows "Inner Circle opens soon" instead.
-    // The Inner Circle form closes at 00:00 Jeddah time on this date, so
-    // the last day to sign up is the day before (6 Jan). After that the
-    // form shows the "registration is closed" note and the Join button goes.
-    REGISTRATION_CLOSES: "2027-01-07",
+    // Inner Circle closes at 00:00 Jeddah time on this date (last day 6 Jan).
+    // From then the form takes Members: same form, the "membersRound" copy below.
+    INNER_CIRCLE_CLOSES: "2027-01-07",
+    // The website form closes at 00:00 Jeddah time on this date, so the last
+    // moment to sign up is 11:59pm on Thu 14 Jan. After that the form shows
+    // the "membership is by invite" note and the Join button goes. People then
+    // join through one-time invite links made in the dashboard.
+    REGISTRATION_CLOSES: "2027-01-15",
 
     REGISTRATION_ENDPOINT: "https://script.google.com/macros/s/AKfycbz2QDq7_JSNAd7JW1UklbUXU7wzY8RSncKTWFyHa96YUVl7I4p3iIYqArjZO8VgYqA/exec",
 
@@ -199,6 +203,18 @@ window.CLOCKED_OUT = {
 
     monitor: {
       wakeLine: "Log off. Show face."
+    },
+
+    // From 7 Jan (INNER_CIRCLE_CLOSES) these replace the matching innerCircle lines.
+    membersRound: {
+      windowTitle: "JOIN_CLOCKED_OUT.EXE",
+      heading: "Join Clocked Out",
+      intro: "Inner Circle is closed. Members get the same red passport. Sign-ups close Thu 14 Jan.", // [DRAFT]
+      successStampLabel: "MEMBER",
+      joinButton: "Join Clocked Out",
+      joinButtonShort: "Join",
+      closedAfterNotice: "Membership is by invite now.", // shown after REGISTRATION_CLOSES
+      closedAfterSub: "Know a member? Ask them to introduce you. Invites arrive as a personal link." // [DRAFT]
     },
 
     // Section 9 of the brief. [DRAFT: fields to confirm with the registration sheet]

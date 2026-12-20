@@ -124,12 +124,50 @@
     show("rStatus", true);
   }
 
+  // How the result looks: members get black with a gold tick and their tier,
+  // a valid visa gets green with a tick, a used or expired visa grey with a cross.
+  function look(kind, mark, label) {
+    $("result").className = "result" + (kind ? " " + kind : "");
+    $("rMark").textContent = mark || "";
+    $("rKind").textContent = label || "";
+    show("inBtn", false);
+  }
+  function showVisa(v) {
+    state.member = null; state.visa = v;
+    show("addBtn", false);
+    $("rPhoto").innerHTML = ""; $("rPhoto").textContent = v.guest.charAt(0).toUpperCase();
+    $("rName").textContent = v.guest.toUpperCase();
+    $("rMeta").textContent = "GUEST OF " + v.sponsor.toUpperCase() + " · " + v.sponsor_no + " · " + v.code;
+    show("result", true);
+    var good = v.state === "valid" && !v.wrong_event;
+    if (good) {
+      look("visa-ok", "\u2713", "VISA · SINGLE ENTRY · VALID TONIGHT");
+      show("inBtn", true); $("inBtn").disabled = false;
+      alertMsg(v.consent ? "Let them in, then tap the button so the visa can't be used again. Guests pay the normal price." : "They haven't ticked the consent box on their visa yet. Ask them to open it and tick it.", "");
+    } else {
+      look("visa-bad", "\u2715", "VISA · " + (v.state === "used" ? "ALREADY USED" : v.wrong_event ? "FOR ANOTHER EVENT" : v.state === "expired" ? "EXPIRED" : "NOT VALID"));
+      alertMsg(v.state === "used" ? "This visa was already used." : v.wrong_event ? "This visa is for " + v.event + ", not tonight's event." : v.state === "waiting" ? "This visa hasn't been approved yet." : "This visa can't be used.", "error");
+    }
+    if (navigator.vibrate) navigator.vibrate(good ? 60 : [80, 60, 80]);
+  }
+  $("inBtn").addEventListener("click", function () {
+    if (!state.visa) return;
+    $("inBtn").disabled = true;
+    api("visa.checkin", { id: state.visa.id }).then(function (j) {
+      if (j.ok) { show("inBtn", false); alertMsg("Checked in. Welcome " + state.visa.guest + ".", "ok"); }
+      else { $("inBtn").disabled = false; alertMsg(j.error || "That didn't save. Try again.", "error"); if (j.state === "used") show("inBtn", false); }
+    });
+  });
+
   function lookup(ref) {
     var eventId = $("eventSel").value;
     api("lookup", { ref: ref, event_id: eventId }).then(function (j) {
-      if (!j.member) { state.member = null; $("rName").textContent = ""; $("rMeta").textContent = ""; $("rPhoto").innerHTML = ""; show("addBtn", false); alertMsg(j.error || "No member found.", "error"); return; }
+      if (j.visa) { showVisa(j.visa); return; }
+      state.visa = null;
+      if (!j.member) { look("visa-bad", "\u2715", ""); state.member = null; $("rName").textContent = ""; $("rMeta").textContent = ""; $("rPhoto").innerHTML = ""; show("addBtn", false); alertMsg(j.error || "No member found.", "error"); return; }
       state.member = j.member;
       var m = j.member;
+      look("member", "\u2713", m.tier === "inner" ? "\u2605 INNER CIRCLE" : "MEMBER");
       $("rName").textContent = m.name.toUpperCase();
       $("rMeta").textContent = m.no + " · " + m.total + (m.total === 1 ? " STAMP" : " STAMPS");
       $("rPhoto").innerHTML = "";
@@ -161,7 +199,7 @@
   });
 
   $("nextBtn").addEventListener("click", function () {
-    state.member = null;
+    state.member = null; state.visa = null; look("", "", "");
     show("result", false);
     $("manual").value = "";
   });

@@ -50,7 +50,7 @@ function passJson(view, opts) {
     storeCard: {
       headerFields: [pageField],
       secondaryFields: [
-        { key: "member", label: "MEMBER", value: m.name },
+        { key: "member", label: require("./club").tierOf(m) === "inner" ? "★ INNER CIRCLE" : "MEMBER", value: m.name },
         { key: "number", label: "MEMBER NO.", value: view.number },
         { key: "total", label: "ALL STAMPS", value: view.total, textAlignment: "PKTextAlignmentRight" }
       ],

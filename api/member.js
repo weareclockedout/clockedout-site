@@ -6,6 +6,7 @@ const U = require("./_lib/util");
 const { memberByRef, passportView } = require("./_lib/passport");
 const { stampImageUrl } = require("./_lib/icons");
 const { page, topbar, photoStamp, send } = require("./_lib/page");
+const C = require("./_lib/club");
 
 const SOCIAL = {
   instagram: ["Instagram", (h) => "https://instagram.com/" + encodeURIComponent(h)],
@@ -46,7 +47,7 @@ module.exports = async (req, res) => {
     }
 
     let html = topbar("MEMBER") + photoStamp(m, v.dateWindow) +
-      '<div class="who"><h1>' + U.esc(m.name.toUpperCase()) + '</h1><p class="label">' + v.number + " · CLOCKED IN " + U.stampDate(m.clocked_in) + "</p></div>" +
+      '<div class="who"><h1>' + U.esc(m.name.toUpperCase()) + '</h1><p class="label">' + v.number + " · " + (C.tierOf(m) === "inner" ? "★ INNER CIRCLE" : "MEMBER") + " · CLOCKED IN " + U.stampDate(m.clocked_in) + "</p></div>" +
       '<div class="stats"><div class="stat"><span class="label">STAMPS</span><b>' + v.total + '</b></div><div class="stat"><span class="label">PASSPORT</span><b>PAGE ' + v.page + "</b></div></div>";
 
     if (isMe) html += '<p class="msg">This is your page. <a href="/pass/' + U.esc(m.secret) + '">Edit what you share</a></p>';

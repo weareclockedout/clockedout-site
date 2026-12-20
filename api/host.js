@@ -4,6 +4,25 @@ const { q, one } = require("./_lib/db");
 const U = require("./_lib/util");
 const { memberByRef } = require("./_lib/passport");
 const { addStamp } = require("./_lib/stamping");
+const C = require("./_lib/club");
+
+// A visa from its QR code (…/v/TOKEN) or its number typed in (V-0003-1).
+async function findVisa(ref) {
+  const s = String(ref || "").trim();
+  const t = s.match(/\/v\/([a-z0-9]{12,40})/i);
+  const code = s.match(/^V-?(\d{1,6})-(\d{1,4})$/i);
+  if (!t && !code) return undefined;
+  const sql = "select v.*, e.name as event_name, e.starts_at, e.ends_at, m.name as sponsor_name, m.number as sponsor_number " +
+    "from visas v join events e on e.id = v.event_id join members m on m.id = v.sponsor_id where ";
+  if (t) return one(sql + "v.token = $1", [t[1]]);
+  return one(sql + "v.code = $1", ["V-" + code[1].padStart(4, "0") + "-" + parseInt(code[2], 10)]);
+}
+function visaOut(v, eventId) {
+  const state = C.visaState(v);
+  return { id: v.id, code: v.code, guest: v.guest_name, sponsor: v.sponsor_name, sponsor_no: U.memberNo(v.sponsor_number),
+    event: v.event_name, event_id: v.event_id, state, consent: Boolean(v.consent_at), used_at: v.used_at,
+    wrong_event: Boolean(eventId) && v.event_id !== eventId };
+}
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -43,6 +62,9 @@ module.exports = async (req, res) => {
     }
 
     if (action === "lookup") {
+      const visa = await findVisa(b.ref);
+      if (visa === null) return U.json(res, 404, { error: "No visa with that code." });
+      if (visa) return U.json(res, 200, { visa: visaOut(visa, parseInt(b.event_id, 10) || 0) });
       const m = await memberByRef(b.ref);
       if (!m) return U.json(res, 404, { error: "No member with that code." });
       const eventId = parseInt(b.event_id, 10);
@@ -51,7 +73,7 @@ module.exports = async (req, res) => {
         one("select 1 as x from stamps where member_id = $1 and event_id = $2", [m.id, eventId || 0])
       ]);
       return U.json(res, 200, {
-        member: { id: m.id, name: m.name, no: U.memberNo(m.number), photo: m.photo ? "/api/photo?c=" + m.code + "&v=" + new Date(m.pass_updated_at).getTime() : null, total: tot.n },
+        member: { id: m.id, name: m.name, no: U.memberNo(m.number), tier: C.tierOf(m), photo: m.photo ? "/api/photo?c=" + m.code + "&v=" + new Date(m.pass_updated_at).getTime() : null, total: tot.n },
         already: Boolean(has)
       });
     }
@@ -62,6 +84,19 @@ module.exports = async (req, res) => {
       if (!ev) return U.json(res, 400, { error: "This event isn't open for stamps right now." });
       const r = await addStamp(parseInt(b.member_id, 10), ev.id, host.id);
       return U.json(res, 200, r);
+    }
+
+    // Let a visa guest in: the visa is used and can't be scanned again.
+    if (action === "visa.checkin") {
+      const v = await one("select v.*, e.ends_at from visas v join events e on e.id = v.event_id where v.id = $1", [parseInt(b.id, 10)]);
+      if (!v) return U.json(res, 404, { error: "That visa doesn't exist any more." });
+      const st = C.visaState(v);
+      if (st !== "valid") return U.json(res, 400, { error: st === "used" ? "This visa was already used." : "This visa isn't valid.", state: st });
+      const open = await one("select 1 from events where id = $1 and starts_at - interval '3 hours' <= now() and ends_at + interval '3 hours' >= now()", [v.event_id]);
+      if (!open) return U.json(res, 400, { error: "This visa's event isn't open yet. Visas work from 3 hours before the event starts." });
+      const row = await one("update visas set used_at = now(), used_host_id = $2 where id = $1 and used_at is null returning used_at", [v.id, host.id]);
+      if (!row) return U.json(res, 400, { error: "This visa was already used.", state: "used" });
+      return U.json(res, 200, { ok: true, used_at: row.used_at });
     }
 
     return U.json(res, 400, { error: "Unknown action" });

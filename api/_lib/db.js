@@ -83,6 +83,46 @@ alter table members add column if not exists whatsapp text;
 alter table members add column if not exists wants text;
 alter table members add column if not exists weird_fact text;
 alter table members add column if not exists card_sent_at timestamptz;
+alter table events add column if not exists rsvp_open boolean not null default true;
+alter table events add column if not exists visas_on boolean not null default false;
+alter table events add column if not exists capacity integer;
+create table if not exists settings (
+  key text primary key,
+  value text
+);
+create table if not exists rsvps (
+  member_id integer not null references members(id) on delete cascade,
+  event_id integer not null references events(id) on delete cascade,
+  going boolean not null,
+  updated_at timestamptz not null default now(),
+  primary key (member_id, event_id)
+);
+create table if not exists visas (
+  id serial primary key,
+  code text unique not null,
+  token text unique not null,
+  sponsor_id integer not null references members(id) on delete cascade,
+  event_id integer not null references events(id) on delete cascade,
+  guest_name text not null,
+  guest_whatsapp text,
+  status text not null default 'waiting',
+  consent_at timestamptz,
+  decided_at timestamptz,
+  used_at timestamptz,
+  used_host_id integer references hosts(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create table if not exists invites (
+  id serial primary key,
+  token text unique not null,
+  first_name text not null,
+  expires_at timestamptz not null,
+  revoked boolean not null default false,
+  used_at timestamptz,
+  member_number integer,
+  joined_name text,
+  created_at timestamptz not null default now()
+);
 `;
 
 let driver = null;   // async (text, params) => rows

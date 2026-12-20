@@ -118,3 +118,26 @@
 .mini-card .mini-tier { font-weight: 700; color: #F3D9A0; }
 .mini-card .mini-fields { padding-bottom: 9px; }
 .table td .mini-card img.strip { width: 100%; border-radius: 0; }
+
+/* ---- tiers, head counts, visas, invites (2026-12-20) ---- */
+.tier { display: block; width: max-content; margin-top: 4px; padding: 2px 6px; border-radius: 999px; font: 700 10px "Space Mono", monospace; letter-spacing: .5px; }
+.tier.inner { background: var(--red); color: #E9C46A; }
+.tier.member { background: rgba(180,40,30,.12); color: var(--red); }
+.checks { gap: 0; }
+.ev-li { flex-wrap: wrap; }
+.hc { flex: 1 1 220px; display: flex; flex-direction: column; gap: 4px; min-width: 200px; }
+.hc-top { display: flex; align-items: baseline; gap: 6px; }
+.hc-num { font: 400 26px Anton, Impact, sans-serif; line-height: 1; }
+.hc-of { font: 700 12px "Space Mono", monospace; color: var(--muted); }
+.hc-bar { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: rgba(22,18,15,.1); }
+.hc-members { background: var(--red); }
+.hc-guests { background: #A9BF5B; }
+.hc-flags { font-family: "Space Mono", monospace; font-size: 11px; color: var(--muted); }
+.sub { margin: 8px 0 0; font: 700 13px "Space Mono", monospace; letter-spacing: 1px; }
+.visa-li { align-items: flex-start; }
+.mini-btn.approve { background: #A9BF5B; border-color: #A9BF5B; color: var(--night); }
+.vstate { padding: 3px 8px; border-radius: 999px; background: rgba(22,18,15,.08); font: 700 11px "Space Mono", monospace; white-space: nowrap; }
+.vstate.valid, .vstate.used { background: #E3EBD0; color: #2F3D12; }
+.vstate.waiting, .vstate.open { background: var(--sticky); color: var(--gold-dark); }
+.vstate.rejected, .vstate.lapsed, .vstate.revoked, .vstate.expired { color: var(--muted); }
+#guestBody { display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow: auto; }

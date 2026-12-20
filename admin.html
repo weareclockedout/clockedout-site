@@ -59,6 +59,11 @@
           <div class="field"><label for="evDate">DATE</label><input class="input" id="evDate" type="date" required></div>
           <div class="field"><label for="evStart">STARTS</label><input class="input" id="evStart" type="time" required value="19:00"></div>
           <div class="field"><label for="evEnd">ENDS</label><input class="input" id="evEnd" type="time" required value="22:00"></div>
+          <div class="field"><label for="evCap">CAPACITY (OPTIONAL)</label><input class="input" id="evCap" type="number" min="1" max="5000" inputmode="numeric" placeholder="e.g. 40"></div>
+          <div class="field span2 checks">
+            <label class="check"><input type="checkbox" id="evRsvp" checked> Members can tap “I’m in” on their card page</label>
+            <label class="check"><input type="checkbox" id="evVisas"> Visas allowed (members can bring a guest)</label>
+          </div>
           <div class="field span2">
             <div class="row-between"><span class="pick-label" id="pickLabel">STAMP · <b id="pickName">Lab Rat</b></span></div>
             <input type="hidden" id="evIcon" value="">
@@ -98,6 +103,43 @@
         <ul class="list" id="hostList"></ul>
       </section>
     </div>
+
+    <section class="panel" id="visaPanel">
+      <div class="row-between"><h2>VISAS</h2><span class="hint" id="visaCount"></span></div>
+      <p class="hint">A visa lets a member bring one guest to one event. Inner Circle: <b>6</b> a quarter. Members: <b>3</b>. Only approved visas count. Members ask from their card page, for events with visas switched on.</p>
+      <div class="theme-row">
+        <span class="theme-l">WHEN A MEMBER ASKS FOR A VISA</span>
+        <div class="chips" role="group" aria-label="When a member asks for a visa" id="visaModeChips"></div>
+      </div>
+      <h3 class="sub">WAITING FOR YOU</h3>
+      <ul class="list" id="visaWaiting"></ul>
+      <details class="sync-setup"><summary id="visaAllSum">All visas</summary><ul class="list" id="visaAll"></ul></details>
+    </section>
+
+    <section class="panel" id="invitePanel">
+      <h2>INVITE LINKS</h2>
+      <p class="hint" id="inviteHint">After the website sign-up closes (11:59pm, Thu 14 Jan), people join only through a link you send them. Each link is for one person, works once and expires.</p>
+      <form id="inviteForm" class="grid3">
+        <div class="field"><label for="invName">THEIR FIRST NAME</label><input class="input" id="invName" maxlength="40" required placeholder="Sara"></div>
+        <div class="field"><label for="invDays">LINK WORKS FOR</label><select class="input" id="invDays"><option value="3">3 days</option><option value="7" selected>7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></div>
+        <div class="field"><span class="pick-label">&nbsp;</span><button class="btn primary" type="submit">Make invite link</button></div>
+      </form>
+      <ul class="list" id="inviteList"></ul>
+    </section>
+
+    <dialog id="guestDialog" class="upload-dialog" aria-labelledby="guestTitle"><div class="upload-box">
+      <h3 id="guestTitle">WHO’S COMING</h3>
+      <div id="guestBody"></div>
+      <div class="actions"><button class="btn" type="button" id="guestClose">Close</button></div>
+    </div></dialog>
+    <dialog id="evSetDialog" class="upload-dialog" aria-labelledby="evSetTitle"><form class="upload-box" id="evSetForm">
+      <h3 id="evSetTitle">EVENT SETTINGS</h3>
+      <input type="hidden" id="esId">
+      <div class="field"><label for="esCap">CAPACITY (LEAVE EMPTY FOR NO LIMIT)</label><input class="input" id="esCap" type="number" min="1" max="5000" inputmode="numeric"></div>
+      <label class="check"><input type="checkbox" id="esRsvp"> Members can tap “I’m in”</label>
+      <label class="check"><input type="checkbox" id="esVisas"> Visas allowed</label>
+      <div class="actions"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" id="esCancel">Cancel</button></div>
+    </form></dialog>
 
     <section class="panel">
       <h2 id="memberFormTitle">ADD A MEMBER</h2>

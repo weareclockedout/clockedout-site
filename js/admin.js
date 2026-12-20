@@ -38,7 +38,7 @@
       $("appleStatus").textContent = j.apple.ready
         ? "Apple Wallet is connected (" + j.apple.passTypeId + "). Members can add their cards."
         : "Apple Wallet isn't connected yet. Everything else works; the Add to Apple Wallet button switches on once the Apple settings are added.";
-      renderPicker(); renderEvents(); renderHosts(); renderMembers(); renderSync();
+      renderPicker(); renderEvents(); renderHosts(); renderMembers(); renderSync(); renderVisas(); renderInvites();
       if (openMember) showStamps(openMember);
     });
   }
@@ -218,15 +218,78 @@
   function closeSwap() { var d = $("swapDialog"); if (d.close) d.close(); else d.removeAttribute("open"); }
   $("swapCancel").addEventListener("click", closeSwap);
 
+  // Head count: members who tapped I'm in plus approved visa guests, against capacity.
+  function headCount(e) {
+    var total = e.going + e.guests, cap = e.capacity || 0;
+    var max = Math.max(cap, total, 1);
+    var bar = el("div", { class: "hc-bar", role: "img", "aria-label": total + " coming" + (cap ? " of " + cap : "") }, [
+      el("span", { class: "hc-members", style: "width:" + (e.going / max * 100) + "%" }),
+      el("span", { class: "hc-guests", style: "width:" + (e.guests / max * 100) + "%" })
+    ]);
+    var past = new Date(e.ends_at) < new Date();
+    var bits = [e.going + (e.going === 1 ? " member" : " members"), e.guests + (e.guests === 1 ? " guest" : " guests")];
+    if (e.guests_waiting) bits.push(e.guests_waiting + " visa" + (e.guests_waiting === 1 ? "" : "s") + " waiting");
+    if (e.not_going) bits.push(e.not_going + " can’t make it");
+    if (past || e.stamped || e.guests_in) bits.push(e.stamped + " stamped, " + e.guests_in + " guests checked in");
+    return el("div", { class: "hc" }, [
+      el("div", { class: "hc-top" }, [el("b", { class: "hc-num", text: String(total) }), el("span", { class: "hc-of", text: cap ? "of " + cap + " coming" + (total > cap ? " · over capacity" : "") : "coming" })]),
+      bar,
+      el("small", { text: bits.join(" · ") }),
+      el("small", { class: "hc-flags", text: (e.rsvp_open ? "RSVPs on" : "RSVPs off") + " · " + (e.visas_on ? "Visas on" : "Visas off") })
+    ]);
+  }
+  function openGuests(e) {
+    var body = $("guestBody"); body.innerHTML = "Loading…";
+    $("guestTitle").textContent = "WHO’S COMING · " + e.name.toUpperCase();
+    var d = $("guestDialog"); if (d.showModal) d.showModal(); else d.setAttribute("open", "");
+    api("event.guests", { id: e.id }).then(function (j) {
+      body.innerHTML = "";
+      var going = (j.rsvps || []).filter(function (r) { return r.going; }), out = (j.rsvps || []).filter(function (r) { return !r.going; });
+      function list(title, rows, fn) {
+        body.appendChild(el("h4", { class: "sub", text: title + " · " + rows.length }));
+        var ul = el("ul", { class: "list" });
+        rows.forEach(function (r) { ul.appendChild(fn(r)); });
+        if (!rows.length) ul.appendChild(el("li", { text: "Nobody yet." }));
+        body.appendChild(ul);
+      }
+      list("MEMBERS COMING", going, function (r) {
+        return el("li", {}, [el("div", {}, [el("b", { text: (r.full_name || r.name) }), el("small", { text: r.no + " · " + (r.tier === "inner" ? "\u2605 Inner Circle" : "Member") + (r.came ? " · came \u2713" : "") })]),
+          r.whatsapp ? el("a", { class: "mini-btn", href: waLink(r.whatsapp), target: "_blank", rel: "noopener", text: "WhatsApp" }) : null]);
+      });
+      list("VISA GUESTS", j.visas || [], function (v) {
+        return el("li", {}, [el("div", {}, [el("b", { text: v.guest_name }), el("small", { text: v.code + " · guest of " + v.sponsor_name + " (" + v.sponsor_no + ") · " + VISA_STATE[v.state] })])]);
+      });
+      list("CAN’T MAKE IT", out, function (r) { return el("li", {}, [el("div", {}, [el("b", { text: (r.full_name || r.name) }), el("small", { text: r.no })])]); });
+    });
+  }
+  $("guestClose").addEventListener("click", function () { var d = $("guestDialog"); if (d.close) d.close(); else d.removeAttribute("open"); });
+  function openEvSettings(e) {
+    $("esId").value = e.id; $("esCap").value = e.capacity || ""; $("esRsvp").checked = !!e.rsvp_open; $("esVisas").checked = !!e.visas_on;
+    $("evSetTitle").textContent = "SETTINGS · " + e.name.toUpperCase();
+    var d = $("evSetDialog"); if (d.showModal) d.showModal(); else d.setAttribute("open", "");
+  }
+  function closeEvSettings() { var d = $("evSetDialog"); if (d.close) d.close(); else d.removeAttribute("open"); }
+  $("esCancel").addEventListener("click", closeEvSettings);
+  $("evSetForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    api("event.settings", { id: $("esId").value, capacity: $("esCap").value, rsvp_open: $("esRsvp").checked, visas_on: $("esVisas").checked }).then(function (r) {
+      if (r.error) return flash(r.error, true);
+      closeEvSettings(); flash("Event settings saved."); load();
+    });
+  });
+
   function renderEvents() {
     var ul = $("eventList"); ul.innerHTML = "";
     var sel = $("stampEvent"); sel.innerHTML = "";
     data.events.forEach(function (e) {
-      ul.appendChild(el("li", {}, [
+      ul.appendChild(el("li", { class: "ev-li" }, [
         el("div", { class: "ev" }, [thumb(stampInfo(e.icon), "ev-thumb", 13),
           el("div", {}, [el("b", { text: e.name }), el("small", { text: fmt.format(new Date(e.starts_at)) + (e.place ? " · " + e.place : "") + " · " + e.stamped + " stamped" + share(e) }),
             stampInfo(e.icon) ? null : el("small", { class: "warn", text: "No stamp picture: members see a plain red ring. Tap Change stamp." })])]),
+        headCount(e),
         el("div", { class: "ev-actions" }, [
+          el("button", { class: "mini-btn", type: "button", text: "Who’s coming", on: { click: function () { openGuests(e); } } }),
+          el("button", { class: "mini-btn", type: "button", text: "Settings", on: { click: function () { openEvSettings(e); } } }),
           el("button", { class: "mini-btn", type: "button", text: "Change stamp", on: { click: function () { openSwap(e); } } }),
           e.stamped ? null : el("button", { class: "mini-btn", type: "button", text: "Delete", on: { click: function () {
             if (!confirm("Delete " + e.name + "?")) return;
@@ -297,7 +360,7 @@
     });
   }
 
-  var FILTERS = [["all", "Everyone"], ["close", "Close to reward"], ["ready", "Reward ready"], ["none", "No stamps yet"], ["nophoto", "No photo yet"], ["nofact", "No weird fact yet"], ["notsent", "Card not sent"]];
+  var FILTERS = [["all", "Everyone"], ["inner", "\u2605 Inner Circle"], ["member", "Members"], ["close", "Close to reward"], ["ready", "Reward ready"], ["none", "No stamps yet"], ["nophoto", "No photo yet"], ["nofact", "No weird fact yet"], ["notsent", "Card not sent"]];
   function renderChips(counts) {
     var box = $("chips"); box.innerHTML = "";
     FILTERS.forEach(function (f) {
@@ -328,10 +391,10 @@
   function renderMembers() {
     var tb = $("memberRows"); tb.innerHTML = "";
     renderThemeChips();
-    var counts = { all: 0, close: 0, ready: 0, none: 0, nophoto: 0, nofact: 0, notsent: 0 }, stamps = 0;
+    var counts = { all: 0, inner: 0, member: 0, close: 0, ready: 0, none: 0, nophoto: 0, nofact: 0, notsent: 0 }, stamps = 0;
     var rows = data.members.map(function (m) {
       var p = progress(m.stamps);
-      counts.all++; stamps += m.stamps;
+      counts.all++; stamps += m.stamps; counts[m.tier === "inner" ? "inner" : "member"]++;
       if (p.key === "close") counts.close++;
       if (p.key === "ready") counts.ready++;
       if (m.stamps === 0) counts.none++;
@@ -346,6 +409,8 @@
     var q = view.query.trim().toLowerCase();
     var shown = rows.filter(function (r) {
       var f = view.filter, m = r.m;
+      if (f === "inner" && m.tier !== "inner") return false;
+      if (f === "member" && m.tier === "inner") return false;
       if (f === "close" && r.p.key !== "close") return false;
       if (f === "ready" && r.p.key !== "ready") return false;
       if (f === "none" && m.stamps !== 0) return false;
@@ -361,7 +426,7 @@
       var cardLink = site + "/pass/" + m.secret, pageLink = site + "/m/" + m.ref;
       var bar = el("span", { class: "bar", "aria-hidden": "true" }, [el("span", { class: "fill " + p.key, style: "width:" + Math.round(p.onPage / 8 * 100) + "%" })]);
       tb.appendChild(el("tr", { class: p.key === "close" || p.key === "ready" ? "hot" : "" }, [
-        el("td", { class: "mono", text: m.no }),
+        el("td", { class: "mono" }, [m.no, el("span", { class: "tier " + (m.tier === "inner" ? "inner" : "member"), text: m.tier === "inner" ? "\u2605 IC" : "MEMBER" })]),
         el("td", {}, [
           el("b", { text: m.full_name || m.name }),
           el("small", { text: "Card: " + m.name + (m.phones ? " · on " + m.phones + (m.phones === 1 ? " iPhone" : " iPhones") : "") }),
@@ -396,6 +461,94 @@
     else if (!shown.length) tb.appendChild(el("tr", {}, [el("td", { colspan: "8", text: view.filter === "close" ? "Nobody is close to a reward yet." : view.filter === "ready" ? "No rewards are ready yet." : "No members match that." })]));
   }
   $("mSearch").addEventListener("input", function () { view.query = $("mSearch").value; renderMembers(); });
+
+  // ---- visas ----
+  var VISA_STATE = { waiting: "Waiting for you", valid: "Approved", used: "Came \u2713", expired: "Approved, didn\u2019t come", rejected: "Declined", lapsed: "Lapsed (not approved in time)" };
+  var dayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", weekday: "short", day: "numeric", month: "short" });
+  function renderVisas() {
+    var box = $("visaModeChips"); box.innerHTML = "";
+    [["approve", "I approve each one"], ["auto", "Just tell me (approved straight away)"]].forEach(function (o) {
+      box.appendChild(el("button", { class: "chip", type: "button", "aria-pressed": data.visaMode === o[0] ? "true" : "false", text: o[1], on: { click: function () {
+        if (data.visaMode === o[0]) return;
+        api("visa.mode", { mode: o[0] }).then(function (r) { if (r.error) return flash(r.error, true); flash(o[0] === "auto" ? "Visas are now approved straight away. They still show here." : "You'll approve every visa from now on."); load(); });
+      } } }));
+    });
+    var all = data.visas || [], waiting = all.filter(function (v) { return v.state === "waiting"; });
+    $("visaCount").textContent = waiting.length ? waiting.length + " waiting" : "";
+    var ul = $("visaWaiting"); ul.innerHTML = "";
+    waiting.forEach(function (v) {
+      var a = v.allowance || {};
+      var flags = [];
+      if (v.guest_visits >= v.guest_limit) flags.push(el("small", { class: "warn", text: "This guest has already come on a visa " + v.guest_visits + " times. Your call whether to invite them to join instead (only you see this)." }));
+      else if (v.guest_visits) flags.push(el("small", { text: "This guest has come on a visa " + v.guest_visits + " time before." }));
+      ul.appendChild(el("li", { class: "visa-li" }, [
+        el("div", {}, [
+          el("b", { text: v.guest_name + " \u2192 " + v.event_name }),
+          el("small", { text: "Guest of " + (v.sponsor_full || v.sponsor_name) + " (" + v.sponsor_no + ", " + (v.tier === "inner" ? "\u2605 Inner Circle" : "Member") + ") · " + dayFmt.format(new Date(v.starts_at)) + " · " + v.code }),
+          el("small", { text: "Guest WhatsApp " + (v.guest_whatsapp || "?") + " · sponsor has " + a.left + " of " + a.total + " visas left this quarter" })
+        ].concat(flags)),
+        el("div", { class: "ev-actions" }, [
+          el("button", { class: "mini-btn approve", type: "button", text: "Approve", on: { click: function () { decide(v, true); } } }),
+          el("button", { class: "mini-btn", type: "button", text: "Decline", on: { click: function () { decide(v, false); } } })
+        ])
+      ]));
+    });
+    if (!waiting.length) ul.appendChild(el("li", { text: data.visaMode === "auto" ? "Nothing to approve: visas are approved straight away." : "No visa requests waiting." }));
+    var ul2 = $("visaAll"); ul2.innerHTML = "";
+    $("visaAllSum").textContent = "All visas · " + all.length;
+    all.forEach(function (v) {
+      ul2.appendChild(el("li", {}, [
+        el("div", {}, [el("b", { text: v.guest_name + " · " + v.code }), el("small", { text: v.event_name + " · " + dayFmt.format(new Date(v.starts_at)) + " · guest of " + v.sponsor_name + " (" + v.sponsor_no + ")" })]),
+        el("div", { class: "ev-actions" }, [el("span", { class: "vstate " + v.state, text: VISA_STATE[v.state] || v.state }),
+          v.state === "valid" ? el("button", { class: "linkish", type: "button", text: "Copy visa link", on: { click: function () { copy(v.link, "Visa link"); } } }) : null])
+      ]));
+    });
+    if (!all.length) ul2.appendChild(el("li", { text: "No visas yet." }));
+  }
+  function decide(v, yes) {
+    if (!yes && !confirm("Decline " + v.guest_name + "'s visa? " + v.sponsor_name + " sees \u201cNot this time\u201d on their card page, with no reason. It doesn't count toward their visas.")) return;
+    api("visa.decide", { id: v.id, approve: yes }).then(function (r) {
+      if (r.error) return flash(r.error, true);
+      flash(yes ? "Approved. " + v.sponsor_name + " can now send " + v.guest_name + " the visa from their card page." : "Declined.");
+      load();
+    });
+  }
+
+  // ---- invite links ----
+  var INVITE_STATE = { open: "Not used yet", used: "Joined", expired: "Expired", revoked: "Switched off" };
+  function inviteMessage(i) {
+    return "Hey " + i.first_name + ", I'd love you to join Clocked Out: easy plans with new people in Jeddah, light on time, money and effort.\n\n" +
+      "Here's your personal invite. It's just for you and works once:\n" + i.link + "\n\nLog off. Show face.";
+  }
+  function renderInvites() {
+    var ul = $("inviteList"); ul.innerHTML = "";
+    (data.invites || []).forEach(function (i) {
+      var exp = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", day: "numeric", month: "short" }).format(new Date(i.expires_at));
+      var detail = i.state === "used" ? "Joined as " + (i.joined_name || "?") + (i.member_number ? " · CO-" + ("000" + i.member_number).slice(-4) : " · test or waiting for the sheet")
+        : i.state === "open" ? "Works until " + exp : INVITE_STATE[i.state];
+      ul.appendChild(el("li", {}, [
+        el("div", {}, [el("b", { text: i.first_name }), el("small", { text: detail })]),
+        el("div", { class: "ev-actions" }, i.state === "open" ? [
+          el("a", { class: "mini-btn send", href: "https://wa.me/?text=" + encodeURIComponent(inviteMessage(i)), target: "_blank", rel: "noopener", text: "Send on WhatsApp" }),
+          el("button", { class: "mini-btn", type: "button", text: "Copy link", on: { click: function () { copy(i.link, "Invite link"); } } }),
+          el("button", { class: "mini-btn", type: "button", text: "Switch off", on: { click: function () {
+            if (!confirm("Switch off " + i.first_name + "'s invite link? It stops working straight away.")) return;
+            api("invite.revoke", { id: i.id }).then(function (r) { if (r.error) flash(r.error, true); load(); });
+          } } })
+        ] : [el("span", { class: "vstate " + i.state, text: INVITE_STATE[i.state] })])
+      ]));
+    });
+    if (!(data.invites || []).length) ul.appendChild(el("li", { text: "No invite links yet." }));
+  }
+  $("inviteForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    api("invite.create", { first_name: $("invName").value, days: $("invDays").value }).then(function (r) {
+      if (r.error) return flash(r.error, true);
+      $("invName").value = "";
+      flash("Invite link made for " + r.invite.first_name + ". Send it on WhatsApp from the list.");
+      load();
+    });
+  });
 
   // ---- automatic sync from the sign-up sheet ----
   function renderSync() {
@@ -549,9 +702,10 @@
     var start = d + "T" + $("evStart").value + ":00+03:00";
     var endDay = $("evEnd").value <= $("evStart").value ? nextDay(d) : d; // ends after midnight
     api("event.create", { name: $("evName").value, place: $("evPlace").value, icon: $("evIcon").value,
+      capacity: $("evCap").value, rsvp_open: $("evRsvp").checked, visas_on: $("evVisas").checked,
       starts_at: start, ends_at: endDay + "T" + $("evEnd").value + ":00+03:00" }).then(function (r) {
       if (r.error) return flash(r.error, true);
-      $("eventForm").reset(); $("evStart").value = "19:00"; $("evEnd").value = "22:00"; pick(firstStamp());
+      $("eventForm").reset(); $("evStart").value = "19:00"; $("evEnd").value = "22:00"; $("evRsvp").checked = true; pick(firstStamp());
       flash("Event added."); load();
     });
   });

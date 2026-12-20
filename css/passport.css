@@ -93,3 +93,46 @@ p { margin: 0; line-height: 1.45; }
 .rarity { font-size: 14px; }
 .rarity.rare b { color: var(--gold-dark); }
 .rarity.ultra { padding: 8px 10px; border-radius: 8px; background: var(--night); color: var(--sticky); }
+
+/* ---- tiers, events, visas, invites (2026-12-20) ---- */
+.tier-pill { align-self: flex-start; margin: 0 0 -8px; padding: 5px 10px; border-radius: 999px; font: 700 12px "Space Mono", monospace; letter-spacing: 1px; }
+.tier-pill.inner { background: var(--red); color: #E9C46A; }
+.tier-pill.member { background: var(--red); color: var(--card); }
+.ev-card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 14px; background: var(--card); box-shadow: 0 6px 18px rgba(22,18,15,.10); }
+.ev-card h3 { margin: 0; font-family: Anton, Impact, sans-serif; font-weight: 400; font-size: 24px; line-height: 1.05; }
+.rsvp { display: flex; flex-direction: column; gap: 8px; }
+.in-badge { margin: 0; padding: 10px 12px; border-radius: 10px; background: #E3EBD0; color: #2F3D12; font: 700 14px "Space Mono", monospace; text-align: center; }
+.btn.small { min-height: 40px; font-size: 14px; padding: 0 12px; }
+.btn.green { background: #A9BF5B; border-color: #A9BF5B; color: var(--night); }
+.note.left { text-align: left; margin: 0; }
+.visa-box { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1.5px dashed rgba(22,18,15,.25); }
+.visa-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--receipt); }
+.visa-row > div { display: flex; flex-direction: column; gap: 2px; }
+.visa-row .btn { flex-shrink: 0; }
+.pill { padding: 4px 10px; border-radius: 999px; background: rgba(22,18,15,.08); font: 700 12px "Space Mono", monospace; white-space: nowrap; }
+.pill.wait { background: var(--sticky); color: var(--gold-dark); }
+.visa-form { display: flex; flex-direction: column; gap: 10px; }
+fieldset.plain { border: 0; padding: 0; margin: 0; }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+/* The guest's visa: LCD Green, Night ink, never looks like a member's red card. */
+.visa-card { position: relative; display: flex; flex-direction: column; gap: 16px; padding: 20px; border-radius: 18px; background: #A9BF5B; color: var(--night); box-shadow: 0 14px 34px rgba(22,18,15,.22); overflow: hidden; }
+.visa-card::after { content: ""; position: absolute; left: 0; right: 0; top: 54px; border-top: 2px dashed rgba(22,18,15,.35); }
+.visa-card.used, .visa-card.expired, .visa-card.off { background: #C9C5BC; }
+.visa-top { display: flex; justify-content: space-between; align-items: center; min-height: 20px; }
+.visa-kicker, .visa-no { font: 700 12px "Space Mono", monospace; letter-spacing: 1.2px; }
+.visa-main { display: flex; gap: 14px; align-items: center; margin-top: 10px; }
+.visa-main h1 { margin: 2px 0; font-size: 38px; line-height: 1; }
+.visa-stamp { position: relative; width: 96px; height: 96px; flex-shrink: 0; transform: rotate(-6deg); }
+.visa-stamp img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.visa-stamp span { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font: 400 22px Anton, Impact, sans-serif; letter-spacing: 1px; line-height: 1; }
+.visa-stamp small { font: 700 7px "Space Mono", monospace; letter-spacing: .6px; margin-top: 3px; }
+.visa-l { margin: 0; font: 700 10px "Space Mono", monospace; letter-spacing: 1px; color: #3E4A12; }
+.visa-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.visa-grid b { font-size: 15px; }
+.visa-qr { align-self: center; width: 210px; padding: 10px; border-radius: 12px; background: #fff; }
+.visa-qr svg { display: block; width: 100%; height: auto; }
+.visa-status { margin: 0; padding: 10px; border-radius: 10px; background: rgba(22,18,15,.85); color: var(--card); font: 700 13px "Space Mono", monospace; text-align: center; }
+.visa-consent { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: rgba(251,249,244,.7); }
+.visa-small { margin: 0; font-size: 11px; text-align: center; color: #2E3610; }
+.visa-small a { color: inherit; }

@@ -9,7 +9,7 @@
   var host = location.hostname.toLowerCase();
   var isProduction = S.PRODUCTION_HOSTS.indexOf(host) !== -1;
   var debugAllowed = !isProduction && (
-    host === "localhost" || host === "127.0.0.1" || host === "[::1]" ||
+    host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "app.weareclockedout.com" ||
     /\.vercel\.app$/.test(host)
   );
   var params = new URLSearchParams(location.search);
@@ -111,6 +111,19 @@
   function registrationOpen(ms) {
     var close = S.REGISTRATION_CLOSES;
     return !close || (ms == null ? now() : ms) < midnight(close);
+  }
+  function innerCircleOpen(ms) {
+    var close = S.INNER_CIRCLE_CLOSES;
+    return !close || (ms == null ? now() : ms) < midnight(close);
+  }
+  // After Inner Circle closes, the form and its button speak to Members.
+  if (!innerCircleOpen() && C.copy && C.copy.membersRound) {
+    var IC0 = C.copy.innerCircle, MR = C.copy.membersRound;
+    Object.keys(MR).forEach(function (k) { IC0[k] = MR[k]; });
+    var jb = document.getElementById("joinBtn");
+    if (jb) jb.setAttribute("aria-label", MR.joinButton);
+    var sk = document.querySelector(".skip-link");
+    if (sk) sk.textContent = "Skip to sign-up";
   }
 
   /* ---------- Storage (every call wrapped; storage can be blocked) ---------- */
@@ -215,7 +228,7 @@
     content: C, settings: S, debug: debug,
     now: now, midnight: midnight, todayYMD: todayYMD,
     fmtDayMonth: fmtDayMonth, fmtDayMonthYear: fmtDayMonthYear, fmtFull: fmtFull, fmtTime: fmtTime, fmtDater: fmtDater,
-    chapterStates: chapterStates, byDate: byDate, nextChapter: nextChapter, nextEvent: nextEvent, registrationOpen: registrationOpen,
+    chapterStates: chapterStates, byDate: byDate, nextChapter: nextChapter, nextEvent: nextEvent, registrationOpen: registrationOpen, innerCircleOpen: innerCircleOpen,
     store: store, reducedMotion: reducedMotion, sound: sound, pad: pad
   };
 })();

@@ -69,6 +69,14 @@
   ],
   "rewrites": [
     {
+      "source": "/v/:token",
+      "destination": "/api/visa?token=:token"
+    },
+    {
+      "source": "/join/:token",
+      "destination": "/api/visa?join=1&token=:token"
+    },
+    {
       "source": "/m/:ref",
       "destination": "/api/member?ref=:ref"
     },

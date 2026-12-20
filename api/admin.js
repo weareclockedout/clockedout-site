@@ -7,6 +7,7 @@ const { removeStamp, addStamp } = require("./_lib/stamping");
 const { pushMember } = require("./_lib/apns");
 const { appleConfig } = require("./_lib/pass");
 const { LABELS, ART, uploadedId } = require("./_lib/icons");
+const C = require("./_lib/club");
 
 const MAX_PHOTO = 400 * 1024; // base64 chars; the dashboard shrinks photos first
 
@@ -154,7 +155,13 @@ module.exports = async (req, res) => {
         q("select m.id, m.number, m.code, m.secret, m.name, m.full_name, m.instagram, m.snapchat, m.tiktok, m.favourite, m.whatsapp, m.wants, m.weird_fact, m.card_sent_at, " +
           "(m.photo is not null) as has_photo, m.clocked_in, m.pass_updated_at, (select count(*)::int from stamps s where s.member_id = m.id) as stamps, " +
           "(select count(*)::int from devices d where d.member_id = m.id) as phones from members m order by m.number", []),
-        q("select e.*, (select count(*)::int from stamps s where s.event_id = e.id) as stamped from events e order by e.starts_at desc", []),
+        q("select e.*, (select count(*)::int from stamps s where s.event_id = e.id) as stamped, " +
+          "(select count(*)::int from rsvps r where r.event_id = e.id and r.going) as going, " +
+          "(select count(*)::int from rsvps r where r.event_id = e.id and not r.going) as not_going, " +
+          "(select count(*)::int from visas v where v.event_id = e.id and v.status = 'approved') as guests, " +
+          "(select count(*)::int from visas v where v.event_id = e.id and v.status = 'waiting') as guests_waiting, " +
+          "(select count(*)::int from visas v where v.event_id = e.id and v.used_at is not null) as guests_in " +
+          "from events e order by e.starts_at desc", []),
         q("select id, name, active, created_at from hosts order by name", []),
         q("select a.id, a.name, a.created_at, (select count(*)::int from events e where e.icon = 'ART:' || a.id) as used " +
           "from stamp_art a order by a.created_at desc, a.id desc", []),
@@ -183,8 +190,29 @@ module.exports = async (req, res) => {
           : U.memberNo(s.number) + " is free now, so the sheet adds them on its next check (within a minute)" }));
       }));
       const cfg = appleConfig();
+      const [visaRows, inviteRows, mode] = await Promise.all([
+        q("select v.id, v.code, v.token, v.guest_name, v.guest_whatsapp, v.status, v.consent_at, v.decided_at, v.used_at, v.created_at, " +
+          "e.id as event_id, e.name as event_name, e.starts_at, e.ends_at, m.id as sponsor_id, m.number as sponsor_number, m.name as sponsor_name, " +
+          "m.full_name as sponsor_full, m.clocked_in as sponsor_joined, " +
+          "(select count(*)::int from visas g where g.guest_whatsapp = v.guest_whatsapp and g.used_at is not null and g.id <> v.id) as guest_visits " +
+          "from visas v join events e on e.id = v.event_id join members m on m.id = v.sponsor_id order by v.created_at desc limit 300", []),
+        q("select * from invites order by created_at desc limit 200", []),
+        C.visaMode()
+      ]);
+      const now = Date.now();
+      const visas = [];
+      for (const v of visaRows) {
+        const state = C.visaState(v, now);
+        const tier = C.tierOf({ clocked_in: v.sponsor_joined });
+        const item = Object.assign(v, { state, tier, sponsor_no: U.memberNo(v.sponsor_number), link: PUBLIC_SITE + "/v/" + v.token,
+          guest_limit: C.GUEST_VISA_LIMIT });
+        if (state === "waiting") item.allowance = await C.visaAllowance({ id: v.sponsor_id, clocked_in: v.sponsor_joined }, v.starts_at);
+        visas.push(item);
+      }
+      const invites = inviteRows.map((i) => Object.assign(i, { state: C.inviteState(i, now), link: PUBLIC_SITE + "/join/" + i.token }));
       return U.json(res, 200, {
-        members: members.map((m) => Object.assign(m, { ref: U.memberRef(m), no: U.memberNo(m.number) })),
+        members: members.map((m) => Object.assign(m, { ref: U.memberRef(m), no: U.memberNo(m.number), tier: C.tierOf(m) })),
+        visas, invites, visaMode: mode, innerCircleLastDay: C.INNER_CIRCLE_LAST_DAY, visasPerQuarter: C.VISAS_PER_QUARTER,
         events, hosts, icons: LABELS, builtIns: builtIns(),
         art: art.map((a) => Object.assign(a, { key: "ART:" + a.id, src: "/api/photo?art=" + a.id })),
         origin: U.origin(req), publicOrigin: PUBLIC_SITE, sheetSync,
@@ -294,8 +322,53 @@ module.exports = async (req, res) => {
         icon = "ART:" + artId;
       }
       if (!icon) return U.json(res, 400, { error: "Pick a stamp for the event, or upload one." });
-      await q("insert into events (name, place, icon, starts_at, ends_at) values ($1,$2,$3,$4,$5)",
-        [name, String(b.place || "").trim().slice(0, 80) || null, icon, starts.toISOString(), ends.toISOString()]);
+      const cap = parseInt(b.capacity, 10);
+      await q("insert into events (name, place, icon, starts_at, ends_at, capacity, visas_on, rsvp_open) values ($1,$2,$3,$4,$5,$6,$7,$8)",
+        [name, String(b.place || "").trim().slice(0, 80) || null, icon, starts.toISOString(), ends.toISOString(),
+          cap > 0 ? cap : null, Boolean(b.visas_on), b.rsvp_open !== false]);
+      return U.json(res, 200, { ok: true });
+    }
+    // Head count, visas and RSVPs for one event, changed after it was made.
+    if (action === "event.settings") {
+      const id = parseInt(b.id, 10);
+      const cap = b.capacity === "" || b.capacity == null ? null : parseInt(b.capacity, 10);
+      if (cap !== null && (!Number.isInteger(cap) || cap < 1 || cap > 5000)) return U.json(res, 400, { error: "Capacity is a number of people, e.g. 40." });
+      const row = await one("update events set capacity = $2, visas_on = $3, rsvp_open = $4 where id = $1 returning id", [id, cap, Boolean(b.visas_on), b.rsvp_open !== false]);
+      if (!row) return U.json(res, 404, { error: "That event doesn't exist any more." });
+      return U.json(res, 200, { ok: true });
+    }
+    // Who's coming: members who tapped I'm in (or can't make it), and visa guests.
+    if (action === "event.guests") {
+      const id = parseInt(b.id, 10);
+      const [rsvps, visas] = await Promise.all([
+        q("select r.going, r.updated_at, m.id, m.number, m.name, m.full_name, m.clocked_in, m.whatsapp, " +
+          "exists(select 1 from stamps s where s.member_id = m.id and s.event_id = r.event_id) as came " +
+          "from rsvps r join members m on m.id = r.member_id where r.event_id = $1 order by r.going desc, r.updated_at asc", [id]),
+        q("select v.code, v.guest_name, v.status, v.used_at, v.decided_at, e.ends_at, m.number, m.name as sponsor_name " +
+          "from visas v join members m on m.id = v.sponsor_id join events e on e.id = v.event_id where v.event_id = $1 and v.status <> 'rejected' order by v.created_at", [id])
+      ]);
+      return U.json(res, 200, {
+        rsvps: rsvps.map((r) => Object.assign(r, { no: U.memberNo(r.number), tier: C.tierOf(r) })),
+        visas: visas.map((v) => Object.assign(v, { state: C.visaState(v), sponsor_no: U.memberNo(v.number) }))
+      });
+    }
+
+    if (action === "visa.decide") {
+      const r = await C.decideVisa(parseInt(b.id, 10), b.approve === true);
+      return U.json(res, r.error ? 400 : 200, r);
+    }
+    if (action === "visa.mode") {
+      await C.setSetting("visa_mode", b.mode === "auto" ? "auto" : "approve");
+      return U.json(res, 200, { ok: true, mode: await C.visaMode() });
+    }
+    if (action === "invite.create") {
+      const r = await C.createInvite(b.first_name, b.days);
+      if (r.error) return U.json(res, 400, r);
+      return U.json(res, 200, { ok: true, invite: Object.assign(r.invite, { state: "open", link: PUBLIC_SITE + "/join/" + r.invite.token }) });
+    }
+    if (action === "invite.revoke") {
+      const row = await one("update invites set revoked = true where id = $1 and used_at is null returning id", [parseInt(b.id, 10)]);
+      if (!row) return U.json(res, 400, { error: "That link was already used, so it can't be switched off." });
       return U.json(res, 200, { ok: true });
     }
     // The founder tapped "Send card on WhatsApp" for this member.
