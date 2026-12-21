@@ -606,5 +606,30 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
     ok(r.status === 200 && /png/.test(r.headers["content-type"]), "stamp picture renders" + (th ? " in " + th : " in his own colour"));
   }
   fs.writeFileSync("/tmp/card-page-booking.html", await G(nourB));
+  // WhatsApp as a social: opt-in, separate from the private sign-up number.
+  const q = dbq2, one = async (t, p) => (await dbq2(t, p))[0];
+  await q("update members set whatsapp = '+966500000001', whatsapp_public = null where id = $1", [faisal.id]);
+  r = await call(member, "GET", "/m/x?ref=" + faisal.ref);
+  ok(!/966500000001|wa\.me/.test(r.body), "private sign-up WhatsApp never shows on the public page");
+  r = await call(pass, "GET", "/pass/x?secret=" + faisal.secret);
+  ok(/name="whatsapp_public"/.test(r.body) && !/966500000001/.test(r.body), "card page has an empty WhatsApp box, not prefilled from the sheet");
+  r = await call(pass, "POST", "/pass/x?secret=" + faisal.secret, { body: { instagram: "@new.handle", whatsapp_public: "not a number", show_socials: "on", show_stamps: "on" } });
+  ok(r.status === 303 && /e=/.test(r.headers.location) && /#share$/.test(r.headers.location), "a wrong WhatsApp number is refused with a message");
+  ok(!(await one("select whatsapp_public from members where id = $1", [faisal.id])).whatsapp_public, "nothing saved after a wrong number");
+  r = await call(pass, "POST", "/pass/x?secret=" + faisal.secret, { body: { instagram: "@new.handle", whatsapp_public: "053 193 4016", show_socials: "on", show_stamps: "on" } });
+  ok(r.status === 303 && /m=saved/.test(r.headers.location), "member adds their WhatsApp");
+  ok((await one("select whatsapp_public from members where id = $1", [faisal.id])).whatsapp_public === "+966531934016", "05 number saved as +9665...");
+  r = await call(member, "GET", "/m/x?ref=" + faisal.ref);
+  ok(/href="https:\/\/wa\.me\/966531934016"/.test(r.body) && />WhatsApp<span>\+966531934016<\/span>/.test(r.body) && /@new\.handle/.test(r.body), "public page shows WhatsApp with the other socials");
+  r = await call(member, "GET", "/m/x?ref=" + faisal.ref + "&vcard=1");
+  ok(/TEL;type=CELL:\+966531934016/.test(r.body) && !/URL;type=WhatsApp/.test(r.body), "Save contact includes the WhatsApp number");
+  await call(pass, "POST", "/pass/x?secret=" + faisal.secret, { body: { instagram: "@new.handle", whatsapp_public: "+966531934016", show_stamps: "on" } });
+  r = await call(member, "GET", "/m/x?ref=" + faisal.ref);
+  ok(!/wa\.me/.test(r.body), "hiding socials hides WhatsApp too");
+  r = await call(member, "GET", "/m/x?ref=" + faisal.ref + "&vcard=1");
+  ok(!/TEL/.test(r.body), "and leaves it out of Save contact");
+  await call(pass, "POST", "/pass/x?secret=" + faisal.secret, { body: { instagram: "@new.handle", whatsapp_public: "", show_socials: "on", show_stamps: "on" } });
+  ok(!(await one("select whatsapp_public from members where id = $1", [faisal.id])).whatsapp_public, "emptying the box removes it");
+
   console.log("\nAll passport checks passed.");
 })().catch((e) => { console.error(e); process.exit(1); });

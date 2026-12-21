@@ -11,13 +11,16 @@ const C = require("./_lib/club");
 const SOCIAL = {
   instagram: ["Instagram", (h) => "https://instagram.com/" + encodeURIComponent(h)],
   snapchat: ["Snapchat", (h) => "https://www.snapchat.com/add/" + encodeURIComponent(h)],
-  tiktok: ["TikTok", (h) => "https://www.tiktok.com/@" + encodeURIComponent(h)]
+  tiktok: ["TikTok", (h) => "https://www.tiktok.com/@" + encodeURIComponent(h)],
+  whatsapp_public: ["WhatsApp", (n) => "https://wa.me/" + String(n).replace(/\D/g, "")]
 };
+const shown = (k, v) => (k === "whatsapp_public" ? v : "@" + v);
 
 function vcard(m, url) {
   const lines = ["BEGIN:VCARD", "VERSION:3.0", "FN:" + m.name, "NOTE:Met through Clocked Out · " + U.memberNo(m.number), "URL:" + url];
   if (m.show_socials) {
-    for (const k of Object.keys(SOCIAL)) if (m[k]) lines.push("URL;type=" + SOCIAL[k][0] + ":" + SOCIAL[k][1](m[k]));
+    for (const k of Object.keys(SOCIAL)) if (m[k] && k !== "whatsapp_public") lines.push("URL;type=" + SOCIAL[k][0] + ":" + SOCIAL[k][1](m[k]));
+    if (m.whatsapp_public) lines.push("TEL;type=CELL:" + m.whatsapp_public);
   }
   lines.push("END:VCARD");
   return lines.join("\r\n");
@@ -82,7 +85,7 @@ module.exports = async (req, res) => {
 
     const socials = m.show_socials ? Object.keys(SOCIAL).filter((k) => m[k]) : [];
     html += '<div class="section"><p class="label strong">STAY IN TOUCH</p>' +
-      socials.map((k) => '<a class="social" href="' + U.esc(SOCIAL[k][1](m[k])) + '" rel="noopener" target="_blank">' + SOCIAL[k][0] + "<span>@" + U.esc(m[k]) + "</span></a>").join("") +
+      socials.map((k) => '<a class="social" href="' + U.esc(SOCIAL[k][1](m[k])) + '" rel="noopener" target="_blank">' + SOCIAL[k][0] + "<span>" + U.esc(shown(k, m[k])) + "</span></a>").join("") +
       '<a class="btn primary" href="/m/' + U.esc(U.memberRef(m)) + '?vcard=1">Save contact</a></div>' +
       '<p class="note">' + U.esc(m.name.split(" ")[0]) + " picked what shows here. Members can change or hide it any time.</p>";
 

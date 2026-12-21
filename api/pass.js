@@ -207,10 +207,13 @@ module.exports = async (req, res) => {
         const r = await C.requestVisa(m, parseInt(f.event_id, 10), f.guest_name, f.guest_whatsapp);
         return back(r.error ? "e=" + encodeURIComponent(r.error) : "m=" + (r.visa.status === "approved" ? "approved" : "asked"), "ev" + parseInt(f.event_id, 10));
       }
-      await q("update members set favourite=$2, instagram=$3, snapchat=$4, tiktok=$5, show_socials=$6, show_stamps=$7 where id=$1", [
+      const waRaw = String(f.whatsapp_public || "").trim();
+      const waPublic = waRaw ? C.cleanPhone(waRaw) : null;
+      if (waRaw && !waPublic) return back("e=" + encodeURIComponent("That WhatsApp number doesn't look right. Try it like +9665XXXXXXXX, or leave it empty."), "share");
+      await q("update members set favourite=$2, instagram=$3, snapchat=$4, tiktok=$5, show_socials=$6, show_stamps=$7, whatsapp_public=$8 where id=$1", [
         m.id, String(f.favourite || "").trim().slice(0, 80) || null,
         U.cleanHandle(f.instagram), U.cleanHandle(f.snapchat), U.cleanHandle(f.tiktok),
-        f.show_socials === "on", f.show_stamps === "on"
+        f.show_socials === "on", f.show_stamps === "on", waPublic
       ]);
       await touchPass(m.id);
       await pushMember(m.id).catch(() => null);
@@ -257,13 +260,15 @@ module.exports = async (req, res) => {
       '<div class="qr" role="img" aria-label="Your member QR code. Show it at the door to get your stamp.">' + qrSvg + '</div>' +
       "<p class=\"note\">Show this at the door if your card isn’t in Apple Wallet yet. It’s the same code as on your card.</p></div>" +
       colourPicker(m) +
-      '<form class="section" method="post" action="/pass/' + U.esc(m.secret) + '">' +
+      '<form class="section" id="share" method="post" action="/pass/' + U.esc(m.secret) + '">' +
       '<h2 style="font-size:24px">WHAT YOUR PAGE SHARES</h2>' +
       "<p>People who scan your card see your photo, name and number, plus anything you add here.</p>" +
       '<div class="field"><label for="fav">FAVOURITE WAY TO CLOCK OUT</label><input class="input" id="fav" name="favourite" maxlength="80" value="' + U.esc(m.favourite || "") + '"></div>' +
       '<div class="field"><label for="ig">INSTAGRAM</label><input class="input" id="ig" name="instagram" autocapitalize="none" placeholder="@yourhandle" value="' + U.esc(m.instagram || "") + '"></div>' +
       '<div class="field"><label for="sc">SNAPCHAT</label><input class="input" id="sc" name="snapchat" autocapitalize="none" placeholder="@yourhandle" value="' + U.esc(m.snapchat || "") + '"></div>' +
       '<div class="field"><label for="tt">TIKTOK</label><input class="input" id="tt" name="tiktok" autocapitalize="none" placeholder="@yourhandle" value="' + U.esc(m.tiktok || "") + '"></div>' +
+      '<div class="field"><label for="wa">WHATSAPP</label><input class="input" id="wa" name="whatsapp_public" type="tel" inputmode="tel" autocomplete="tel" placeholder="+9665XXXXXXXX" aria-describedby="waNote" value="' + U.esc(m.whatsapp_public || "") + '">' +
+      '<p class="note left" id="waNote">Optional. Anyone who scans your card can message you. Leave it empty to keep your number private.</p></div>' +
       '<label class="check"><input type="checkbox" name="show_socials"' + chk(m.show_socials) + "> Show my socials</label>" +
       '<label class="check"><input type="checkbox" name="show_stamps"' + chk(m.show_stamps) + "> Show my stamp collection</label>" +
       '<button class="btn primary" type="submit">Save</button></form>' +

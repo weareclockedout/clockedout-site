@@ -124,6 +124,8 @@ create table if not exists invites (
   created_at timestamptz not null default now()
 );
 alter table members add column if not exists card_colour text;
+-- WhatsApp a member chose to share on their public page (separate from the private sign-up number).
+alter table members add column if not exists whatsapp_public text;
 alter table events add column if not exists parent_id integer references events(id) on delete cascade;
 alter table events add column if not exists host_name text;
 alter table events add column if not exists price text;
