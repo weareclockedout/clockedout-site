@@ -143,7 +143,7 @@ async function comingUp(m, origin) {
         html += '<form method="post" action="' + action + '" class="visa-form">' +
           '<input type="hidden" name="do" value="visa"><input type="hidden" name="event_id" value="' + e.id + '">' +
           '<div class="field"><label for="gn' + e.id + '">GUEST’S FIRST NAME</label><input class="input" id="gn' + e.id + '" name="guest_name" maxlength="40" required autocomplete="off"></div>' +
-          '<div class="field"><label for="gw' + e.id + '">GUEST’S WHATSAPP</label><input class="input" id="gw' + e.id + '" name="guest_whatsapp" inputmode="tel" placeholder="+9665XXXXXXXX" required autocomplete="off"></div>' +
+          '<div class="field"><label for="gw' + e.id + '">GUEST’S WHATSAPP</label>' + C.phoneInput({ name: "guest_whatsapp", id: "gw" + e.id, required: true, autocomplete: "off" }) + "</div>" +
           '<button class="btn" type="submit">Ask for a visa</button></form>';
       } else {
         html += '<p class="note left">' + (a.waiting ? "Your other requests are waiting for approval." : "You’ve used this quarter’s visas. New ones arrive next quarter.") + "</p>";
@@ -209,12 +209,14 @@ module.exports = async (req, res) => {
         return back("m=colour", "colour");
       }
       if (f.do === "visa") {
-        const r = await C.requestVisa(m, parseInt(f.event_id, 10), f.guest_name, f.guest_whatsapp);
+        const gwa = C.phoneFromForm(f.guest_whatsapp_cc, f.guest_whatsapp);
+        if (String(f.guest_whatsapp || "").trim() && !gwa) return back("e=" + encodeURIComponent("Your guest's WhatsApp number doesn't look right. Pick the country, then type the number (a 0 at the start is fine)."), "ev" + parseInt(f.event_id, 10));
+        const r = await C.requestVisa(m, parseInt(f.event_id, 10), f.guest_name, gwa || "");
         return back(r.error ? "e=" + encodeURIComponent(r.error) : "m=" + (r.visa.status === "approved" ? "approved" : "asked"), "ev" + parseInt(f.event_id, 10));
       }
       const waRaw = String(f.whatsapp_public || "").trim();
-      const waPublic = waRaw ? C.cleanPhone(waRaw) : null;
-      if (waRaw && !waPublic) return back("e=" + encodeURIComponent("That WhatsApp number doesn't look right. Try it like +9665XXXXXXXX, or leave it empty."), "share");
+      const waPublic = waRaw ? C.phoneFromForm(f.whatsapp_public_cc, waRaw) : null;
+      if (waRaw && !waPublic) return back("e=" + encodeURIComponent("That WhatsApp number doesn't look right. Pick your country, then type your number, or leave it empty."), "share");
       await q("update members set favourite=$2, instagram=$3, snapchat=$4, tiktok=$5, show_socials=$6, show_stamps=$7, whatsapp_public=$8 where id=$1", [
         m.id, String(f.favourite || "").trim().slice(0, 80) || null,
         U.cleanHandle(f.instagram), U.cleanHandle(f.snapchat), U.cleanHandle(f.tiktok),
@@ -272,7 +274,7 @@ module.exports = async (req, res) => {
       '<div class="field"><label for="ig">INSTAGRAM</label><input class="input" id="ig" name="instagram" autocapitalize="none" placeholder="@yourhandle" value="' + U.esc(m.instagram || "") + '"></div>' +
       '<div class="field"><label for="sc">SNAPCHAT</label><input class="input" id="sc" name="snapchat" autocapitalize="none" placeholder="@yourhandle" value="' + U.esc(m.snapchat || "") + '"></div>' +
       '<div class="field"><label for="tt">TIKTOK</label><input class="input" id="tt" name="tiktok" autocapitalize="none" placeholder="@yourhandle" value="' + U.esc(m.tiktok || "") + '"></div>' +
-      '<div class="field"><label for="wa">WHATSAPP</label><input class="input" id="wa" name="whatsapp_public" type="tel" inputmode="tel" autocomplete="tel" placeholder="+9665XXXXXXXX" aria-describedby="waNote" value="' + U.esc(m.whatsapp_public || "") + '">' +
+      '<div class="field"><label for="wa">WHATSAPP</label>' + C.phoneInput({ name: "whatsapp_public", id: "wa", value: m.whatsapp_public, describedby: "waNote" }) +
       '<p class="note left" id="waNote">Optional. Anyone who scans your card can message you. Leave it empty to keep your number private.</p></div>' +
       '<label class="check"><input type="checkbox" name="show_socials"' + chk(m.show_socials) + "> Show my socials</label>" +
       '<label class="check"><input type="checkbox" name="show_stamps"' + chk(m.show_stamps) + "> Show my stamp collection</label>" +

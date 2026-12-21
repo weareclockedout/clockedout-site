@@ -715,5 +715,32 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   ok((await A({ action: "event.settings", id: mNight.id, capacity: "", rsvp_open: true, visas_on: false, audience: "mixed" })).status === 200, "who an event is for can be changed later");
   ok(/>MEN NIGHT</.test(await G(lamaG)), "after switching it to mixed, women see it too");
 
+  // ---- WhatsApp numbers from other countries (2026-12-21) ----
+  const Cx = require("../api/_lib/club");
+  const ph = [["966", "053 193 4016", "+966531934016"], ["971", "050 123 4567", "+971501234567"], ["961", "03 123 456", "+9613123456"],
+    ["1", "(415) 555-0132", "+14155550132"], ["44", "07700 900123", "+447700900123"], ["", "+49 170 1234567", "+491701234567"],
+    ["966", "+44 7700 900123", "+447700900123"], ["", "07700900123", null], ["966", "12345", null], ["1", "555 0132", null]];
+  ok(ph.every(([c, raw, want]) => Cx.phoneFromForm(c, raw) === want), "numbers from Saudi, UAE, Lebanon, US, UK and other countries are read right; bad ones are refused");
+  let fzPage = await G(fzG);
+  ok(/name="whatsapp_public_cc"/.test(fzPage) && /\+44 UK/.test(fzPage) && /\+1 US \/ Canada/.test(fzPage) && /\+971 UAE/.test(fzPage) && /\+961 Lebanon/.test(fzPage), "card page has a country picker next to WhatsApp");
+  r = await P(fzG, { instagram: "@new.handle", whatsapp_public_cc: "44", whatsapp_public: "07700 900123", show_socials: "on", show_stamps: "on" });
+  ok(/m=saved/.test(r.headers.location) && (await d1("select whatsapp_public from members where id = $1", [fzG.id])).whatsapp_public === "+447700900123", "a member with a UK number saves it");
+  fzPage = await G(fzG);
+  ok(/<option value="44" selected>/.test(fzPage) && /value="7700900123"/.test(fzPage), "the card page shows it back with UK picked");
+  ok(/wa\.me\/447700900123/.test((await call(member, "GET", "/m/x?ref=" + fzG.ref)).body), "their public page opens WhatsApp on the UK number");
+  r = await P(fzG, { whatsapp_public_cc: "1", whatsapp_public: "555 0132", show_socials: "on" });
+  ok(/e=/.test(r.headers.location) && /Pick%20your%20country/.test(r.headers.location), "a number too short for the country is refused");
+  r = await P(lamaG, { do: "visa", event_id: String(wNight.id), guest_name: "Maya", guest_whatsapp_cc: "961", guest_whatsapp: "71 123 456" });
+  ok(/m=(asked|approved)/.test(r.headers.location) && (await d1("select guest_whatsapp from visas where guest_name = 'Maya'", [])).guest_whatsapp === "+96171123456", "a visa guest can have a Lebanese number");
+  r = await P(lamaG, { do: "visa", event_id: String(wNight.id), guest_name: "Zed", guest_whatsapp_cc: "44", guest_whatsapp: "123" });
+  ok(/e=/.test(r.headers.location) && /guest's%20WhatsApp/.test(r.headers.location), "a wrong guest number gets a clear message");
+  const invI = JSON.parse((await A({ action: "invite.create", first_name: "Jo", days: 7 })).body).invite;
+  r = await J(invI.token);
+  ok(/name="whatsapp_cc"/.test(r.body), "the invite form has the country picker");
+  r = await J(invI.token, "POST", { fullName: "Jo Smith", whatsapp_cc: "1", whatsapp: "12", email: "jo@example.com", consent: "on" });
+  ok(/look right/.test(r.body) && /<option value="1" selected>/.test(r.body), "a wrong number is refused and the form keeps the country they picked");
+  r = await J(invI.token, "POST", { fullName: "Jo Smith", whatsapp_cc: "1", whatsapp: "(415) 555-0132", email: "jo@example.com", consent: "on" });
+  ok(/YOU’RE IN/.test(r.body), "someone with a US number joins through their invite");
+
   console.log("\nAll passport checks passed.");
 })().catch((e) => { console.error(e); process.exit(1); });

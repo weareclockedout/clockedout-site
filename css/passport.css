@@ -180,3 +180,7 @@ button.slot:hover { border-color: var(--night); }
 /* Who an event is for */
 .aud { display: block; width: fit-content; margin: 6px 0 2px; padding: 3px 9px; border-radius: 999px; font: 700 11px/1.4 "Space Mono", monospace; letter-spacing: .08em; border: 1.5px solid var(--night, #16120F); color: var(--night, #16120F); }
 .aud-women, .aud-men { background: var(--night, #16120F); color: #FBF9F4; }
+/* WhatsApp number: country picker + number */
+.phone-row { display: flex; gap: 8px; }
+.phone-row .cc { flex: 0 0 auto; width: 9.5em; padding-right: 4px; }
+.phone-row input { flex: 1 1 auto; min-width: 0; }

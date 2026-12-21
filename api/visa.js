@@ -87,11 +87,11 @@ async function join(req, res) {
   if (req.method === "POST") {
     f = await readForm(req);
     const full = String(f.fullName || "").trim().replace(/\s+/g, " ").slice(0, 100);
-    const wa = C.cleanPhone(f.whatsapp);
+    const wa = C.phoneFromForm(f.whatsapp_cc, f.whatsapp);
     const email = String(f.email || "").trim().slice(0, 120);
     if (f.website) err = "Something went wrong. Try again.";
     else if (!full) err = "Add your full name.";
-    else if (!wa) err = "Add your WhatsApp number with its country code, e.g. +9665XXXXXXXX.";
+    else if (!wa) err = "That WhatsApp number doesn't look right. Pick the country, then type the number (a 0 at the start is fine).";
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) err = "Add an email address we can reach you on.";
     else if (f.consent !== "on") err = "Tick the box so we can keep your details and message you about events.";
     if (!err) {
@@ -141,7 +141,7 @@ async function join(req, res) {
     (err ? '<p class="msg error" role="alert">' + U.esc(err) + "</p>" : "") +
     '<form class="section" method="post" action="/join/' + U.esc(token) + '">' +
     '<div class="field"><label for="fn">FULL NAME (REQUIRED)</label><input class="input" id="fn" name="fullName" autocomplete="name" maxlength="100" required value="' + v("fullName") + '"></div>' +
-    '<div class="field"><label for="wa">WHATSAPP NUMBER (REQUIRED)</label><input class="input" id="wa" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" placeholder="+966 5X XXX XXXX" required value="' + v("whatsapp") + '"></div>' +
+    '<div class="field"><label for="wa">WHATSAPP NUMBER (REQUIRED)</label>' + C.phoneInput({ name: "whatsapp", id: "wa", value: f.whatsapp, cc: f.whatsapp_cc, required: true }) + "</div>" +
     '<div class="field"><label for="em">EMAIL (REQUIRED)</label><input class="input" id="em" name="email" type="email" autocomplete="email" maxlength="120" required value="' + v("email") + '"></div>' +
     '<div class="field"><label for="ci">WHICH CITY ARE YOU BASED IN?</label><input class="input" id="ci" name="city" maxlength="100" placeholder="e.g. Jeddah" value="' + v("city") + '"></div>' +
     '<div class="field"><label for="wt">ONE THING YOU’VE ALWAYS WANTED TO TRY?</label><input class="input" id="wt" name="wantToTry" maxlength="140" value="' + v("wantToTry") + '"></div>' +

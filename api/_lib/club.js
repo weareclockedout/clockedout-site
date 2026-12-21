@@ -95,7 +95,7 @@ async function requestVisa(m, eventId, guestName, guestWhatsapp) {
   const name = String(guestName || "").trim().replace(/\s+/g, " ").slice(0, 40);
   if (!name) return { error: "Add your guest's first name." };
   const wa = cleanPhone(guestWhatsapp);
-  if (!wa) return { error: "Add your guest's WhatsApp number, e.g. +9665XXXXXXXX." };
+  if (!wa) return { error: "Add your guest's WhatsApp number: pick their country, then type the number." };
   if (await one("select 1 from members where whatsapp = $1", [wa])) return { error: "That number belongs to a member already, so they don't need a visa." };
   if (await one("select 1 from visas where event_id = $1 and guest_whatsapp = $2 and status <> 'rejected'", [eventId, wa])) {
     return { error: "That guest already has a visa for this event." };
@@ -192,6 +192,55 @@ function inviteState(i, now) {
   return "open";
 }
 
+// ---- WhatsApp numbers from any country ----
+// The forms members fill in have a country picker next to the number box.
+const PHONE_CODES = [
+  ["966", "\u{1F1F8}\u{1F1E6} +966 Saudi Arabia"], ["971", "\u{1F1E6}\u{1F1EA} +971 UAE"], ["961", "\u{1F1F1}\u{1F1E7} +961 Lebanon"],
+  ["1", "\u{1F1FA}\u{1F1F8} +1 US / Canada"], ["44", "\u{1F1EC}\u{1F1E7} +44 UK"], ["973", "\u{1F1E7}\u{1F1ED} +973 Bahrain"],
+  ["965", "\u{1F1F0}\u{1F1FC} +965 Kuwait"], ["974", "\u{1F1F6}\u{1F1E6} +974 Qatar"], ["968", "\u{1F1F4}\u{1F1F2} +968 Oman"],
+  ["962", "\u{1F1EF}\u{1F1F4} +962 Jordan"], ["20", "\u{1F1EA}\u{1F1EC} +20 Egypt"]
+];
+// How long the number after the country code can be (a leading 0 is dropped first).
+function localOk(cc, local) {
+  if (cc === "966") return /^5\d{8}$/.test(local);       // Saudi mobiles: 5X XXX XXXX
+  if (cc === "1") return /^[2-9]\d{9}$/.test(local);     // US / Canada: 10 digits
+  if (cc === "44") return /^\d{9,10}$/.test(local);       // UK
+  const n = cc.length + local.length;
+  return /^[1-9]\d+$/.test(local) && local.length >= 6 && n >= 8 && n <= 15;
+}
+// The picker's code + the typed number -> "+447700900123", or null if it doesn't look right.
+// A number typed with its own + or 00 code wins over the picker. With no picker (older
+// forms, the dashboard) it falls back to cleanPhone, which reads 05... as Saudi.
+function phoneFromForm(cc, raw) {
+  const s = String(raw || "").replace(/[\s()\-.\/]/g, "");
+  if (!s) return null;
+  if (/^(\+|00)/.test(s)) return cleanPhone(s);
+  if (cc === undefined || cc === null) return cleanPhone(s);
+  const code = String(cc).replace(/\D/g, "");
+  if (!code || !/^\d+$/.test(s)) return null;
+  const tries = [s.replace(/^0+/, "")];
+  if (s.startsWith(code)) tries.push(s.slice(code.length).replace(/^0+/, ""));
+  const local = tries.find((t) => localOk(code, t));
+  return local ? "+" + code + local : null;
+}
+// The country picker and number box, filled in with a saved number if there is one.
+function phoneInput(o) {
+  const val = String(o.value || "");
+  let code = "966", rest = val;
+  if (o.cc !== undefined && o.cc !== null && !/^\+/.test(val)) code = String(o.cc).replace(/\D/g, "");
+  else if (/^\+/.test(val)) {
+    const hit = PHONE_CODES.map((c) => c[0]).filter((c) => val.slice(1).startsWith(c)).sort((a, b) => b.length - a.length)[0];
+    if (hit) { code = hit; rest = val.slice(1 + hit.length); } else code = "";
+  }
+  const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return '<div class="phone-row"><select class="input cc" name="' + o.name + '_cc" aria-label="Country code">' +
+    PHONE_CODES.map((c) => '<option value="' + c[0] + '"' + (c[0] === code ? " selected" : "") + ">" + c[1] + "</option>").join("") +
+    '<option value=""' + (code === "" ? " selected" : "") + ">Other: type + and the code</option></select>" +
+    '<input class="input" id="' + o.id + '" name="' + o.name + '" type="tel" inputmode="tel" autocomplete="' + (o.autocomplete || "tel-national") + '"' +
+    ' placeholder="Number" maxlength="20"' + (o.required ? " required" : "") + (o.describedby ? ' aria-describedby="' + o.describedby + '"' : "") +
+    ' value="' + esc(rest) + '"></div>';
+}
+
 // "+966 53 193 4016" -> "+966531934016"; 05XXXXXXXX -> +9665XXXXXXXX.
 function cleanPhone(p) {
   let s = String(p || "").replace(/[\s()\-.]/g, "");
@@ -207,5 +256,6 @@ module.exports = {
   dayOf, tierOf, tierLabel, quarterOf, setting, setSetting, visaMode,
   visaState, visaAllowance, guestVisitCount, requestVisa, decideVisa,
   upcomingEvents, setRsvp, createInvite, inviteState, cleanPhone, memberNo,
-  AUDIENCE, cleanAudience, cleanGender, canJoin, notForYou, stationAudience
+  AUDIENCE, cleanAudience, cleanGender, canJoin, notForYou, stationAudience,
+  PHONE_CODES, phoneFromForm, phoneInput
 };
