@@ -40,10 +40,10 @@ function artUri(key, view) {
 const RED = "#B4281E", NIGHT = "#16120F", PAPER = "#F1EBDF", CARD = "#FBF9F4", GOLD = "#9E7A2C", GOLD_DARK = "#6E5018";
 const ROT = [-7, 5, -3, 8, -5, 3, -8, 6];
 
-// Card colours. "white" is the real card. "red" is a test of a Rug Red Inner
-// Circle card (dashboard preview only, ?theme=red): the strip turns deep red,
-// the photo ring white, the text cream and gold, and each stamp sits on a cream paper disc so red
-// stamp artwork still shows.
+// Card colours. Every member's card is red (Rug Red) unless they pick white on
+// their card page (founder, 2026-12-21). On red the strip turns deep red, the
+// photo ring white, the text cream and gold, and each stamp sits on a cream paper
+// disc so red stamp artwork still shows. ?theme= on /api/photo forces one colour.
 const THEMES = {
   white: { ring: "ringNight", bg: PAPER, wm: 0.55, name: NIGHT, page: RED, slot: GOLD, slotNum: GOLD_DARK, disc: null },
   red: { ring: "ringWhite", bg: "#9E2219", wm: 0.1, name: CARD, page: "#F3D9A0", slot: "#E8C877", slotNum: "#F3D9A0", disc: PAPER }
@@ -54,7 +54,8 @@ const img = (src, style) => ({ type: "img", props: { src, style } });
 
 function tree(view, scale, theme) {
   const a = assets();
-  const t = THEMES[theme] || THEMES.white;
+  // No theme asked for: the member's own choice, red unless they picked white.
+  const t = THEMES[theme || (view.member && view.member.card_colour === "white" ? "white" : "red")] || THEMES.red;
   const s = scale;
   const W = 375 * s, H = 144 * s;
   const m = view.member;

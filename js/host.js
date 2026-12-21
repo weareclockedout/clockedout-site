@@ -162,6 +162,7 @@
   function lookup(ref) {
     var eventId = $("eventSel").value;
     api("lookup", { ref: ref, event_id: eventId }).then(function (j) {
+      show("rBooking", false);
       if (j.visa) { showVisa(j.visa); return; }
       state.visa = null;
       if (!j.member) { look("visa-bad", "\u2715", ""); state.member = null; $("rName").textContent = ""; $("rMeta").textContent = ""; $("rPhoto").innerHTML = ""; show("addBtn", false); alertMsg(j.error || "No member found.", "error"); return; }
@@ -174,12 +175,44 @@
       if (m.photo) { var im = new Image(); im.src = m.photo; im.alt = "Photo of " + m.name; $("rPhoto").appendChild(im); }
       else $("rPhoto").textContent = m.name.charAt(0).toUpperCase();
       show("result", true);
+      showBooking(j.bookings);
       if (state.noEvent || !eventId) { show("addBtn", false); alertMsg("No event is open, so you can't add a stamp yet. Events open 3 hours before they start.", ""); }
       else if (j.already) { show("addBtn", false); alertMsg("Already stamped for this event.", ""); }
       else { show("addBtn", true); $("addBtn").disabled = false; show("rStatus", false); }
       if (navigator.vibrate) navigator.vibrate(60);
     });
   }
+
+  // At a station: their booking here and payment in person.
+  function showBooking(list) {
+    state.booking = null;
+    if (!list) { show("rBooking", false); return; }
+    show("rBooking", true);
+    var booked = list.filter(function (b) { return b.status === "booked"; });
+    var b = booked.filter(function (x) { return x.now; })[0] || booked[0];
+    var waiting = list.filter(function (x) { return x.status === "waitlist"; });
+    if (b) {
+      state.booking = b;
+      $("rBookText").textContent = "BOOKED · " + b.time.toUpperCase() + (b.now ? " · THIS SLOT" : " · NOT THIS SLOT") +
+        (booked.length > 1 ? " (ALSO " + booked.filter(function (x) { return x !== b; }).map(function (x) { return x.time.toUpperCase(); }).join(", ") + ")" : "") +
+        (b.paid ? " · PAID " + b.paid.toUpperCase() + " ✓" : " · NOT PAID YET");
+      show("payRow", !b.paid);
+    } else {
+      $("rBookText").textContent = waiting.length ? "ON THE WAITLIST · " + waiting.map(function (x) { return x.time.toUpperCase(); }).join(", ") + " · NO SEAT YET" : "NOT BOOKED HERE · WALK-IN";
+      show("payRow", false);
+    }
+  }
+  function pay(method) {
+    if (!state.booking) return;
+    $("payCash").disabled = $("payCard").disabled = true;
+    api("booking.paid", { id: state.booking.id, method: method }).then(function (j) {
+      $("payCash").disabled = $("payCard").disabled = false;
+      if (j.ok) { state.booking.paid = method; show("payRow", false); $("rBookText").textContent = $("rBookText").textContent.replace(" · NOT PAID YET", " · PAID " + method.toUpperCase() + " ✓"); }
+      else alertMsg(j.error || "That didn't save. Try again.", "error");
+    });
+  }
+  $("payCash").addEventListener("click", function () { pay("cash"); });
+  $("payCard").addEventListener("click", function () { pay("card"); });
 
   $("addBtn").addEventListener("click", function () {
     if (!state.member) return;
@@ -199,7 +232,7 @@
   });
 
   $("nextBtn").addEventListener("click", function () {
-    state.member = null; state.visa = null; look("", "", "");
+    state.member = null; state.visa = null; state.booking = null; look("", "", ""); show("rBooking", false);
     show("result", false);
     $("manual").value = "";
   });

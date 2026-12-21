@@ -26,7 +26,38 @@
     <p class="msg" id="appleStatus"></p>
     <p class="msg" id="flash" role="status" hidden></p>
 
-    <section class="panel" id="tracker">
+    <nav class="tabs" role="tablist" aria-label="Dashboard sections">
+      <button class="tab" role="tab" type="button" data-tab="members" id="tab-members" aria-controls="tracker">Members</button>
+      <button class="tab" role="tab" type="button" data-tab="events" id="tab-events" aria-controls="eventsPanel">Events</button>
+      <button class="tab" role="tab" type="button" data-tab="live" id="tab-live" aria-controls="livePanel">Live <span class="tab-dot" id="liveDot" hidden></span></button>
+      <button class="tab" role="tab" type="button" data-tab="visas" id="tab-visas" aria-controls="visaPanel">Visas <span class="tab-count" id="visaTabCount" hidden></span></button>
+      <button class="tab" role="tab" type="button" data-tab="invites" id="tab-invites" aria-controls="invitePanel">Invite links</button>
+      <button class="tab" role="tab" type="button" data-tab="setup" id="tab-setup" aria-controls="hostsPanel">Hosts &amp; setup</button>
+    </nav>
+
+    <section class="panel" id="livePanel" data-tab="live" role="tabpanel" aria-labelledby="tab-live">
+      <div class="row-between live-head"><h2>LIVE</h2>
+        <div class="live-pick"><label class="sr-only" for="liveSel">Event</label><select class="input" id="liveSel"></select><button class="btn" id="liveRefresh" type="button">Refresh</button></div></div>
+      <p class="hint" id="liveEmpty" hidden>No event has stations yet. In <b>Events</b>, open an event and tap <b>Stations &amp; slots</b> to add workshops with times and seats.</p>
+      <div id="liveBody">
+        <div class="stats" id="liveStats"></div>
+        <div class="live-cols">
+          <div class="live-main"><h3 class="sub">STATIONS</h3><div id="liveGrid" class="live-grid"></div></div>
+          <div class="live-side">
+            <h3 class="sub">ACTIVITY</h3>
+            <ul class="list activity" id="liveActivity"></ul>
+            <div class="summary-box">
+              <h3 class="sub">DAILY SUMMARY EMAIL</h3>
+              <p class="hint" id="sumHint"></p>
+              <div class="actions"><button class="btn" id="sumPreview" type="button">Preview</button><button class="btn primary" id="sumSend" type="button">Send it now</button></div>
+              <pre class="sum-pre" id="sumPre" hidden></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="tracker" data-tab="members" role="tabpanel" aria-labelledby="tab-members">
       <h2>MEMBERS</h2>
       <div class="stats">
         <div class="stat"><span class="stat-l">MEMBERS</span><b id="stMembers">0</b></div>
@@ -39,10 +70,6 @@
         <input class="input" id="mSearch" type="search" placeholder="Search a name or number">
         <div class="chips" role="group" aria-label="Show members" id="chips"></div>
       </div>
-      <div class="theme-row">
-        <span class="theme-l">CARD PICTURE COLOUR (TEST, ONLY YOU SEE IT)</span>
-        <div class="chips" role="group" aria-label="Card picture colour, preview only" id="themeChips"></div>
-      </div>
       <div class="table-wrap"><table class="table">
         <thead><tr><th scope="col">No.</th><th scope="col">Member</th><th scope="col">Joined</th><th scope="col">Wants to try</th><th scope="col">This page</th><th scope="col">Status</th><th scope="col">Card picture</th><th scope="col"></th></tr></thead>
         <tbody id="memberRows"></tbody>
@@ -50,7 +77,7 @@
     </section>
 
     <div class="cols">
-      <section class="panel">
+      <section class="panel" id="eventsPanel" data-tab="events" role="tabpanel" aria-labelledby="tab-events">
         <h2>EVENTS</h2>
         <p class="hint">Hosts can stamp from 3 hours before an event starts until 3 hours after it ends.</p>
         <form id="eventForm" class="grid2">
@@ -92,7 +119,7 @@
         <ul class="list" id="eventList"></ul>
       </section>
 
-      <section class="panel">
+      <section class="panel" id="hostsPanel" data-tab="setup" role="tabpanel" aria-labelledby="tab-setup">
         <h2>HOSTS</h2>
         <p class="hint">Each host signs in to the scanner at <b id="hostUrl">/host</b> with their own 6-digit PIN.</p>
         <form id="hostForm" class="grid2">
@@ -104,7 +131,7 @@
       </section>
     </div>
 
-    <section class="panel" id="visaPanel">
+    <section class="panel" id="visaPanel" data-tab="visas" role="tabpanel" aria-labelledby="tab-visas">
       <div class="row-between"><h2>VISAS</h2><span class="hint" id="visaCount"></span></div>
       <p class="hint">A visa lets a member bring one guest to one event. Inner Circle: <b>6</b> a quarter. Members: <b>3</b>. Only approved visas count. Members ask from their card page, for events with visas switched on.</p>
       <div class="theme-row">
@@ -116,7 +143,7 @@
       <details class="sync-setup"><summary id="visaAllSum">All visas</summary><ul class="list" id="visaAll"></ul></details>
     </section>
 
-    <section class="panel" id="invitePanel">
+    <section class="panel" id="invitePanel" data-tab="invites" role="tabpanel" aria-labelledby="tab-invites">
       <h2>INVITE LINKS</h2>
       <p class="hint" id="inviteHint">After the website sign-up closes (11:59pm, Thu 14 Jan), people join only through a link you send them. Each link is for one person, works once and expires.</p>
       <form id="inviteForm" class="grid3">
@@ -132,6 +159,26 @@
       <div id="guestBody"></div>
       <div class="actions"><button class="btn" type="button" id="guestClose">Close</button></div>
     </div></dialog>
+    <dialog id="stDialog" class="upload-dialog wide-dialog" aria-labelledby="stTitle"><div class="upload-box">
+      <div class="row-between"><h3 id="stTitle">STATIONS &amp; SLOTS</h3><button class="btn" type="button" id="stDone">Done</button></div>
+      <form id="openForm" class="open-row">
+        <div class="field"><label for="openAt">INNER CIRCLE CAN BOOK FROM (JEDDAH TIME)</label><input class="input" id="openAt" type="datetime-local"></div>
+        <button class="btn" type="submit">Save</button>
+        <p class="hint" id="openHint"></p>
+      </form>
+      <div id="stList" class="st-list"></div>
+      <form id="stForm" class="st-form">
+        <h4 class="sub" id="stFormTitle">ADD A STATION</h4>
+        <input type="hidden" id="stId">
+        <div class="grid3">
+          <div class="field"><label for="stName">STATION</label><input class="input" id="stName" maxlength="40" required placeholder="Pottery"></div>
+          <div class="field"><label for="stHost">HOST OR PARTNER</label><input class="input" id="stHost" maxlength="60" placeholder="Partner studio"></div>
+          <div class="field"><label for="stPrice">PAY ON THE DAY</label><input class="input" id="stPrice" maxlength="40" placeholder="SAR 150"></div>
+          <div class="field"><label for="stIcon">STAMP GIVEN WHEN SCANNED HERE</label><select class="input" id="stIcon"></select></div>
+        </div>
+        <div class="actions"><button class="btn primary" type="submit" id="stSave">Add station</button><button class="btn" type="button" id="stCancelEdit" hidden>Cancel editing</button></div>
+      </form>
+    </div></dialog>
     <dialog id="evSetDialog" class="upload-dialog" aria-labelledby="evSetTitle"><form class="upload-box" id="evSetForm">
       <h3 id="evSetTitle">EVENT SETTINGS</h3>
       <input type="hidden" id="esId">
@@ -141,7 +188,7 @@
       <div class="actions"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" id="esCancel">Cancel</button></div>
     </form></dialog>
 
-    <section class="panel">
+    <section class="panel" id="memberPanel" data-tab="members">
       <h2 id="memberFormTitle">ADD A MEMBER</h2>
       <form id="memberForm" class="grid3">
         <input type="hidden" id="mId">
@@ -163,7 +210,7 @@
     </section>
 
 
-    <section class="panel">
+    <section class="panel" data-tab="setup">
       <h2>AUTOMATIC SYNC FROM THE SIGN-UP SHEET</h2>
       <p class="hint">Once the sheet's sync script is set up, everyone who joins is added here within a minute, with their member number, sign-up date, WhatsApp and what they want to try. Changes you make here are never overwritten by the sheet.</p>
       <p class="msg" id="syncStatus"></p>
@@ -176,7 +223,7 @@
       </details>
     </section>
 
-    <section class="panel">
+    <section class="panel" data-tab="setup">
       <h2>IMPORT YOUR INNER CIRCLE SIGN-UPS</h2>
       <p class="hint">In the Google Sheet "Clocked Out · Inner Circle signups", choose <b>File › Download › Comma-separated values (.csv)</b>, then pick that file here. Everyone keeps their member number and sign-up date. Importing again only updates people already here; it never creates doubles.</p>
       <form id="importForm" class="import-row">
@@ -187,7 +234,7 @@
       <ul class="list" id="importSkipped" hidden></ul>
     </section>
 
-    <section class="panel" id="stampPanel" hidden>
+    <section class="panel" id="stampPanel" data-tab="members" hidden>
       <h2 id="stampTitle">STAMPS</h2>
       <ul class="list" id="stampList"></ul>
       <form id="stampAddForm" class="manual-row"><select class="input" id="stampEvent" aria-label="Event to stamp"></select><button class="btn" type="submit">Add stamp by hand</button></form>

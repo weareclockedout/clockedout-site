@@ -468,5 +468,143 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   ok(ovT.invites.find((i) => i.first_name === "Rana").state === "used", "dashboard shows Rana's invite as Joined");
   fs.writeFileSync("/tmp/card-page.html", await G(fz));
 
+
+  // ---- Booking slots at stations, the Live tab, the summary email, card colour (2026-12-21) ----
+  ovT = JSON.parse((await A({ action: "overview" })).body);
+  const lamaB = ovT.members.find((m) => m.number === 7), leenB = ovT.members.find((m) => m.number === 12), saraB = ovT.members.find((m) => m.number === 81);
+  const fzB = ovT.members.find((m) => m.number === 1), nourB = ovT.members.find((m) => m.number === 120);
+  const base = Math.floor((Date.now() + 3 * 3600e3) / 60000) * 60000;
+  const at = (min) => new Date(base + min * 60000).toISOString();
+  r = await A({ action: "event.create", name: "Workshop Night", icon: "LABRAT", place: "Jeddah", starts_at: at(-30), ends_at: at(240) });
+  ok(r.status === 200, "workshop event created");
+  ovT = JSON.parse((await A({ action: "overview" })).body);
+  const wn = ovT.events.find((e) => e.name === "Workshop Night");
+  r = await A({ action: "station.save", event_id: wn.id, name: "Pottery", host_name: "Partner studio", price: "SAR 150", icon: art.key });
+  ok(r.status === 200, "station added with its own stamp");
+  const potId = JSON.parse(r.body).id;
+  const cofId = JSON.parse((await A({ action: "station.save", event_id: wn.id, name: "Coffee cupping", price: "SAR 60" })).body).id;
+  ok((await A({ action: "slot.add", station_id: potId, starts_at: at(0), minutes: 60, capacity: 1 })).status === 200, "slot added: Pottery, 1 seat");
+  ok((await A({ action: "slot.add", station_id: potId, starts_at: at(60), minutes: 60, capacity: 2 })).status === 200, "second Pottery slot added");
+  ok((await A({ action: "slot.add", station_id: cofId, starts_at: at(30), minutes: 60, capacity: 2 })).status === 200, "Coffee slot added (overlaps the first Pottery slot)");
+  r = await A({ action: "slot.add", station_id: potId, starts_at: at(30), minutes: 30, capacity: 4 });
+  ok(r.status === 400 && /overlaps/.test(r.body), "two slots at the same station can't overlap");
+  let sts = JSON.parse((await A({ action: "event.stations", id: wn.id })).body).stations;
+  const pot1 = sts[0].slots[0].id, pot2 = sts[0].slots[1].id, cof1 = sts[1].slots[0].id;
+  ovT = JSON.parse((await A({ action: "overview" })).body);
+  const wn2 = ovT.events.find((e) => e.name === "Workshop Night");
+  ok(wn2.stations === 2 && wn2.seats === 5, "overview counts 2 stations and 5 seats");
+  ok(ovT.events.find((e) => e.id === potId).parent_id === wn.id, "a station is an event inside the main event");
+
+  r = await P(fzB, { do: "book", slot_id: String(pot1) });
+  ok(/m=booked/.test(r.headers.location), "Faisal books Pottery (the only seat)");
+  r = await P(nourB, { do: "book", slot_id: String(pot1) });
+  ok(/m=waitlist/.test(r.headers.location), "Nour joins the waitlist: it's full");
+  r = await P(fzB, { do: "book", slot_id: String(cof1) });
+  ok(/e=/.test(r.headers.location) && /clashes/.test(decodeURIComponent(r.headers.location)), "Faisal can't book a Coffee time that clashes with his Pottery time");
+  r = await P(lamaB, { do: "book", slot_id: String(cof1) });
+  ok(/m=booked/.test(r.headers.location), "Lama books Coffee");
+  r = await P(lamaB, { do: "book", slot_id: String(cof1) });
+  ok(/already/.test(decodeURIComponent(r.headers.location)), "booking the same time twice is refused");
+  page = await G(fzB);
+  ok(/✓ BOOKED/.test(page) && /CLASHES/.test(page) && /PAY ON THE DAY · SAR 150/.test(page) && /Can’t make it/.test(page), "card page: booked, clash greyed out, price, Can't make it");
+  ok(/WAITLIST #1/.test(await G(nourB)), "Nour sees she's number 1 on the waitlist");
+
+  const fzPot = (await dbq2("select id from bookings where member_id = $1 and slot_id = $2 and status = 'booked'", [fzB.id, pot1]))[0];
+  r = await P(fzB, { do: "cancel", booking_id: String(fzPot.id) });
+  ok(/m=cancelled/.test(r.headers.location), "Faisal cancels for free");
+  const nourBk = (await dbq2("select status, moved_up_at from bookings where member_id = $1 and slot_id = $2 and status <> 'cancelled'", [nourB.id, pot1]))[0];
+  ok(nourBk.status === "booked" && nourBk.moved_up_at, "Nour moves up from the waitlist automatically");
+  ok((await dbq2("select booked from slots where id = $1", [pot1]))[0].booked === 1, "the seat count stays right (1 of 1)");
+  ok(/Moved up from the waitlist/.test(await G(nourB)), "Nour's card page says she moved up");
+
+  r = await A({ action: "slot.update", id: pot1, capacity: 0 });
+  ok(r.status === 400, "seats must be at least 1");
+  r = await P(leenB, { do: "book", slot_id: String(pot1) });
+  ok(/m=waitlist/.test(r.headers.location), "Leen waits for Pottery 1");
+  r = await A({ action: "slot.update", id: pot1, capacity: 2 });
+  ok(r.status === 200 && JSON.parse(r.body).moved === 1, "adding a seat moves Leen up from the waitlist");
+  r = await P(fzB, { do: "book", slot_id: String(pot2) });
+  ok(/m=booked/.test(r.headers.location), "Faisal books the later Pottery time");
+  const fzPot2 = (await dbq2("select id from bookings where member_id = $1 and slot_id = $2 and status = 'booked'", [fzB.id, pot2]))[0];
+  r = await P(fzB, { do: "change", booking_id: String(fzPot2.id), slot_id: String(pot1) });
+  ok(/e=/.test(r.headers.location) && /filled up/.test(decodeURIComponent(r.headers.location)), "changing to a full time is refused, and he keeps his seat");
+  ok((await dbq2("select status from bookings where id = $1", [fzPot2.id]))[0].status === "booked", "his seat is kept");
+  await A({ action: "slot.update", id: pot1, capacity: 3 });
+  r = await P(fzB, { do: "change", booking_id: String(fzPot2.id), slot_id: String(pot1) });
+  ok(/m=changed/.test(r.headers.location), "Faisal changes to the earlier time once there's a seat");
+  const cnt = await dbq2("select id, booked from slots where id in ($1, $2) order by id", [pot1, pot2]);
+  ok(cnt[0].booked === 3 && cnt[1].booked === 0, "seat counts follow the change (3 and 0)");
+
+  // Two people tapping the last seat at once: only one gets it.
+  ok((await A({ action: "slot.add", station_id: cofId, starts_at: at(150), minutes: 30, capacity: 1 })).status === 200, "a 1-seat Coffee time");
+  sts = JSON.parse((await A({ action: "event.stations", id: wn.id })).body).stations;
+  const cofLast = sts[1].slots[1].id;
+  const [x1, x2] = await Promise.all([P(saraB, { do: "book", slot_id: String(cofLast) }), P(leenB, { do: "book", slot_id: String(cofLast) })]);
+  const got = [x1, x2].map((x) => /m=booked/.test(x.headers.location));
+  ok(got.filter(Boolean).length === 1 && (await dbq2("select booked from slots where id = $1", [cofLast]))[0].booked === 1, "two people tap the last seat at once: one books, one waits");
+
+  // Inner Circle books first; Members 24 hours later.
+  await A({ action: "event.booking", id: wn.id, book_from: new Date(Date.now() - 3600e3).toISOString() });
+  r = await P(nourB, { do: "book", slot_id: String(cof1) });
+  ok(/opens for you/.test(decodeURIComponent(r.headers.location)), "a Member can't book yet: Inner Circle goes first");
+  ok(/Inner Circle members book first/.test(await G(nourB)), "Nour's page says when booking opens for her");
+  r = await P(saraB, { do: "book", slot_id: String(pot2) });
+  ok(/m=booked/.test(r.headers.location), "an Inner Circle member can book now");
+  await A({ action: "event.booking", id: wn.id, book_from: "" });
+
+  // Live tab
+  let live = JSON.parse((await A({ action: "event.live", id: wn.id })).body);
+  ok(live.stations.length === 2 && live.totals.booked >= 5 && live.activity.some((a) => a.kind === "moved_up"), "Live: stations, seats and the move-up in the activity feed");
+
+  // Host scanner at a station: booking, Paid, and the station's own stamp
+  const hs = JSON.parse((await H({ action: "state" })).body);
+  const potEv = hs.events.find((e) => e.id === potId);
+  ok(potEv && potEv.name === "Workshop Night · Pottery", "the scanner lists the station as Workshop Night · Pottery");
+  let lk = JSON.parse((await H({ action: "lookup", ref: "CO-0120", event_id: potId })).body);
+  ok(lk.bookings && lk.bookings[0].status === "booked" && !lk.bookings[0].paid, "scanning Nour at Pottery shows her booking, not paid yet");
+  r = await H({ action: "booking.paid", id: lk.bookings[0].id, method: "cash" });
+  ok(r.status === 200, "host marks Nour paid by cash");
+  r = await H({ action: "stamp", member_id: lk.member.id, event_id: potId });
+  ok(JSON.parse(r.body).added, "Nour gets the Pottery stamp when scanned there");
+  lk = JSON.parse((await H({ action: "lookup", ref: "CO-0007", event_id: potId })).body);
+  ok(lk.bookings && lk.bookings.length === 0, "Lama isn't booked at Pottery: walk-in");
+  live = JSON.parse((await A({ action: "event.live", id: wn.id })).body);
+  ok(live.totals.checkedIn === 1 && live.totals.cash === 1, "Live counts 1 checked in, 1 paid cash");
+  ok((await A({ action: "station.delete", id: potId })).status === 400, "a station that gave stamps can't be removed");
+  ok((await A({ action: "slot.delete", id: cof1 })).status === 400, "a time with bookings can't be removed");
+  ok((await A({ action: "event.delete", id: wn.id })).status === 400, "an event whose station gave stamps can't be deleted");
+
+  // Daily summary email
+  let sp = JSON.parse((await A({ action: "summary.preview" })).body);
+  ok(sp.count > 5 && /WORKSHOP NIGHT/.test(sp.text) && /moved up from the waitlist/.test(sp.text) && /Seats now/.test(sp.text) && !sp.emailReady, "summary preview lists what happened and the seats now");
+  r = await A({ action: "summary.send" });
+  ok(r.status === 400 && /RESEND_API_KEY/.test(r.body), "without email connected, sending says what's missing");
+  const realFetch = global.fetch;
+  let sentBody = null;
+  global.fetch = async (url, o) => { sentBody = JSON.parse(o.body); return { ok: true, status: 200, text: async () => "" }; };
+  process.env.RESEND_API_KEY = "test-key";
+  r = await A({ action: "summary.send" });
+  ok(r.status === 200 && JSON.parse(r.body).sent && sentBody.to[0] === "faisal@weareclockedout.com" && /changes since the last summary/.test(sentBody.subject), "summary emailed to faisal@weareclockedout.com");
+  sp = JSON.parse((await A({ action: "summary.preview" })).body);
+  ok(sp.count === 0, "after sending, nothing is left for the next summary");
+  r = await call(admin, "GET", "/api/admin?action=summary.cron");
+  ok(r.status === 401, "the scheduled summary needs Vercel's secret");
+  process.env.CRON_SECRET = "cron-test-secret";
+  r = await call(admin, "GET", "/api/admin?action=summary.cron", { headers: { authorization: "Bearer cron-test-secret", host: "www.weareclockedout.com" } });
+  ok(r.status === 200, "the 9pm scheduled summary runs (even on the public address)");
+  global.fetch = realFetch; delete process.env.RESEND_API_KEY;
+
+  // Card colour: red by default, white if the member picks it
+  page = await G(fzB);
+  ok(/card-preview red/.test(page) && /YOUR CARD COLOUR/.test(page) && /value="red" checked/.test(page), "card page: red card by default, colour picker shown");
+  r = await P(fzB, { do: "colour", colour: "white" });
+  ok(/m=colour/.test(r.headers.location), "Faisal picks the white card");
+  page = await G(fzB);
+  ok(!/card-preview red/.test(page) && /value="white" checked/.test(page), "his card page now shows the white card");
+  for (const th of ["red", "white", ""]) {
+    r = await call(photo, "GET", "/api/photo?c=" + fzB.code + "&strip=1" + (th ? "&theme=" + th : ""));
+    ok(r.status === 200 && /png/.test(r.headers["content-type"]), "stamp picture renders" + (th ? " in " + th : " in his own colour"));
+  }
+  fs.writeFileSync("/tmp/card-page-booking.html", await G(nourB));
   console.log("\nAll passport checks passed.");
 })().catch((e) => { console.error(e); process.exit(1); });

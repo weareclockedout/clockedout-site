@@ -38,7 +38,7 @@
       $("appleStatus").textContent = j.apple.ready
         ? "Apple Wallet is connected (" + j.apple.passTypeId + "). Members can add their cards."
         : "Apple Wallet isn't connected yet. Everything else works; the Add to Apple Wallet button switches on once the Apple settings are added.";
-      renderPicker(); renderEvents(); renderHosts(); renderMembers(); renderSync(); renderVisas(); renderInvites();
+      renderPicker(); renderEvents(); renderHosts(); renderMembers(); renderSync(); renderVisas(); renderInvites(); renderLiveSelect();
       if (openMember) showStamps(openMember);
     });
   }
@@ -281,13 +281,20 @@
   function renderEvents() {
     var ul = $("eventList"); ul.innerHTML = "";
     var sel = $("stampEvent"); sel.innerHTML = "";
-    data.events.forEach(function (e) {
+    var mains = data.events.filter(function (e) { return !e.parent_id; });
+    data.events.filter(function (e) { return e.parent_id; }).forEach(function (st) {
+      var p = data.events.filter(function (e) { return e.id === st.parent_id; })[0];
+      sel.appendChild(el("option", { value: st.id, text: (p ? p.name + " · " : "") + st.name + " (station)" }));
+    });
+    mains.forEach(function (e) {
       ul.appendChild(el("li", { class: "ev-li" }, [
         el("div", { class: "ev" }, [thumb(stampInfo(e.icon), "ev-thumb", 13),
           el("div", {}, [el("b", { text: e.name }), el("small", { text: fmt.format(new Date(e.starts_at)) + (e.place ? " · " + e.place : "") + " · " + e.stamped + " stamped" + share(e) }),
             stampInfo(e.icon) ? null : el("small", { class: "warn", text: "No stamp picture: members see a plain red ring. Tap Change stamp." })])]),
-        headCount(e),
+        e.stations ? stationLine(e) : headCount(e),
         el("div", { class: "ev-actions" }, [
+          el("button", { class: "mini-btn strong", type: "button", text: e.stations ? "Stations & slots (" + e.stations + ")" : "Add stations & slots", on: { click: function () { openStations(e); } } }),
+          e.stations ? el("button", { class: "mini-btn", type: "button", text: "Live", on: { click: function () { showTab("live", e.id); } } }) : null,
           el("button", { class: "mini-btn", type: "button", text: "Who’s coming", on: { click: function () { openGuests(e); } } }),
           el("button", { class: "mini-btn", type: "button", text: "Settings", on: { click: function () { openEvSettings(e); } } }),
           el("button", { class: "mini-btn", type: "button", text: "Change stamp", on: { click: function () { openSwap(e); } } }),
@@ -299,7 +306,7 @@
       ]));
       sel.appendChild(el("option", { value: e.id, text: e.name + " · " + fmt.format(new Date(e.starts_at)) }));
     });
-    if (!data.events.length) ul.appendChild(el("li", { text: "No events yet." }));
+    if (!mains.length) ul.appendChild(el("li", { text: "No events yet." }));
   }
   function renderHosts() {
     var ul = $("hostList"); ul.innerHTML = "";
@@ -319,7 +326,7 @@
   // ---- members tracker ----
   // A page holds 8 stamps. 6 or 7 on the current page = close to a reward;
   // a full page = reward ready (until their next stamp starts a new page).
-  var view = { filter: "all", query: "", cardTheme: "white" };
+  var view = { filter: "all", query: "" };
   function progress(total) {
     var onPage = total === 0 ? 0 : ((total - 1) % 8) + 1;
     var s = { onPage: onPage, page: total === 0 ? 1 : Math.floor((total - 1) / 8) + 1, key: "none", label: "No stamps yet" };
@@ -368,29 +375,18 @@
         text: f[1] + " · " + counts[f[0]], on: { click: function () { view.filter = f[0]; renderMembers(); } } }));
     });
   }
-  // Test colours for the card picture. Preview only: members' real cards stay white.
-  var THEMES = [["white", "White (current)"], ["red", "Red Inner Circle (test)"]];
-  function renderThemeChips() {
-    var box = $("themeChips"); box.innerHTML = "";
-    THEMES.forEach(function (t) {
-      box.appendChild(el("button", { class: "chip", type: "button", "aria-pressed": view.cardTheme === t[0] ? "true" : "false",
-        text: t[1], on: { click: function () { view.cardTheme = t[0]; renderMembers(); } } }));
-    });
-  }
+  // The member's card as they chose it: red (the default) or white, with their tier at the top.
   function cardPicture(m) {
-    var red = view.cardTheme === "red";
-    var pic = el("img", { class: "strip", loading: "lazy", alt: "Card picture for " + m.name + (red ? " in the red Inner Circle test colours" : ""),
-      src: "/api/photo?c=" + m.code + "&strip=" + (red ? 2 : 1) + (red ? "&theme=red" : "") + "&v=" + encodeURIComponent(String(m.pass_updated_at || m.stamps)) });
-    if (!red) return pic;
-    return el("div", { class: "mini-card red" }, [
-      el("div", { class: "mini-head" }, [el("span", { class: "mini-brand", text: "CLOCKED OUT" }), el("span", { class: "mini-tier", text: "\u2605 INNER CIRCLE" })]),
-      pic,
-      el("div", { class: "mini-fields" }, [el("span", { text: (m.full_name || m.name) }), el("span", { class: "mono", text: m.no })])
+    var red = m.card_colour !== "white";
+    var pic = el("img", { class: "strip", loading: "lazy", alt: "Card picture for " + m.name + (red ? ", red card" : ", white card"),
+      src: "/api/photo?c=" + m.code + "&strip=2&v=" + encodeURIComponent(String(m.pass_updated_at || m.stamps)) });
+    return el("div", { class: "mini-card" + (red ? " red" : " white") }, [
+      el("div", { class: "mini-head" }, [el("span", { class: "mini-brand", text: "CLOCKED OUT" }), el("span", { class: "mini-tier", text: m.tier === "inner" ? "\u2605 INNER CIRCLE" : "MEMBER" })]),
+      pic
     ]);
   }
   function renderMembers() {
     var tb = $("memberRows"); tb.innerHTML = "";
-    renderThemeChips();
     var counts = { all: 0, inner: 0, member: 0, close: 0, ready: 0, none: 0, nophoto: 0, nofact: 0, notsent: 0 }, stamps = 0;
     var rows = data.members.map(function (m) {
       var p = progress(m.stamps);
@@ -799,5 +795,227 @@
     });
   });
 
+  // ---- tabs ----
+  var TABS = ["members", "events", "live", "visas", "invites", "setup"];
+  var tab = "members";
+  function showTab(name, liveEventId) {
+    if (TABS.indexOf(name) < 0) name = "members";
+    tab = name;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-tab]"), function (n) {
+      if (n.classList.contains("tab")) { n.setAttribute("aria-selected", n.getAttribute("data-tab") === name ? "true" : "false"); return; }
+      if (n.id === "stampPanel") { n.hidden = name !== "members" || !openMember; return; }
+      n.hidden = n.getAttribute("data-tab") !== name;
+    });
+    if (history.replaceState) history.replaceState(null, "", "#" + name);
+    if (name === "live") { if (liveEventId) $("liveSel").value = String(liveEventId); loadLive(); }
+    window.scrollTo(0, 0);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (b) {
+    b.addEventListener("click", function () { showTab(b.getAttribute("data-tab")); });
+  });
+
+  // ---- stations & slots ----
+  var hhmm = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", hour: "numeric", minute: "2-digit", hour12: true });
+  function t12(d) { return hhmm.format(new Date(d)).replace(/\s/g, "").toLowerCase(); }
+  // "2027-01-16" for an event, in Jeddah time.
+  function jDay(d) { return new Date(new Date(d).getTime() + 3 * 3600e3).toISOString().slice(0, 10); }
+  function jLocal(d) { return new Date(new Date(d).getTime() + 3 * 3600e3).toISOString().slice(0, 16); }
+  function stationLine(e) {
+    var max = Math.max(e.seats, 1);
+    return el("div", { class: "hc" }, [
+      el("div", { class: "hc-top" }, [el("b", { class: "hc-num", text: String(e.booked_members) }), el("span", { class: "hc-of", text: "members booked · " + e.seats_booked + " of " + e.seats + " seats" })]),
+      el("div", { class: "hc-bar", role: "img", "aria-label": e.seats_booked + " of " + e.seats + " seats booked" }, [el("span", { class: "hc-members", style: "width:" + (e.seats_booked / max * 100) + "%" })]),
+      el("small", { text: e.stations + (e.stations === 1 ? " station" : " stations") + (e.book_from ? " · Inner Circle books from " + fmt.format(new Date(e.book_from)) : " · booking open now") })
+    ]);
+  }
+  var stEvent = null;
+  function stampOptions(sel, current, parentIcon) {
+    sel.innerHTML = "";
+    sel.appendChild(el("option", { value: "", text: "Same as the event" }));
+    (data.art || []).forEach(function (a) { sel.appendChild(el("option", { value: a.key, text: a.name })); });
+    (data.builtIns || []).forEach(function (b) { sel.appendChild(el("option", { value: b.key, text: b.label })); });
+    sel.value = current && current !== parentIcon ? current : "";
+  }
+  function openStations(e) {
+    stEvent = e;
+    $("stTitle").textContent = "STATIONS & SLOTS · " + e.name.toUpperCase();
+    $("openAt").value = e.book_from ? jLocal(e.book_from) : "";
+    $("openHint").textContent = "Members can book 24 hours after Inner Circle. Leave it empty to open booking now.";
+    resetStForm();
+    var d = $("stDialog"); if (d.showModal) d.showModal(); else d.setAttribute("open", "");
+    loadStations();
+  }
+  function closeStations() { var d = $("stDialog"); if (d.close) d.close(); else d.removeAttribute("open"); load(); }
+  $("stDone").addEventListener("click", closeStations);
+  function resetStForm() {
+    $("stId").value = ""; $("stName").value = ""; $("stHost").value = ""; $("stPrice").value = "";
+    stampOptions($("stIcon"), "", stEvent && stEvent.icon);
+    $("stFormTitle").textContent = "ADD A STATION"; $("stSave").textContent = "Add station"; $("stCancelEdit").hidden = true;
+  }
+  $("stCancelEdit").addEventListener("click", resetStForm);
+  $("openForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var v = $("openAt").value;
+    api("event.booking", { id: stEvent.id, book_from: v ? v + ":00+03:00" : "" }).then(function (r) {
+      if (r.error) return flash(r.error, true);
+      stEvent.book_from = v ? new Date(v + ":00+03:00").toISOString() : null;
+      flash(v ? "Saved. Inner Circle can book from " + fmt.format(new Date(v + ":00+03:00")) + ", Members 24 hours later." : "Saved. Booking is open now.");
+    });
+  });
+  $("stForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    api("station.save", { id: $("stId").value || null, event_id: stEvent.id, name: $("stName").value, host_name: $("stHost").value, price: $("stPrice").value, icon: $("stIcon").value })
+      .then(function (r) {
+        if (r.error) return flash(r.error, true);
+        flash($("stId").value ? "Station saved." : "Station added. Now add its times below it.");
+        resetStForm(); loadStations();
+      });
+  });
+  function loadStations() {
+    var box = $("stList"); box.innerHTML = "Loading…";
+    api("event.stations", { id: stEvent.id }).then(function (j) {
+      box.innerHTML = "";
+      if (!(j.stations || []).length) box.appendChild(el("p", { class: "hint", text: "No stations yet. Add the first one below: each station has its own stamp, given only when you scan someone there." }));
+      (j.stations || []).forEach(function (st) { box.appendChild(stationCard(st)); });
+    });
+  }
+  function stationCard(st) {
+    var slots = el("div", { class: "slot-chips" });
+    st.slots.forEach(function (s) {
+      var cap = el("input", { class: "input cap-in", type: "number", min: "1", max: "500", value: String(s.capacity), "aria-label": "Seats at " + t12(s.starts_at) });
+      slots.appendChild(el("div", { class: "slot-chip" + (s.booked >= s.capacity ? " full" : "") }, [
+        el("b", { text: t12(s.starts_at) + "–" + t12(s.ends_at) }),
+        el("span", { text: s.booked + " booked" + (s.waiting ? " · " + s.waiting + " waiting" : "") }),
+        el("div", { class: "cap-row" }, [cap, el("button", { class: "mini-btn", type: "button", text: "Seats", on: { click: function () {
+          api("slot.update", { id: s.id, capacity: cap.value }).then(function (r) {
+            if (r.error) return flash(r.error, true);
+            flash(r.moved ? "Saved. " + r.moved + " moved up from the waitlist." : "Seats saved."); loadStations();
+          });
+        } } }),
+        el("button", { class: "mini-btn del", type: "button", text: "×", "aria-label": "Remove the " + t12(s.starts_at) + " slot", on: { click: function () {
+          if (!confirm("Remove the " + t12(s.starts_at) + " slot?")) return;
+          api("slot.delete", { id: s.id }).then(function (r) { if (r.error) flash(r.error, true); loadStations(); });
+        } } })])
+      ]));
+    });
+    var tIn = el("input", { class: "input", type: "time", required: "required", "aria-label": "Start time" });
+    var mIn = el("input", { class: "input", type: "number", min: "5", max: "600", value: "45", "aria-label": "Minutes" });
+    var cIn = el("input", { class: "input", type: "number", min: "1", max: "500", value: "8", "aria-label": "Seats" });
+    var addSlot = el("form", { class: "slot-add", on: { submit: function (ev) {
+      ev.preventDefault();
+      if (!tIn.value) return flash("Pick a start time.", true);
+      api("slot.add", { station_id: st.id, starts_at: jDay(stEvent.starts_at) + "T" + tIn.value + ":00+03:00", minutes: mIn.value, capacity: cIn.value }).then(function (r) {
+        if (r.error) return flash(r.error, true);
+        flash("Time added."); loadStations();
+      });
+    } } }, [el("span", { class: "pick-label", text: "ADD A TIME" }), el("label", { class: "mini-l" }, ["Starts ", tIn]), el("label", { class: "mini-l" }, ["Minutes ", mIn]),
+      el("label", { class: "mini-l" }, ["Seats ", cIn]), el("button", { class: "btn small", type: "submit", text: "Add time" })]);
+    var info = stampInfo(st.icon);
+    return el("div", { class: "st-card" }, [
+      el("div", { class: "row-between" }, [
+        el("div", { class: "ev" }, [thumb(info, "ev-thumb", 13), el("div", {}, [el("b", { text: st.name }),
+          el("small", { text: [st.host_name, st.price ? "Pay on the day: " + st.price : null].filter(Boolean).join(" · ") || "No host or price yet" })])]),
+        el("div", { class: "ev-actions" }, [
+          el("button", { class: "mini-btn", type: "button", text: "Edit", on: { click: function () {
+            $("stId").value = st.id; $("stName").value = st.name; $("stHost").value = st.host_name || ""; $("stPrice").value = st.price || "";
+            stampOptions($("stIcon"), st.icon, stEvent.icon);
+            $("stFormTitle").textContent = "EDIT " + st.name.toUpperCase(); $("stSave").textContent = "Save station"; $("stCancelEdit").hidden = false;
+            $("stName").focus();
+          } } }),
+          el("button", { class: "mini-btn del", type: "button", text: "Remove", on: { click: function () {
+            if (!confirm("Remove the " + st.name + " station?")) return;
+            api("station.delete", { id: st.id }).then(function (r) { if (r.error) flash(r.error, true); loadStations(); });
+          } } })
+        ])
+      ]),
+      st.slots.length ? slots : el("p", { class: "hint", text: "No times yet." }),
+      addSlot
+    ]);
+  }
+
+  // ---- Live ----
+  var KIND = { booked: "Booked", waitlist: "Waitlist", cancelled: "Cancelled", changed: "Changed", moved_up: "Moved up", paid: "Paid" };
+  function renderLiveSelect() {
+    var sel = $("liveSel"), keep = sel.value;
+    var list = data.events.filter(function (e) { return !e.parent_id && e.stations; })
+      .sort(function (a, b) { return new Date(a.starts_at) - new Date(b.starts_at); });
+    sel.innerHTML = "";
+    list.forEach(function (e) { sel.appendChild(el("option", { value: e.id, text: e.name + " · " + fmt.format(new Date(e.starts_at)) })); });
+    var now = Date.now();
+    var next = list.filter(function (e) { return new Date(e.ends_at).getTime() > now; })[0] || list[list.length - 1];
+    if (keep && list.some(function (e) { return String(e.id) === keep; })) sel.value = keep; else if (next) sel.value = next.id;
+    $("liveEmpty").hidden = list.length > 0; $("liveBody").hidden = !list.length; $("liveSel").parentNode.hidden = !list.length;
+    var live = list.some(function (e) { return new Date(e.starts_at).getTime() - 3 * 3600e3 <= now && new Date(e.ends_at).getTime() >= now; });
+    $("liveDot").hidden = !live;
+    if (tab === "live") loadLive();
+  }
+  $("liveSel").addEventListener("change", loadLive);
+  $("liveRefresh").addEventListener("click", loadLive);
+  function stat(label, value, cls) { return el("div", { class: "stat" + (cls ? " " + cls : "") }, [el("span", { class: "stat-l", text: label }), el("b", { text: String(value) })]); }
+  function loadLive() {
+    var id = $("liveSel").value;
+    if (!id) return;
+    api("event.live", { id: id }).then(function (v) {
+      if (v.error) return flash(v.error, true);
+      var t = v.totals;
+      var stats = $("liveStats"); stats.innerHTML = "";
+      [stat("MEMBERS BOOKED", t.members), stat("SEATS", t.booked + " / " + t.seats), stat("WAITING", t.waiting, t.waiting ? "close" : ""),
+        stat("CHECKED IN", t.checkedIn), stat("PAID · CASH / CARD", t.cash + " / " + t.card), stat("NOT PAID YET", t.notPaid, t.notPaid ? "close" : "")]
+        .forEach(function (n) { stats.appendChild(n); });
+      var grid = $("liveGrid"); grid.innerHTML = "";
+      v.stations.forEach(function (st) {
+        var card = el("div", { class: "live-st" }, [el("div", { class: "row-between" }, [el("b", { text: st.name }), el("small", { text: st.price ? "Pay on the day: " + st.price : "" })])]);
+        st.slots.forEach(function (s) {
+          var people = v.people.filter(function (p) { return p.slot_id === s.id; });
+          var booked = people.filter(function (p) { return p.status === "booked"; }), waiting = people.filter(function (p) { return p.status === "waitlist"; });
+          var pct = Math.min(100, s.booked / Math.max(s.capacity, 1) * 100);
+          var det = el("details", { class: "live-slot" }, [
+            el("summary", {}, [el("b", { class: "mono", text: t12(s.starts_at) }),
+              el("span", { class: "hc-bar small", role: "img", "aria-label": s.booked + " of " + s.capacity + " booked" }, [el("span", { class: "hc-members" + (s.booked >= s.capacity ? " full" : ""), style: "width:" + pct + "%" })]),
+              el("span", { class: "mono slot-n", text: s.booked + "/" + s.capacity + (s.booked >= s.capacity ? " FULL" : "") + (s.waiting ? " · " + s.waiting + " waiting" : "") })])
+          ]);
+          var ul = el("ul", { class: "list" });
+          booked.forEach(function (p) {
+            ul.appendChild(el("li", {}, [el("div", {}, [el("b", { text: p.full_name || p.name }),
+              el("small", { text: p.no + " · " + (p.tier === "inner" ? "\u2605 Inner Circle" : "Member") + (p.moved_up_at ? " · moved up" : "") + (p.stamped ? " · checked in \u2713" : "") + (p.paid ? " · paid " + p.paid : "") })]),
+              p.paid ? el("button", { class: "mini-btn", type: "button", text: "Undo paid", on: { click: function () { api("booking.paid", { id: p.id, method: "none" }).then(loadLive); } } })
+                : el("span", { class: "actions" }, [
+                  el("button", { class: "mini-btn", type: "button", text: "Cash", on: { click: function () { api("booking.paid", { id: p.id, method: "cash" }).then(loadLive); } } }),
+                  el("button", { class: "mini-btn", type: "button", text: "Card", on: { click: function () { api("booking.paid", { id: p.id, method: "card" }).then(loadLive); } } })])]));
+          });
+          waiting.forEach(function (p, i) {
+            ul.appendChild(el("li", { class: "waiting" }, [el("div", {}, [el("b", { text: (p.full_name || p.name) }), el("small", { text: "Waitlist #" + (i + 1) + " · " + p.no })])]));
+          });
+          if (!people.length) ul.appendChild(el("li", { text: "Nobody yet." }));
+          det.appendChild(ul);
+          card.appendChild(det);
+        });
+        grid.appendChild(card);
+      });
+      var act = $("liveActivity"); act.innerHTML = "";
+      v.activity.forEach(function (a) {
+        var tell = a.kind === "moved_up" && a.whatsapp
+          ? el("a", { class: "mini-btn", href: waLink(a.whatsapp, a.text.replace(/^(\S+).*?moved up from the waitlist to (.*)\.$/, "Good news: a seat opened up and you moved up from the waitlist to $2 at " + v.event.name + ". See you there! Can't make it any more? Cancel on your card page so the next person gets it.")), target: "_blank", rel: "noopener", text: "Tell them" }) : null;
+        act.appendChild(el("li", { class: a.emailed_at ? "" : "new" }, [el("div", {}, [el("small", { text: fmt.format(new Date(a.created_at)) + " · " + (KIND[a.kind] || a.kind).toUpperCase() }), el("span", { text: a.text })]), tell]));
+      });
+      if (!v.activity.length) act.appendChild(el("li", { text: "Nothing yet. Bookings, cancels, changes and waitlist moves show here." }));
+    });
+  }
+  $("sumPreview").addEventListener("click", function () {
+    api("summary.preview").then(function (j) {
+      $("sumHint").textContent = j.emailReady ? "Sent to " + j.to + " every evening at 9pm (Jeddah time) when something happened." :
+        "Email isn't connected yet. Once it is, this goes to " + j.to + " every evening at 9pm (Jeddah time).";
+      var pre = $("sumPre"); pre.hidden = false;
+      pre.textContent = j.count ? j.subject + "\n\n" + j.text : "Nothing new since the last summary.";
+    });
+  });
+  $("sumSend").addEventListener("click", function () {
+    api("summary.send").then(function (r) {
+      if (r.error) return flash(r.error, true);
+      flash(r.sent ? "Summary sent to " + r.to + "." : r.reason || "Nothing to send."); loadLive();
+    });
+  });
+
+  showTab((location.hash || "").replace("#", "") || "members");
   load();
 })();

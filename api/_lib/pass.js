@@ -40,9 +40,10 @@ function passJson(view, opts) {
     organizationName: "Clocked Out",
     description: "Clocked Out member passport",
     logoText: "CLOCKED OUT",
-    backgroundColor: "rgb(251, 249, 244)",
-    foregroundColor: "rgb(22, 18, 15)",
-    labelColor: "rgb(122, 90, 30)",
+    // Red card (Rug Red, cream text, gold labels) unless the member picked white.
+    backgroundColor: m.card_colour === "white" ? "rgb(251, 249, 244)" : "rgb(180, 40, 30)",
+    foregroundColor: m.card_colour === "white" ? "rgb(22, 18, 15)" : "rgb(251, 249, 244)",
+    labelColor: m.card_colour === "white" ? "rgb(122, 90, 30)" : "rgb(243, 217, 160)",
     webServiceURL: opts.origin + "/api/wallet",
     authenticationToken: m.auth_token,
     sharingProhibited: true,

@@ -8,6 +8,7 @@ const { pushMember } = require("./_lib/apns");
 const { appleConfig } = require("./_lib/pass");
 const { LABELS, ART, uploadedId } = require("./_lib/icons");
 const C = require("./_lib/club");
+const B = require("./_lib/booking");
 
 const MAX_PHOTO = 400 * 1024; // base64 chars; the dashboard shrinks photos first
 
@@ -87,6 +88,14 @@ const PUBLIC_HOST = /^(www\.)?weareclockedout\.com$/i;
 
 module.exports = async (req, res) => {
   try {
+    // The founder's daily booking summary, sent by Vercel's scheduled job (vercel.json
+    // "crons", 9pm Jeddah time). Vercel signs the request with CRON_SECRET.
+    if (req.query.action === "summary.cron") {
+      const secret = process.env.CRON_SECRET;
+      if (!secret || !U.sameText(String(req.headers.authorization || ""), "Bearer " + secret)) return U.json(res, 401, { error: "Not allowed." });
+      const r = await B.sendSummary();
+      return U.json(res, r.error ? 500 : 200, r);
+    }
     const reqHost = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(":")[0];
     if (PUBLIC_HOST.test(reqHost)) return U.json(res, 404, { error: "The dashboard lives at app.weareclockedout.com/admin." });
     const b = req.method === "POST" ? await U.body(req) : {};
@@ -152,7 +161,7 @@ module.exports = async (req, res) => {
 
     if (action === "overview") {
       const [members, events, hosts, art, syncLog, lastAddRows] = await Promise.all([
-        q("select m.id, m.number, m.code, m.secret, m.name, m.full_name, m.instagram, m.snapchat, m.tiktok, m.favourite, m.whatsapp, m.wants, m.weird_fact, m.card_sent_at, " +
+        q("select m.id, m.number, m.code, m.secret, m.name, m.full_name, m.instagram, m.snapchat, m.tiktok, m.favourite, m.whatsapp, m.wants, m.weird_fact, m.card_sent_at, m.card_colour, " +
           "(m.photo is not null) as has_photo, m.clocked_in, m.pass_updated_at, (select count(*)::int from stamps s where s.member_id = m.id) as stamps, " +
           "(select count(*)::int from devices d where d.member_id = m.id) as phones from members m order by m.number", []),
         q("select e.*, (select count(*)::int from stamps s where s.event_id = e.id) as stamped, " +
@@ -160,7 +169,12 @@ module.exports = async (req, res) => {
           "(select count(*)::int from rsvps r where r.event_id = e.id and not r.going) as not_going, " +
           "(select count(*)::int from visas v where v.event_id = e.id and v.status = 'approved') as guests, " +
           "(select count(*)::int from visas v where v.event_id = e.id and v.status = 'waiting') as guests_waiting, " +
-          "(select count(*)::int from visas v where v.event_id = e.id and v.used_at is not null) as guests_in " +
+          "(select count(*)::int from visas v where v.event_id = e.id and v.used_at is not null) as guests_in, " +
+          "(select count(*)::int from events c where c.parent_id = e.id) as stations, " +
+          "(select count(distinct b.member_id)::int from bookings b join slots s on s.id = b.slot_id join events c on c.id = s.station_id " +
+          "where c.parent_id = e.id and b.status = 'booked') as booked_members, " +
+          "(select coalesce(sum(s.capacity), 0)::int from slots s join events c on c.id = s.station_id where c.parent_id = e.id) as seats, " +
+          "(select coalesce(sum(s.booked), 0)::int from slots s join events c on c.id = s.station_id where c.parent_id = e.id) as seats_booked " +
           "from events e order by e.starts_at desc", []),
         q("select id, name, active, created_at from hosts order by name", []),
         q("select a.id, a.name, a.created_at, (select count(*)::int from events e where e.icon = 'ART:' || a.id) as used " +
@@ -394,8 +408,8 @@ module.exports = async (req, res) => {
       return U.json(res, 200, { ok: true, updated: holders.length });
     }
     if (action === "event.delete") {
-      const n = await one("select count(*)::int as n from stamps where event_id = $1", [parseInt(b.id, 10)]);
-      if (n.n > 0) return U.json(res, 400, { error: "This event already has stamps. Remove them first." });
+      const n = await one("select count(*)::int as n from stamps where event_id = $1 or event_id in (select id from events where parent_id = $1)", [parseInt(b.id, 10)]);
+      if (n.n > 0) return U.json(res, 400, { error: "This event (or one of its stations) already has stamps. Remove them first." });
       await q("delete from events where id = $1", [parseInt(b.id, 10)]);
       return U.json(res, 200, { ok: true });
     }
@@ -420,6 +434,97 @@ module.exports = async (req, res) => {
       if (n.n > 0) return U.json(res, 400, { error: "An event uses this stamp, so it can't be deleted." });
       await q("delete from stamp_art where id = $1", [id]);
       return U.json(res, 200, { ok: true });
+    }
+
+    // ---- stations and slots ----
+    if (action === "event.booking") {
+      const id = parseInt(b.id, 10);
+      const from = b.book_from ? new Date(b.book_from) : null;
+      if (b.book_from && isNaN(from)) return U.json(res, 400, { error: "Pick when Inner Circle can start booking." });
+      const row = await one("update events set book_from = $2 where id = $1 and parent_id is null returning id", [id, from ? from.toISOString() : null]);
+      if (!row) return U.json(res, 404, { error: "That event doesn't exist any more." });
+      return U.json(res, 200, { ok: true });
+    }
+    if (action === "station.save") {
+      const name = String(b.name || "").trim().slice(0, 40);
+      if (!name) return U.json(res, 400, { error: "Give the station a name, e.g. Pottery." });
+      const host = String(b.host_name || "").trim().slice(0, 60) || null;
+      const price = String(b.price || "").trim().slice(0, 40) || null;
+      let icon = ART[b.icon] ? b.icon : null;
+      const artId = uploadedId(b.icon);
+      if (artId && await one("select 1 from stamp_art where id = $1", [artId])) icon = "ART:" + artId;
+      if (b.id) {
+        const row = await one("update events set name = $2, host_name = $3, price = $4, icon = coalesce($5, icon) where id = $1 and parent_id is not null returning id",
+          [parseInt(b.id, 10), name, host, price, icon]);
+        if (!row) return U.json(res, 404, { error: "That station doesn't exist any more." });
+        return U.json(res, 200, { ok: true });
+      }
+      const parent = await one("select * from events where id = $1 and parent_id is null", [parseInt(b.event_id, 10)]);
+      if (!parent) return U.json(res, 404, { error: "That event doesn't exist any more." });
+      const row = await one("insert into events (name, place, icon, starts_at, ends_at, parent_id, host_name, price, rsvp_open, visas_on) " +
+        "values ($1,$2,$3,$4,$5,$6,$7,$8,false,false) returning id",
+        [name, parent.place, icon || parent.icon, parent.starts_at, parent.ends_at, parent.id, host, price]);
+      return U.json(res, 200, { ok: true, id: row.id });
+    }
+    if (action === "station.delete") {
+      const id = parseInt(b.id, 10);
+      const st = await one("select (select count(*)::int from stamps where event_id = $1) as stamps, " +
+        "(select count(*)::int from bookings bk join slots s on s.id = bk.slot_id where s.station_id = $1 and bk.status <> 'cancelled') as live", [id]);
+      if (st.stamps) return U.json(res, 400, { error: "This station already gave stamps, so it can't be removed." });
+      if (st.live) return U.json(res, 400, { error: st.live + " people are booked or waiting here. Ask them to cancel first, or keep the station." });
+      await q("delete from events where id = $1 and parent_id is not null", [id]);
+      return U.json(res, 200, { ok: true });
+    }
+    if (action === "slot.add") {
+      const stationId = parseInt(b.station_id, 10);
+      const starts = new Date(b.starts_at);
+      const minutes = parseInt(b.minutes, 10), cap = parseInt(b.capacity, 10);
+      if (isNaN(starts)) return U.json(res, 400, { error: "Pick a start time." });
+      if (!(minutes >= 5 && minutes <= 600)) return U.json(res, 400, { error: "How long is each slot? Between 5 and 600 minutes." });
+      if (!(cap >= 1 && cap <= 500)) return U.json(res, 400, { error: "Seats is a number of people, e.g. 8." });
+      if (!await one("select 1 from events where id = $1 and parent_id is not null", [stationId])) return U.json(res, 404, { error: "That station doesn't exist any more." });
+      const ends = new Date(starts.getTime() + minutes * 60000);
+      if (await one("select 1 from slots where station_id = $1 and starts_at < $3 and ends_at > $2", [stationId, starts.toISOString(), ends.toISOString()])) {
+        return U.json(res, 400, { error: "That overlaps another slot at this station." });
+      }
+      await q("insert into slots (station_id, starts_at, ends_at, capacity) values ($1,$2,$3,$4)", [stationId, starts.toISOString(), ends.toISOString(), cap]);
+      await B.syncStationTimes(stationId);
+      return U.json(res, 200, { ok: true });
+    }
+    if (action === "slot.update") {
+      const cap = parseInt(b.capacity, 10);
+      if (!(cap >= 1 && cap <= 500)) return U.json(res, 400, { error: "Seats is a number of people, e.g. 8." });
+      const r = await B.setCapacity(parseInt(b.id, 10), cap);
+      return U.json(res, r.error ? 400 : 200, r);
+    }
+    if (action === "slot.delete") {
+      const id = parseInt(b.id, 10);
+      const live = await one("select count(*)::int as n from bookings where slot_id = $1 and status <> 'cancelled'", [id]);
+      if (live.n) return U.json(res, 400, { error: live.n + " people are booked or waiting for this time. Ask them to cancel first." });
+      const row = await one("delete from slots where id = $1 returning station_id", [id]);
+      if (row) await B.syncStationTimes(row.station_id);
+      return U.json(res, 200, { ok: true });
+    }
+    if (action === "event.stations") {
+      return U.json(res, 200, { stations: await B.stationsOf(parseInt(b.id, 10)) });
+    }
+    if (action === "event.live") {
+      const v = await B.liveView(parseInt(b.id, 10));
+      if (!v) return U.json(res, 404, { error: "That event doesn't exist any more." });
+      v.people = v.people.map((p) => Object.assign(p, { no: U.memberNo(p.number), tier: C.tierOf(p) }));
+      return U.json(res, 200, v);
+    }
+    if (action === "booking.paid") {
+      const r = await B.markPaid(parseInt(b.id, 10), b.method, null);
+      return U.json(res, r.error ? 400 : 200, r);
+    }
+    if (action === "summary.preview") {
+      const s = await B.buildSummary();
+      return U.json(res, 200, { count: s.ids.length, subject: s.subject, text: s.text, to: B.SUMMARY_TO, emailReady: Boolean(process.env.RESEND_API_KEY) });
+    }
+    if (action === "summary.send") {
+      const r = await B.sendSummary();
+      return U.json(res, r.error ? 400 : 200, r);
     }
 
     if (action === "host.create") {

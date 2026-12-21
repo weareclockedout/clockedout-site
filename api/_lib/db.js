@@ -123,6 +123,41 @@ create table if not exists invites (
   joined_name text,
   created_at timestamptz not null default now()
 );
+alter table members add column if not exists card_colour text;
+alter table events add column if not exists parent_id integer references events(id) on delete cascade;
+alter table events add column if not exists host_name text;
+alter table events add column if not exists price text;
+alter table events add column if not exists book_from timestamptz;
+create table if not exists slots (
+  id serial primary key,
+  station_id integer not null references events(id) on delete cascade,
+  starts_at timestamptz not null,
+  ends_at timestamptz not null,
+  capacity integer not null,
+  booked integer not null default 0,
+  created_at timestamptz not null default now()
+);
+create table if not exists bookings (
+  id serial primary key,
+  slot_id integer not null references slots(id) on delete cascade,
+  member_id integer not null references members(id) on delete cascade,
+  status text not null,
+  moved_up_at timestamptz,
+  paid text,
+  paid_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create unique index if not exists bookings_live on bookings (slot_id, member_id) where status <> 'cancelled';
+create table if not exists booking_log (
+  id serial primary key,
+  event_id integer not null references events(id) on delete cascade,
+  member_id integer references members(id) on delete set null,
+  kind text not null,
+  text text not null,
+  created_at timestamptz not null default now(),
+  emailed_at timestamptz
+);
 `;
 
 let driver = null;   // async (text, params) => rows

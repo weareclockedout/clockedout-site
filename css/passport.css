@@ -136,3 +136,44 @@ fieldset.plain { border: 0; padding: 0; margin: 0; }
 .visa-consent { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: rgba(251,249,244,.7); }
 .visa-small { margin: 0; font-size: 11px; text-align: center; color: #2E3610; }
 .visa-small a { color: inherit; }
+
+/* Red card (the default) on the card page */
+.card-preview.red { background: var(--red); color: var(--card); }
+.card-preview.red .label { color: #F3D9A0; }
+
+/* Booking slots at stations */
+.stations { display: flex; flex-direction: column; gap: 12px; }
+.station { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--receipt); }
+.station h4 { margin: 0; font: 700 16px Archivo, Arial, sans-serif; }
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.slot-form { margin: 0; display: flex; }
+.slot { width: 100%; min-height: 54px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  padding: 6px 4px; border-radius: 12px; border: 1.5px solid rgba(22,18,15,.25); background: #fff; color: var(--night); font: 700 15px Archivo, Arial, sans-serif; text-align: center; }
+.slot span { font: 700 10px "Space Mono", monospace; letter-spacing: .5px; color: var(--muted); }
+button.slot { cursor: pointer; }
+button.slot:hover { border-color: var(--night); }
+.slot.full { border-style: dashed; }
+.slot.full span { color: var(--red); }
+.slot.booked { background: var(--red); border-color: var(--red); color: var(--card); }
+.slot.booked span { color: var(--card); }
+.slot.waiting { background: var(--sticky); border-color: var(--gold); }
+.slot.waiting span { color: var(--gold-dark); }
+.slot.off { background: rgba(22,18,15,.06); border-color: transparent; color: #8A827A; }
+.slot.off span { color: #8A827A; }
+.my-booking { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--card); }
+.my-booking p { margin: 0; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.row-actions form { margin: 0; display: flex; gap: 8px; align-items: center; }
+.row-actions select.input { min-height: 40px; width: auto; }
+.btn.danger-line { border-color: var(--red); color: var(--red); }
+.pill.green { background: #E3EBD0; color: #2F3D12; }
+
+/* Card colour picker */
+.colour-pick { display: flex; flex-direction: column; gap: 10px; }
+.colour-opt { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 14px; border: 2px solid rgba(22,18,15,.15); cursor: pointer; }
+.colour-opt.on, .colour-opt:has(input:checked) { border-color: var(--night); background: var(--card); }
+.colour-top { display: flex; align-items: center; gap: 8px; font: 700 15px Archivo, Arial, sans-serif; }
+.colour-top input { width: 20px; height: 20px; accent-color: var(--night); margin: 0; }
+.colour-opt img { width: 100%; height: auto; border-radius: 8px; display: block; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.station .st-price { display: block; margin-top: 4px; }

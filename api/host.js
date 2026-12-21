@@ -5,6 +5,7 @@ const U = require("./_lib/util");
 const { memberByRef } = require("./_lib/passport");
 const { addStamp } = require("./_lib/stamping");
 const C = require("./_lib/club");
+const B = require("./_lib/booking");
 
 // A visa from its QR code (…/v/TOKEN) or its number typed in (V-0003-1).
 async function findVisa(ref) {
@@ -34,8 +35,10 @@ async function currentHost(req) {
 
 // Events a host can stamp for now: running, or starting / ending within 3 hours.
 async function openEvents() {
-  return q("select id, name, place, icon, starts_at, ends_at from events " +
-    "where starts_at - interval '3 hours' <= now() and ends_at + interval '3 hours' >= now() order by starts_at", []);
+  // A station shows as "Launch night · Pottery": its stamp is only for people scanned there.
+  return q("select e.id, case when p.id is null then e.name else p.name || ' · ' || e.name end as name, e.place, e.icon, e.starts_at, e.ends_at, e.parent_id " +
+    "from events e left join events p on p.id = e.parent_id " +
+    "where e.starts_at - interval '3 hours' <= now() and e.ends_at + interval '3 hours' >= now() order by e.starts_at, e.parent_id nulls first, e.id", []);
 }
 
 module.exports = async (req, res) => {
@@ -72,9 +75,16 @@ module.exports = async (req, res) => {
         one("select count(*)::int as n from stamps where member_id = $1", [m.id]),
         one("select 1 as x from stamps where member_id = $1 and event_id = $2", [m.id, eventId || 0])
       ]);
+      // At a station: their booking there (time, waitlist, paid), so the host knows if they're in the right slot.
+      let bookings = null;
+      if (eventId && await one("select 1 from events where id = $1 and parent_id is not null", [eventId])) {
+        bookings = (await q("select b.id, b.status, b.paid, s.starts_at, s.ends_at from bookings b join slots s on s.id = b.slot_id " +
+          "where s.station_id = $1 and b.member_id = $2 and b.status <> 'cancelled' order by s.starts_at", [eventId, m.id]))
+          .map((x) => ({ id: x.id, status: x.status, paid: x.paid, time: B.hhmm(x.starts_at), now: new Date(x.starts_at).getTime() - 15 * 60000 <= Date.now() && new Date(x.ends_at).getTime() >= Date.now() }));
+      }
       return U.json(res, 200, {
         member: { id: m.id, name: m.name, no: U.memberNo(m.number), tier: C.tierOf(m), photo: m.photo ? "/api/photo?c=" + m.code + "&v=" + new Date(m.pass_updated_at).getTime() : null, total: tot.n },
-        already: Boolean(has)
+        already: Boolean(has), bookings
       });
     }
 
@@ -84,6 +94,12 @@ module.exports = async (req, res) => {
       if (!ev) return U.json(res, 400, { error: "This event isn't open for stamps right now." });
       const r = await addStamp(parseInt(b.member_id, 10), ev.id, host.id);
       return U.json(res, 200, r);
+    }
+
+    // Payment in person at a station: cash or card (method "none" undoes it).
+    if (action === "booking.paid") {
+      const r = await B.markPaid(parseInt(b.id, 10), b.method, host.name);
+      return U.json(res, r.error ? 400 : 200, r);
     }
 
     // Let a visa guest in: the visa is used and can't be scanned again.

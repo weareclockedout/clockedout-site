@@ -31,3 +31,7 @@
 .result.visa-ok .btn.primary { background: var(--night); border-color: var(--night); color: #A9BF5B; }
 .result.visa-bad { background: #C9C5BC; color: var(--night); }
 .result.visa-bad .result-mark { background: #6B665E; color: #F1EBDF; }
+
+/* At a station: the member's booking and payment in person */
+.booking-box { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.12); }
+.booking-box .label { margin: 0; color: inherit; font-weight: 700; }

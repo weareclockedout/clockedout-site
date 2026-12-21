@@ -1,19 +1,90 @@
 // A member's private card page (/pass/SECRET): add the card to Apple Wallet,
 // and choose what their public page shares. /pass/SECRET/card.pkpass is the card.
 "use strict";
-const { q } = require("./_lib/db");
+const { q, one } = require("./_lib/db");
 const U = require("./_lib/util");
 const { memberBySecret, passportView, touchPass } = require("./_lib/passport");
 const { buildPass, appleConfig } = require("./_lib/pass");
 const { pushMember } = require("./_lib/apns");
 const { page, topbar, send } = require("./_lib/page");
 const C = require("./_lib/club");
+const B = require("./_lib/booking");
 
 const WHEN = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", weekday: "short", day: "numeric", month: "short" });
 const TIME = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", hour: "numeric", minute: "2-digit", hour12: true });
 function when(e) { return WHEN.format(new Date(e.starts_at)) + " · " + TIME.format(new Date(e.starts_at)).replace(" ", "").toLowerCase(); }
 const MSGS = { saved: "Saved. Your card and page update in a few seconds.", in: "You're in. See you there.", out: "Got it. Maybe next time.",
-  asked: "Visa requested. We'll let you know here once it's approved.", approved: "Visa approved. Send it to your guest below." };
+  asked: "Visa requested. We'll let you know here once it's approved.", approved: "Visa approved. Send it to your guest below.",
+  booked: "Booked. See you there. Pay at the station on the day.", waitlist: "You're on the waitlist. If a seat opens up, you move up automatically and it shows here.",
+  cancelled: "Cancelled. Thanks for letting us know: someone on the waitlist gets your seat.", left: "You've left the waitlist.",
+  changed: "Time changed. Your old seat went to the next person waiting.", colour: "Card colour saved. Your card updates in a few seconds." };
+
+// Stations and their slots for an event, with what this member can do in each.
+async function stationsBlock(m, e, action) {
+  const stations = await B.stationsOf(e.id);
+  const mine = await B.memberBookings(m.id, e.id);
+  const now = Date.now();
+  const opens = B.opensFor(e, C.tierOf(m));
+  const notYet = opens && opens.getTime() > now;
+  const waitPos = new Map();
+  for (const b of mine.filter((x) => x.status === "waitlist")) {
+    const r = await one("select count(*)::int as n from bookings where slot_id = $1 and status = 'waitlist' and (created_at, id) < ($2, $3)", [b.slot_id, b.created_at, b.id]);
+    waitPos.set(b.id, r.n + 1);
+  }
+  let html = '<div class="stations"><p class="note left">Book as many stations as you like. Times can’t overlap. Cancelling is free: please cancel if you can’t make it, so someone on the waitlist gets your seat.</p>';
+  if (notYet) {
+    html += '<p class="msg" role="status">Booking opens for you on <b>' + U.esc(B.dayTime(opens)) + "</b>." +
+      (C.tierOf(m) === "inner" ? "" : " Inner Circle members book first.") + "</p>";
+  }
+  for (const st of stations) {
+    if (!st.slots.length) continue;
+    html += '<div class="station"><h4>' + U.esc(st.name.toUpperCase()) + "</h4>" +
+      (st.price ? '<span class="label st-price">PAY ON THE DAY · ' + U.esc(st.price.toUpperCase()) + "</span>" : "") +
+      (st.host_name ? '<p class="note left">' + U.esc(st.host_name) + "</p>" : "") + '<div class="slots">';
+    let manage = "";
+    for (const s of st.slots) {
+      const b = mine.find((x) => x.slot_id === s.id);
+      const left = s.capacity - s.booked;
+      const started = new Date(s.starts_at).getTime() <= now;
+      const clash = !b && mine.find((x) => B.overlaps(x, s));
+      const t = B.hhmm(s.starts_at);
+      if (b && b.status === "booked") {
+        html += '<div class="slot booked"><b>' + t + "</b><span>✓ BOOKED</span></div>";
+        const others = st.slots.filter((o) => o.id !== s.id && o.booked < o.capacity && new Date(o.starts_at).getTime() > now &&
+          !mine.some((x) => x.id !== b.id && B.overlaps(x, o)));
+        manage += '<div class="my-booking"><p><b>You’re booked: ' + U.esc(st.name) + " · " + t + "</b>" +
+          (b.moved_up_at ? ' <span class="pill green">Moved up from the waitlist</span>' : "") + "</p>" +
+          (st.price ? '<p class="note left">Pay ' + U.esc(st.price) + " at the station on the day. Cash or card.</p>" : "") +
+          (started ? "" :
+            '<div class="row-actions">' +
+            (others.length ? '<form method="post" action="' + action + '" class="change"><input type="hidden" name="do" value="change"><input type="hidden" name="booking_id" value="' + b.id + '">' +
+              '<label class="sr-only" for="ch' + b.id + '">Change to</label><select class="input" id="ch' + b.id + '" name="slot_id">' +
+              others.map((o) => '<option value="' + o.id + '">' + B.hhmm(o.starts_at) + " · " + (o.capacity - o.booked) + " left</option>").join("") +
+              '</select><button class="btn small" type="submit">Change time</button></form>' : "") +
+            '<form method="post" action="' + action + '"><input type="hidden" name="do" value="cancel"><input type="hidden" name="booking_id" value="' + b.id + '">' +
+            '<button class="btn small danger-line" type="submit">Can’t make it</button></form></div>') + "</div>";
+      } else if (b) {
+        html += '<div class="slot waiting"><b>' + t + "</b><span>WAITLIST #" + (waitPos.get(b.id) || 1) + "</span></div>";
+        manage += '<div class="my-booking"><p><b>On the waitlist: ' + U.esc(st.name) + " · " + t + "</b> (number " + (waitPos.get(b.id) || 1) + ")</p>" +
+          '<p class="note left">If a seat opens up you move up automatically and it shows here.</p>' +
+          '<form method="post" action="' + action + '"><input type="hidden" name="do" value="cancel"><input type="hidden" name="booking_id" value="' + b.id + '">' +
+          '<button class="btn small" type="submit">Leave the waitlist</button></form></div>';
+      } else if (started) {
+        html += '<div class="slot off"><b>' + t + "</b><span>STARTED</span></div>";
+      } else if (clash) {
+        html += '<div class="slot off" title="Clashes with ' + U.esc(clash.station_name) + '"><b>' + t + "</b><span>CLASHES</span></div>";
+      } else if (notYet) {
+        html += '<div class="slot off"><b>' + t + "</b><span>" + (left > 0 ? left + " SEATS" : "FULL") + "</span></div>";
+      } else {
+        html += '<form method="post" action="' + action + '" class="slot-form"><input type="hidden" name="do" value="book"><input type="hidden" name="slot_id" value="' + s.id + '">' +
+          '<button class="slot ' + (left > 0 ? "open" : "full") + '" type="submit" aria-label="' + (left > 0 ? "Book " + U.esc(st.name) + " at " + t + ", " + left + " left" : U.esc(st.name) + " at " + t + " is full. Join the waitlist") + '">' +
+          "<b>" + t + "</b><span>" + (left > 0 ? left + " LEFT" : "FULL · WAITLIST") + "</span></button></form>";
+      }
+    }
+    html += "</div>" + manage + "</div>";
+  }
+  return html + "</div>";
+}
 
 // The message a member sends their guest with the visa link.
 function visaMessage(v, ev, sponsor, link) {
@@ -26,7 +97,7 @@ function waLink(phone, text) {
 
 // "Coming up": each upcoming event with I'm in / Can't make it, and visas where they're on.
 async function comingUp(m, origin) {
-  const events = (await C.upcomingEvents()).filter((e) => e.rsvp_open || e.visas_on);
+  const events = (await C.upcomingEvents()).filter((e) => e.rsvp_open || e.visas_on || e.stations);
   if (!events.length) return "";
   const mine = new Map((await q("select event_id, going from rsvps where member_id = $1", [m.id])).map((r) => [r.event_id, r.going]));
   const visas = await q("select v.*, e.ends_at from visas v join events e on e.id = v.event_id where v.sponsor_id = $1 and e.ends_at > now() order by v.created_at", [m.id]);
@@ -36,9 +107,10 @@ async function comingUp(m, origin) {
     const going = mine.get(e.id);
     const started = new Date(e.starts_at).getTime() < Date.now();
     html += '<div class="ev-card" id="ev' + e.id + '">' +
-      '<div class="row-between"><h3>' + U.esc(e.name.toUpperCase()) + '</h3><span class="label">' + e.going + " GOING</span></div>" +
+      '<div class="row-between"><h3>' + U.esc(e.name.toUpperCase()) + '</h3><span class="label">' + (e.stations ? e.booked_members : e.going) + " GOING</span></div>" +
       '<p class="label">' + U.esc(when(e).toUpperCase()) + (e.place ? " · " + U.esc(e.place.toUpperCase()) : "") + "</p>";
-    if (e.rsvp_open && !started) {
+    if (e.stations) html += await stationsBlock(m, e, action);
+    else if (e.rsvp_open && !started) {
       html += '<form method="post" action="' + action + '" class="rsvp">' +
         '<input type="hidden" name="do" value="rsvp"><input type="hidden" name="event_id" value="' + e.id + '">' +
         (going === true
@@ -78,6 +150,19 @@ async function comingUp(m, origin) {
   return html + "</div>";
 }
 
+// Red (the default) or white card. The tier mark stays at the top either way.
+function colourPicker(m) {
+  const cur = m.card_colour === "white" ? "white" : "red";
+  const opt = (val, name) => '<label class="colour-opt' + (cur === val ? " on" : "") + '"><span class="colour-top"><input type="radio" name="colour" value="' + val + '"' +
+    (cur === val ? " checked" : "") + "> " + name + "</span>" +
+    '<img src="/api/photo?c=' + U.esc(m.code) + "&strip=1&theme=" + val + "&v=" + encodeURIComponent(String(new Date(m.pass_updated_at).getTime())) + '" alt="Your stamp page in ' + val + '"></label>';
+  return '<form class="section" id="colour" method="post" action="/pass/' + U.esc(m.secret) + '"><input type="hidden" name="do" value="colour">' +
+    '<h2 style="font-size:24px">YOUR CARD COLOUR</h2><p>Pick the one you like. Your card updates by itself, and you can change it any time. Your ' +
+    (C.tierOf(m) === "inner" ? "★ Inner Circle" : "Member") + " mark stays at the top either way.</p>" +
+    '<div class="colour-pick" role="radiogroup" aria-label="Card colour">' + opt("red", "Red") + opt("white", "White") + "</div>" +
+    '<button class="btn primary" type="submit">Save colour</button></form>';
+}
+
 async function readForm(req) {
   const chunks = [];
   for await (const c of req) chunks.push(c);
@@ -96,6 +181,27 @@ module.exports = async (req, res) => {
       if (f.do === "rsvp") {
         const r = await C.setRsvp(m.id, parseInt(f.event_id, 10), f.going === "1");
         return back(r.error ? "e=" + encodeURIComponent(r.error) : "m=" + (f.going === "1" ? "in" : "out"), "ev" + parseInt(f.event_id, 10));
+      }
+      if (f.do === "book" || f.do === "cancel" || f.do === "change") {
+        let r, anchor = "";
+        if (f.do === "book") r = await B.book(m, parseInt(f.slot_id, 10));
+        else if (f.do === "change") r = await B.change(m, parseInt(f.booking_id, 10), parseInt(f.slot_id, 10));
+        else {
+          const was = await one("select status from bookings where id = $1 and member_id = $2", [parseInt(f.booking_id, 10), m.id]);
+          r = await B.cancel(m, parseInt(f.booking_id, 10));
+          if (!r.error) r.status = was && was.status === "waitlist" ? "left" : "cancelled";
+        }
+        const slot = f.slot_id ? await B.slotInfo(parseInt(f.slot_id, 10)) : null;
+        if (slot) anchor = "ev" + slot.parent_id;
+        const ok = f.do === "book" ? (r.status === "booked" ? "booked" : "waitlist") : f.do === "change" ? "changed" : r.status;
+        return back(r.error ? "e=" + encodeURIComponent(r.error) : "m=" + ok, anchor);
+      }
+      if (f.do === "colour") {
+        const c = f.colour === "white" ? "white" : "red";
+        await q("update members set card_colour = $2 where id = $1", [m.id, c]);
+        await touchPass(m.id);
+        await pushMember(m.id).catch(() => null);
+        return back("m=colour", "colour");
       }
       if (f.do === "visa") {
         const r = await C.requestVisa(m, parseInt(f.event_id, 10), f.guest_name, f.guest_whatsapp);
@@ -137,8 +243,8 @@ module.exports = async (req, res) => {
       '<p class="tier-pill ' + tier + '">' + (tier === "inner" ? "★ INNER CIRCLE" : "MEMBER") + "</p>" +
       "<h1 style=\"font-size:34px\">HI " + first.toUpperCase() + ".</h1>" +
       "<p>This is your Clocked Out member passport. Show it at the door and our host adds your stamp.</p>" +
-      '<div class="card-preview"><div class="head"><span class="brand"><img src="/assets/passport/logo@2x.png" alt="">CLOCKED OUT</span>' +
-      '<span class="label">PAGE ' + v.page + " · " + v.onPage.length + ' / 8</span></div><img class="strip" src="/api/photo?c=' + U.esc(m.code) + '&strip=2" alt="Your stamp page: your photo in the Clocked Out ring and this page’s stamps"></div>' +
+      '<div class="card-preview' + (m.card_colour === "white" ? "" : " red") + '"><div class="head"><span class="brand"><img src="/assets/passport/logo@2x.png" alt="">CLOCKED OUT</span>' +
+      '<span class="label">' + (tier === "inner" ? "★ INNER CIRCLE" : "MEMBER") + " · PAGE " + v.page + '</span></div><img class="strip" src="/api/photo?c=' + U.esc(m.code) + '&strip=2" alt="Your stamp page: your photo in the Clocked Out ring and this page’s stamps"></div>' +
       (ready
         ? '<a class="btn dark" href="/pass/' + U.esc(m.secret) + '/card.pkpass">Add to Apple Wallet</a>'
         : '<button class="btn dark" type="button" disabled>Apple Wallet card coming soon</button>') +
@@ -150,6 +256,7 @@ module.exports = async (req, res) => {
       '<div class="section qr-box"><p class="label strong">YOUR QR CODE · ' + U.esc(v.number) + '</p>' +
       '<div class="qr" role="img" aria-label="Your member QR code. Show it at the door to get your stamp.">' + qrSvg + '</div>' +
       "<p class=\"note\">Show this at the door if your card isn’t in Apple Wallet yet. It’s the same code as on your card.</p></div>" +
+      colourPicker(m) +
       '<form class="section" method="post" action="/pass/' + U.esc(m.secret) + '">' +
       '<h2 style="font-size:24px">WHAT YOUR PAGE SHARES</h2>' +
       "<p>People who scan your card see your photo, name and number, plus anything you add here.</p>" +
