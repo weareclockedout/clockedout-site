@@ -203,3 +203,9 @@ h3.sub { font: 700 12px "Space Mono", monospace; letter-spacing: 1px; color: var
 .mini-btn { white-space: nowrap; flex-shrink: 0; }
 #liveBody .stats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 @media (min-width: 900px) { #liveBody .stats { grid-template-columns: repeat(6, 1fr); } }
+/* Who an event or station is for */
+.aud-tag { display: inline-block; margin: 4px 0 0 0; padding: 2px 8px; border-radius: 999px; font: 700 11px/1.4 "Space Mono", monospace; letter-spacing: .06em; text-transform: uppercase; border: 1.5px solid var(--night); color: var(--night); width: fit-content; }
+.st-card .aud-tag { margin-left: 8px; vertical-align: middle; }
+.aud-tag.aud-women, .aud-tag.aud-men { background: var(--night); color: var(--card); }
+.hc-split { color: var(--muted, #4F483F); }
+.st-form .grid3 { align-items: end; }

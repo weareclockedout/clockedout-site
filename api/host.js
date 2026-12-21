@@ -82,9 +82,17 @@ module.exports = async (req, res) => {
           "where s.station_id = $1 and b.member_id = $2 and b.status <> 'cancelled' order by s.starts_at", [eventId, m.id]))
           .map((x) => ({ id: x.id, status: x.status, paid: x.paid, time: B.hhmm(x.starts_at), now: new Date(x.starts_at).getTime() - 15 * 60000 <= Date.now() && new Date(x.ends_at).getTime() >= Date.now() }));
       }
+      // A women-only or men-only event (or station): tell the host if this member
+      // doesn't fit, without naming their gender.
+      let audienceNote = null;
+      if (eventId) {
+        const ev = await one("select e.audience, p.audience as event_audience from events e left join events p on p.id = e.parent_id where e.id = $1", [eventId]);
+        const aud = ev ? (ev.event_audience !== null && ev.event_audience !== undefined ? C.stationAudience(ev.event_audience, ev.audience) : C.cleanAudience(ev.audience)) : "mixed";
+        if (!C.canJoin(m, { audience: aud })) audienceNote = "Check before stamping: this is " + C.AUDIENCE[aud].toLowerCase() + ".";
+      }
       return U.json(res, 200, {
         member: { id: m.id, name: m.name, no: U.memberNo(m.number), tier: C.tierOf(m), photo: m.photo ? "/api/photo?c=" + m.code + "&v=" + new Date(m.pass_updated_at).getTime() : null, total: tot.n },
-        already: Boolean(has), bookings
+        already: Boolean(has), bookings, audience_note: audienceNote
       });
     }
 

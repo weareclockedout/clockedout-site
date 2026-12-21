@@ -91,6 +91,7 @@ async function requestVisa(m, eventId, guestName, guestWhatsapp) {
   const ev = await one("select * from events where id = $1", [eventId]);
   if (!ev || !ev.visas_on) return { error: "Visas aren't open for this event." };
   if (new Date(ev.starts_at).getTime() < Date.now()) return { error: "This event has already started." };
+  if (!canJoin(m, ev)) return { error: notForYou(ev) };
   const name = String(guestName || "").trim().replace(/\s+/g, " ").slice(0, 40);
   if (!name) return { error: "Add your guest's first name." };
   const wa = cleanPhone(guestWhatsapp);
@@ -125,6 +126,35 @@ async function decideVisa(id, approve) {
   return { ok: true };
 }
 
+// ---- gender and who an event is for ----
+// Gender is private: it decides which women-only / men-only events a member sees,
+// and the founder's head counts. It never shows on anything a member or a scanner sees.
+const AUDIENCE = { mixed: "Mixed", women: "Women only", men: "Men only" };
+function cleanAudience(a) { return a === "women" || a === "men" ? a : "mixed"; }
+// "Female", "F", "woman", "أنثى" -> "female"; "Male", "M", "man", "ذكر" -> "male"; anything else -> null.
+function cleanGender(g) {
+  const s = String(g || "").trim().toLowerCase();
+  if (/^(f|female|woman|women|girl|lady|أنثى|انثى|بنت)$/.test(s)) return "female";
+  if (/^(m|male|man|men|boy|guy|ذكر|ولد)$/.test(s)) return "male";
+  return null;
+}
+// A member with no gender filled in can join anything (the founder sees them flagged).
+function canJoin(m, ev) {
+  const a = cleanAudience(ev && ev.audience);
+  if (a === "women") return !m || m.gender !== "male";
+  if (a === "men") return !m || m.gender !== "female";
+  return true;
+}
+// A station follows its event when the event is women or men only; at a mixed
+// event each station can be mixed, women only or men only.
+function stationAudience(eventAudience, ownAudience) {
+  const e = cleanAudience(eventAudience);
+  return e !== "mixed" ? e : cleanAudience(ownAudience);
+}
+function notForYou(ev) {
+  return "This event is " + AUDIENCE[cleanAudience(ev.audience)].toLowerCase() + ".";
+}
+
 // ---- events: RSVPs and head counts ----
 async function upcomingEvents() {
   return q("select e.*, " +
@@ -136,9 +166,11 @@ async function upcomingEvents() {
     "from events e where e.ends_at > now() and e.parent_id is null order by e.starts_at asc", []);
 }
 
-async function setRsvp(memberId, eventId, going) {
-  const ev = await one("select id, ends_at from events where id = $1", [eventId]);
+async function setRsvp(m, eventId, going) {
+  const memberId = m.id;
+  const ev = await one("select id, ends_at, audience from events where id = $1", [eventId]);
   if (!ev || new Date(ev.ends_at).getTime() < Date.now()) return { error: "This event has ended." };
+  if (going && !canJoin(m, ev)) return { error: notForYou(ev) };
   await q("insert into rsvps (member_id, event_id, going) values ($1,$2,$3) " +
     "on conflict (member_id, event_id) do update set going = excluded.going, updated_at = now()", [memberId, eventId, Boolean(going)]);
   return { ok: true };
@@ -174,5 +206,6 @@ module.exports = {
   INNER_CIRCLE_LAST_DAY, VISAS_PER_QUARTER, GUEST_VISA_LIMIT, INVITE_DAYS,
   dayOf, tierOf, tierLabel, quarterOf, setting, setSetting, visaMode,
   visaState, visaAllowance, guestVisitCount, requestVisa, decideVisa,
-  upcomingEvents, setRsvp, createInvite, inviteState, cleanPhone, memberNo
+  upcomingEvents, setRsvp, createInvite, inviteState, cleanPhone, memberNo,
+  AUDIENCE, cleanAudience, cleanGender, canJoin, notForYou, stationAudience
 };

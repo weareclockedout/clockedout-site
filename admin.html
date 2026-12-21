@@ -87,6 +87,7 @@
           <div class="field"><label for="evStart">STARTS</label><input class="input" id="evStart" type="time" required value="19:00"></div>
           <div class="field"><label for="evEnd">ENDS</label><input class="input" id="evEnd" type="time" required value="22:00"></div>
           <div class="field"><label for="evCap">CAPACITY (OPTIONAL)</label><input class="input" id="evCap" type="number" min="1" max="5000" inputmode="numeric" placeholder="e.g. 40"></div>
+          <div class="field"><label for="evAud">WHO IT’S FOR</label><select class="input" id="evAud"><option value="mixed">Mixed</option><option value="women">Women only</option><option value="men">Men only</option></select></div>
           <div class="field span2 checks">
             <label class="check"><input type="checkbox" id="evRsvp" checked> Members can tap “I’m in” on their card page</label>
             <label class="check"><input type="checkbox" id="evVisas"> Visas allowed (members can bring a guest)</label>
@@ -175,6 +176,7 @@
           <div class="field"><label for="stHost">HOST OR PARTNER</label><input class="input" id="stHost" maxlength="60" placeholder="Partner studio"></div>
           <div class="field"><label for="stPrice">PAY ON THE DAY</label><input class="input" id="stPrice" maxlength="40" placeholder="SAR 150"></div>
           <div class="field"><label for="stIcon">STAMP GIVEN WHEN SCANNED HERE</label><select class="input" id="stIcon"></select></div>
+          <div class="field"><label for="stAud">WHO IT’S FOR</label><select class="input" id="stAud" aria-describedby="stAudHint"><option value="mixed">Mixed</option><option value="women">Women only</option><option value="men">Men only</option></select><small class="hint" id="stAudHint"></small></div>
         </div>
         <div class="actions"><button class="btn primary" type="submit" id="stSave">Add station</button><button class="btn" type="button" id="stCancelEdit" hidden>Cancel editing</button></div>
       </form>
@@ -183,6 +185,7 @@
       <h3 id="evSetTitle">EVENT SETTINGS</h3>
       <input type="hidden" id="esId">
       <div class="field"><label for="esCap">CAPACITY (LEAVE EMPTY FOR NO LIMIT)</label><input class="input" id="esCap" type="number" min="1" max="5000" inputmode="numeric"></div>
+      <div class="field"><label for="esAud">WHO IT’S FOR</label><select class="input" id="esAud"><option value="mixed">Mixed</option><option value="women">Women only</option><option value="men">Men only</option></select></div>
       <label class="check"><input type="checkbox" id="esRsvp"> Members can tap “I’m in”</label>
       <label class="check"><input type="checkbox" id="esVisas"> Visas allowed</label>
       <div class="actions"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" id="esCancel">Cancel</button></div>
@@ -198,6 +201,7 @@
         <div class="field"><label for="mJoined">JOINED</label><input class="input" id="mJoined" type="date"></div>
         <div class="field"><label for="mWa">WHATSAPP</label><input class="input" id="mWa" inputmode="tel" placeholder="+9665XXXXXXXX"></div>
         <div class="field"><label for="mWants">WANTS TO TRY</label><input class="input" id="mWants" maxlength="160"></div>
+        <div class="field"><label for="mGender">GENDER (ONLY YOU SEE THIS)</label><select class="input" id="mGender"><option value="">Not set</option><option value="female">Female</option><option value="male">Male</option></select></div>
         <div class="field"><label for="mPhoto">PHOTO</label><input class="input" id="mPhoto" type="file" accept="image/*"></div>
         <div class="field"><label for="mFav">FAVOURITE WAY TO CLOCK OUT</label><input class="input" id="mFav" maxlength="80"></div>
         <div class="field"><label for="mIg">INSTAGRAM</label><input class="input" id="mIg" autocapitalize="none" placeholder="@handle"></div>

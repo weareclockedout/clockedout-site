@@ -631,5 +631,89 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   await call(pass, "POST", "/pass/x?secret=" + faisal.secret, { body: { instagram: "@new.handle", whatsapp_public: "", show_socials: "on", show_stamps: "on" } });
   ok(!(await one("select whatsapp_public from members where id = $1", [faisal.id])).whatsapp_public, "emptying the box removes it");
 
+  // ---- Gender (private, dashboard only) and who an event or station is for (2026-12-21) ----
+  const d1 = async (t, p) => (await dbq2(t, p))[0];
+  let ovG = JSON.parse((await A({ action: "overview" })).body);
+  const gM = (n) => ovG.members.find((m) => m.number === n);
+  const lamaG = gM(7), leenG = gM(12), fzG = gM(1), nourG = gM(120);
+  await dbq2("update members set full_name = 'Lama Ahmed', whatsapp = '+966500000007' where id = $1", [lamaG.id]);
+  lamaG.full_name = "Lama Ahmed"; lamaG.whatsapp = "+966500000007";
+  r = await S({ key: ovSync.key, rows: [{ number: "7", full_name: lamaG.full_name, whatsapp: lamaG.whatsapp || "", wants: "", clocked_in: "", gender: "Female" }] });
+  ok(JSON.parse(r.body).results[0].status === "filled" && (await d1("select gender from members where id = $1", [lamaG.id])).gender === "female", "the sheet's Gender column sets a member's gender");
+  r = await S({ key: ovSync.key, rows: [{ number: "7", full_name: lamaG.full_name, whatsapp: lamaG.whatsapp || "", wants: "", clocked_in: "", gender: "" }] });
+  ok(JSON.parse(r.body).results[0].status === "same" && (await d1("select gender from members where id = $1", [lamaG.id])).gender === "female", "an empty Gender cell changes nothing");
+  r = await S({ key: ovSync.key, rows: [{ number: "990", full_name: "Rana Test", whatsapp: "+966500000990", wants: "", clocked_in: "2026-12-20", gender: "F" }] });
+  ok(JSON.parse(r.body).results[0].status === "added" && (await d1("select gender from members where number = 990", [])).gender === "female", "a new sign-up arrives with their gender");
+  r = await A({ action: "member.update", id: leenG.id, name: leenG.name, full_name: leenG.full_name, number: leenG.number, whatsapp: leenG.whatsapp, wants: leenG.wants,
+    favourite: leenG.favourite, instagram: leenG.instagram, snapchat: leenG.snapchat, tiktok: leenG.tiktok, weird_fact: leenG.weird_fact, gender: "male" });
+  ok(r.status === 200 && JSON.parse((await A({ action: "overview" })).body).members.find((m) => m.id === leenG.id).gender === "male", "gender can be set in the dashboard's member form");
+  await dbq2("update members set gender = 'male' where id = $1", [fzG.id]);
+  await dbq2("update members set gender = null where id = $1", [nourG.id]);
+
+  // Gender never shows on anything a member, a scanner or the public sees.
+  const noGender = (html) => !/\bfemale\b|\bmale\b|gender/i.test(html);
+  ok(noGender(await G(lamaG)) && noGender((await call(member, "GET", "/m/x?ref=" + lamaG.ref)).body) && noGender((await call(member, "GET", "/m/x?ref=" + lamaG.ref + "&vcard=1")).body),
+    "gender isn't on the card page, the public page or Save contact");
+  r = await H({ action: "lookup", ref: "CO-0007" });
+  ok(noGender(JSON.stringify(JSON.parse(r.body).member)), "gender isn't in the scanner's member details");
+
+  const soonH = (h) => new Date(Date.now() + h * 3600e3).toISOString();
+  ok((await A({ action: "event.create", name: "Women Night", icon: "LABRAT", audience: "women", visas_on: true, starts_at: soonH(2), ends_at: soonH(5) })).status === 200, "women-only event created");
+  ok((await A({ action: "event.create", name: "Men Night", icon: "LABRAT", audience: "men", starts_at: soonH(2), ends_at: soonH(5) })).status === 200, "men-only event created");
+  ok((await A({ action: "event.create", name: "Mixed Night", icon: "LABRAT", audience: "nonsense", starts_at: soonH(2), ends_at: soonH(6) })).status === 200, "mixed event created");
+  ovG = JSON.parse((await A({ action: "overview" })).body);
+  const wNight = ovG.events.find((e) => e.name === "Women Night"), mNight = ovG.events.find((e) => e.name === "Men Night"), xNight = ovG.events.find((e) => e.name === "Mixed Night");
+  ok(wNight.audience === "women" && mNight.audience === "men" && xNight.audience === "mixed", "events keep who they're for (anything unknown is mixed)");
+
+  let gp = await G(lamaG);
+  ok(/>WOMEN NIGHT</.test(gp) && /aud-women">WOMEN ONLY/.test(gp) && !/>MEN NIGHT</.test(gp) && />MIXED NIGHT</.test(gp) && /aud-mixed">MIXED</.test(gp), "a woman sees the women-only and mixed events, labelled, not the men-only one");
+  gp = await G(fzG);
+  ok(!/>WOMEN NIGHT</.test(gp) && />MEN NIGHT</.test(gp) && /aud-men">MEN ONLY/.test(gp), "a man sees the men-only event, not the women-only one");
+  gp = await G(nourG);
+  ok(/>WOMEN NIGHT</.test(gp) && />MEN NIGHT</.test(gp), "a member with no gender set sees both");
+  r = await P(fzG, { do: "rsvp", event_id: String(wNight.id), going: "1" });
+  ok(/e=/.test(r.headers.location) && /women%20only/.test(r.headers.location), "a man can't tap I'm in for a women-only event");
+  r = await P(lamaG, { do: "rsvp", event_id: String(wNight.id), going: "1" });
+  ok(/m=in/.test(r.headers.location), "a woman can");
+  await P(nourG, { do: "rsvp", event_id: String(wNight.id), going: "1" });
+  r = await P(fzG, { do: "visa", event_id: String(wNight.id), guest_name: "Omar", guest_whatsapp: "+966500000555" });
+  ok(/e=/.test(r.headers.location), "a man can't ask for a visa to a women-only event");
+  gp = await G(lamaG);
+  ok(/your guest needs to be a woman too/.test(gp), "the visa box says the guest must be a woman too");
+  ovG = JSON.parse((await A({ action: "overview" })).body);
+  const wNight2 = ovG.events.find((e) => e.id === wNight.id);
+  ok(wNight2.going === 2 && wNight2.going_women === 1 && wNight2.going_men === 0, "head count splits women and men (one not set)");
+  const gGuests = JSON.parse((await A({ action: "event.guests", id: wNight.id })).body).rsvps;
+  ok(gGuests.find((x) => x.id === lamaG.id).gender === "female" && gGuests.find((x) => x.id === nourG.id).gender === null, "Who's coming has each member's gender for the dashboard");
+  ok(JSON.parse((await H({ action: "lookup", ref: "CO-0001", event_id: wNight.id })).body).audience_note === "Check before stamping: this is women only.", "scanner warns the host when a member doesn't fit the event");
+  ok(JSON.parse((await H({ action: "lookup", ref: "CO-0007", event_id: wNight.id })).body).audience_note === null, "no warning when they do");
+
+  // Stations: each can be mixed, women only or men only at a mixed event; at a women-only event they follow it.
+  const potW = JSON.parse((await A({ action: "station.save", event_id: xNight.id, name: "Pottery", audience: "women" })).body).id;
+  const footM = JSON.parse((await A({ action: "station.save", event_id: xNight.id, name: "Football", audience: "men" })).body).id;
+  const cofX = JSON.parse((await A({ action: "station.save", event_id: xNight.id, name: "Coffee" })).body).id;
+  const xStart = new Date(xNight.starts_at).getTime();
+  await A({ action: "slot.add", station_id: potW, starts_at: new Date(xStart).toISOString(), minutes: 60, capacity: 4 });
+  await A({ action: "slot.add", station_id: footM, starts_at: new Date(xStart + 3600e3).toISOString(), minutes: 60, capacity: 4 });
+  await A({ action: "slot.add", station_id: cofX, starts_at: new Date(xStart + 7200e3).toISOString(), minutes: 60, capacity: 4 });
+  let xStations = JSON.parse((await A({ action: "event.stations", id: xNight.id })).body).stations;
+  ok(xStations.map((x) => x.audience).join() === "women,men,mixed", "stations keep their own audience at a mixed event");
+  const evBlock = (html, id) => { const a = html.indexOf('id="ev' + id + '"'); const b = html.indexOf('class="ev-card"', a + 10); return a === -1 ? "" : html.slice(a, b === -1 ? undefined : b); };
+  gp = evBlock(await G(fzG), xNight.id);
+  ok(/FOOTBALL/.test(gp) && /COFFEE/.test(gp) && !/POTTERY/.test(gp) && /aud-men">MEN ONLY/.test(gp), "a man sees the men-only and mixed stations, labelled, not the women-only one");
+  gp = evBlock(await G(lamaG), xNight.id);
+  ok(/POTTERY/.test(gp) && /COFFEE/.test(gp) && !/FOOTBALL/.test(gp), "a woman sees the women-only and mixed stations");
+  r = await P(fzG, { do: "book", slot_id: String(xStations[0].slots[0].id) });
+  ok(/e=/.test(r.headers.location) && /women%20only/.test(r.headers.location), "a man can't book a women-only station");
+  r = await P(lamaG, { do: "book", slot_id: String(xStations[0].slots[0].id) });
+  ok(/m=booked/.test(r.headers.location), "a woman can");
+  r = await P(fzG, { do: "book", slot_id: String(xStations[2].slots[0].id) });
+  ok(/m=booked/.test(r.headers.location), "anyone can book the mixed station");
+  ok(JSON.parse((await H({ action: "lookup", ref: "CO-0001", event_id: potW })).body).audience_note === "Check before stamping: this is women only.", "scanner warns at a women-only station too");
+  const wStation = JSON.parse((await A({ action: "station.save", event_id: wNight.id, name: "Nails", audience: "men" })).body).id;
+  ok(JSON.parse((await A({ action: "event.stations", id: wNight.id })).body).stations.find((x) => x.id === wStation).audience === "women", "a station at a women-only event is women only whatever it says");
+  ok((await A({ action: "event.settings", id: mNight.id, capacity: "", rsvp_open: true, visas_on: false, audience: "mixed" })).status === 200, "who an event is for can be changed later");
+  ok(/>MEN NIGHT</.test(await G(lamaG)), "after switching it to mixed, women see it too");
+
   console.log("\nAll passport checks passed.");
 })().catch((e) => { console.error(e); process.exit(1); });

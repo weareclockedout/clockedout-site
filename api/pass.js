@@ -38,7 +38,9 @@ async function stationsBlock(m, e, action) {
   }
   for (const st of stations) {
     if (!st.slots.length) continue;
+    if (!C.canJoin(m, st)) continue; // a women-only or men-only station for the other gender
     html += '<div class="station"><h4>' + U.esc(st.name.toUpperCase()) + "</h4>" +
+      (st.audience !== C.cleanAudience(e.audience) ? '<p class="aud aud-' + st.audience + '">' + C.AUDIENCE[st.audience].toUpperCase() + "</p>" : "") +
       (st.price ? '<span class="label st-price">PAY ON THE DAY · ' + U.esc(st.price.toUpperCase()) + "</span>" : "") +
       (st.host_name ? '<p class="note left">' + U.esc(st.host_name) + "</p>" : "") + '<div class="slots">';
     let manage = "";
@@ -97,7 +99,8 @@ function waLink(phone, text) {
 
 // "Coming up": each upcoming event with I'm in / Can't make it, and visas where they're on.
 async function comingUp(m, origin) {
-  const events = (await C.upcomingEvents()).filter((e) => e.rsvp_open || e.visas_on || e.stations);
+  // Women-only / men-only events don't show to members of the other gender.
+  const events = (await C.upcomingEvents()).filter((e) => (e.rsvp_open || e.visas_on || e.stations) && C.canJoin(m, e));
   if (!events.length) return "";
   const mine = new Map((await q("select event_id, going from rsvps where member_id = $1", [m.id])).map((r) => [r.event_id, r.going]));
   const visas = await q("select v.*, e.ends_at from visas v join events e on e.id = v.event_id where v.sponsor_id = $1 and e.ends_at > now() order by v.created_at", [m.id]);
@@ -108,7 +111,8 @@ async function comingUp(m, origin) {
     const started = new Date(e.starts_at).getTime() < Date.now();
     html += '<div class="ev-card" id="ev' + e.id + '">' +
       '<div class="row-between"><h3>' + U.esc(e.name.toUpperCase()) + '</h3><span class="label">' + (e.stations ? e.booked_members : e.going) + " GOING</span></div>" +
-      '<p class="label">' + U.esc(when(e).toUpperCase()) + (e.place ? " · " + U.esc(e.place.toUpperCase()) : "") + "</p>";
+      '<p class="label">' + U.esc(when(e).toUpperCase()) + (e.place ? " · " + U.esc(e.place.toUpperCase()) : "") + "</p>" +
+      '<p class="aud aud-' + C.cleanAudience(e.audience) + '">' + C.AUDIENCE[C.cleanAudience(e.audience)].toUpperCase() + "</p>";
     if (e.stations) html += await stationsBlock(m, e, action);
     else if (e.rsvp_open && !started) {
       html += '<form method="post" action="' + action + '" class="rsvp">' +
@@ -124,6 +128,7 @@ async function comingUp(m, origin) {
       const forEv = visas.filter((v) => v.event_id === e.id);
       html += '<div class="visa-box"><div class="row-between"><p class="label strong">BRING A GUEST</p><span class="label">VISAS LEFT · ' + a.left + " / " + a.total + "</span></div>" +
         '<p class="note left">A visa lets one friend who isn’t a member come to this event. Guests pay the normal price. ' +
+        (C.cleanAudience(e.audience) === "women" ? "This event is women only, so your guest needs to be a woman too. " : C.cleanAudience(e.audience) === "men" ? "This event is men only, so your guest needs to be a man too. " : "") +
         (a.tier === "inner" ? "Inner Circle members get 6 visas a quarter." : "Members get 3 visas a quarter.") + "</p>";
       for (const v of forEv) {
         const st = C.visaState(v);
@@ -179,7 +184,7 @@ module.exports = async (req, res) => {
       const f = typeof req.body === "object" && req.body ? req.body : await readForm(req);
       const back = (qs, anchor) => { res.statusCode = 303; res.setHeader("Location", "/pass/" + m.secret + "?" + qs + (anchor ? "#" + anchor : "")); return res.end(); };
       if (f.do === "rsvp") {
-        const r = await C.setRsvp(m.id, parseInt(f.event_id, 10), f.going === "1");
+        const r = await C.setRsvp(m, parseInt(f.event_id, 10), f.going === "1");
         return back(r.error ? "e=" + encodeURIComponent(r.error) : "m=" + (f.going === "1" ? "in" : "out"), "ev" + parseInt(f.event_id, 10));
       }
       if (f.do === "book" || f.do === "cancel" || f.do === "change") {

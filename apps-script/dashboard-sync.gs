@@ -4,6 +4,9 @@
 // (and has a Member # and a name) is sent to the dashboard, which adds the new
 // member straight away. Nobody is ever added twice, and the sheet never overwrites
 // changes made in the dashboard: it only fills in details that are still empty.
+// The one exception is the Gender column (filled in by hand, Female or Male): when
+// it has a value, the dashboard takes it. Gender is only for the dashboard and is
+// never shown on a member's card or page.
 //
 // Set-up (once):
 // 1. In the Google Sheet: Extensions › Apps Script. Next to "Files", press + › Script,
@@ -57,7 +60,7 @@ function syncToDashboard() {
     const shown = range.getDisplayValues(), raw = range.getValues();
     const head = shown[0].map(function (h) { return String(h).trim().toLowerCase(); });
     const col = function (name) { return head.indexOf(name); };
-    const cNum = col("member #"), cName = col("full name") !== -1 ? col("full name") : col("first name"), cWa = col("whatsapp"), cWants = col("wants to try"), cUtc = col("signed up (utc)");
+    const cNum = col("member #"), cName = col("full name") !== -1 ? col("full name") : col("first name"), cWa = col("whatsapp"), cWants = col("wants to try"), cUtc = col("signed up (utc)"), cGender = col("gender");
     if (cNum === -1 || cName === -1) throw new Error("The Signups tab needs the \"Member #\" and \"First name\" (or \"Full name\") columns.");
 
     const props = PropertiesService.getScriptProperties();
@@ -69,7 +72,8 @@ function syncToDashboard() {
         full_name: niceName(shown[i][cName]),
         whatsapp: cWa === -1 ? "" : String(shown[i][cWa]).trim(),
         wants: cWants === -1 ? "" : String(shown[i][cWants]).trim(),
-        clocked_in: cUtc === -1 ? "" : jeddahDay(raw[i][cUtc])
+        clocked_in: cUtc === -1 ? "" : jeddahDay(raw[i][cUtc]),
+        gender: cGender === -1 ? "" : String(shown[i][cGender]).trim()
       };
       if (!/^\d+$/.test(row.number) || !row.full_name) continue; // still being typed
       const version = fingerprint(row);

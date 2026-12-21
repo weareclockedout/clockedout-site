@@ -179,6 +179,7 @@
       if (state.noEvent || !eventId) { show("addBtn", false); alertMsg("No event is open, so you can't add a stamp yet. Events open 3 hours before they start.", ""); }
       else if (j.already) { show("addBtn", false); alertMsg("Already stamped for this event.", ""); }
       else { show("addBtn", true); $("addBtn").disabled = false; show("rStatus", false); }
+      if (j.audience_note && eventId && !j.already) alertMsg(j.audience_note, "error");
       if (navigator.vibrate) navigator.vibrate(60);
     });
   }

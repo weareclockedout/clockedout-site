@@ -26,7 +26,7 @@ const ENDPOINT = process.env.REGISTRATION_ENDPOINT ||
 async function visa(req, res) {
   const token = String(req.query.token || "");
   const v = /^[a-z0-9]{12,40}$/.test(token) ? await one(
-    "select v.*, e.name as event_name, e.place, e.starts_at, e.ends_at, m.name as sponsor_name, m.number as sponsor_number " +
+    "select v.*, e.name as event_name, e.place, e.starts_at, e.ends_at, e.audience, m.name as sponsor_name, m.number as sponsor_number " +
     "from visas v join events e on e.id = v.event_id join members m on m.id = v.sponsor_id where v.token = $1", [token]) : null;
   if (!v) return notFound(res);
 
@@ -52,7 +52,7 @@ async function visa(req, res) {
     '<div class="visa-top"><span class="visa-kicker">VISA · SINGLE ENTRY</span><span class="visa-no">' + U.esc(v.code) + "</span></div>" +
     '<div class="visa-main"><div class="visa-stamp" aria-hidden="true"><img src="/assets/passport/ring-night.png" alt=""><span>VISA<small>SINGLE ENTRY</small></span></div>' +
     '<div><p class="visa-l">GUEST</p><h1>' + U.esc(v.guest_name.toUpperCase()) + '</h1><p class="visa-l">GUEST OF ' + sponsor.toUpperCase() + "</p></div></div>" +
-    '<div class="visa-grid"><div><p class="visa-l">EVENT</p><b>' + U.esc(v.event_name) + '</b></div><div><p class="visa-l">DATE</p><b>' + U.esc(WHEN.format(new Date(v.starts_at))) + "</b></div>" +
+    '<div class="visa-grid"><div><p class="visa-l">EVENT</p><b>' + U.esc(v.event_name) + '</b>' + (C.cleanAudience(v.audience) !== "mixed" ? '<p class="visa-l">' + C.AUDIENCE[C.cleanAudience(v.audience)].toUpperCase() + "</p>" : "") + '</div><div><p class="visa-l">DATE</p><b>' + U.esc(WHEN.format(new Date(v.starts_at))) + "</b></div>" +
     '<div><p class="visa-l">TIME</p><b>' + U.esc(t12(v.starts_at)) + "–" + U.esc(t12(v.ends_at)) + '</b></div><div><p class="visa-l">PLACE</p><b>' + U.esc(v.place || "Sent before the event") + "</b></div></div>" +
     status +
     (state === "valid" && !v.consent_at

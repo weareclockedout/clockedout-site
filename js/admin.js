@@ -218,6 +218,13 @@
   function closeSwap() { var d = $("swapDialog"); if (d.close) d.close(); else d.removeAttribute("open"); }
   $("swapCancel").addEventListener("click", closeSwap);
 
+  var AUD = { mixed: "Mixed", women: "Women only", men: "Men only" };
+  // "9 women · 7 men · 2 not set" for a head count (members only).
+  function genderSplit(total, women, men) {
+    var unset = Math.max(total - women - men, 0);
+    if (!total) return "";
+    return women + (women === 1 ? " woman" : " women") + " · " + men + (men === 1 ? " man" : " men") + (unset ? " · " + unset + " gender not set" : "");
+  }
   // Head count: members who tapped I'm in plus approved visa guests, against capacity.
   function headCount(e) {
     var total = e.going + e.guests, cap = e.capacity || 0;
@@ -235,6 +242,7 @@
       el("div", { class: "hc-top" }, [el("b", { class: "hc-num", text: String(total) }), el("span", { class: "hc-of", text: cap ? "of " + cap + " coming" + (total > cap ? " · over capacity" : "") : "coming" })]),
       bar,
       el("small", { text: bits.join(" · ") }),
+      e.going ? el("small", { class: "hc-split", text: "Members: " + genderSplit(e.going, e.going_women || 0, e.going_men || 0) }) : null,
       el("small", { class: "hc-flags", text: (e.rsvp_open ? "RSVPs on" : "RSVPs off") + " · " + (e.visas_on ? "Visas on" : "Visas off") })
     ]);
   }
@@ -252,8 +260,16 @@
         if (!rows.length) ul.appendChild(el("li", { text: "Nobody yet." }));
         body.appendChild(ul);
       }
+      var aud = e.audience || "mixed";
+      function genderNote(r) {
+        if (aud === "women" && r.gender === "male") return " · \u26A0 marked male";
+        if (aud === "men" && r.gender === "female") return " · \u26A0 marked female";
+        if (!r.gender) return " · gender not set";
+        return " · " + (r.gender === "female" ? "F" : "M");
+      }
+      if (aud !== "mixed") body.appendChild(el("p", { class: "msg", text: AUD[aud] + " event. Members marked as the other gender can’t see it or tap I’m in; anyone with no gender set is flagged below." }));
       list("MEMBERS COMING", going, function (r) {
-        return el("li", {}, [el("div", {}, [el("b", { text: (r.full_name || r.name) }), el("small", { text: r.no + " · " + (r.tier === "inner" ? "\u2605 Inner Circle" : "Member") + (r.came ? " · came \u2713" : "") })]),
+        return el("li", {}, [el("div", {}, [el("b", { text: (r.full_name || r.name) }), el("small", { text: r.no + " · " + (r.tier === "inner" ? "\u2605 Inner Circle" : "Member") + genderNote(r) + (r.came ? " · came \u2713" : "") })]),
           r.whatsapp ? el("a", { class: "mini-btn", href: waLink(r.whatsapp), target: "_blank", rel: "noopener", text: "WhatsApp" }) : null]);
       });
       list("VISA GUESTS", j.visas || [], function (v) {
@@ -264,7 +280,7 @@
   }
   $("guestClose").addEventListener("click", function () { var d = $("guestDialog"); if (d.close) d.close(); else d.removeAttribute("open"); });
   function openEvSettings(e) {
-    $("esId").value = e.id; $("esCap").value = e.capacity || ""; $("esRsvp").checked = !!e.rsvp_open; $("esVisas").checked = !!e.visas_on;
+    $("esId").value = e.id; $("esCap").value = e.capacity || ""; $("esRsvp").checked = !!e.rsvp_open; $("esVisas").checked = !!e.visas_on; $("esAud").value = e.audience || "mixed";
     $("evSetTitle").textContent = "SETTINGS · " + e.name.toUpperCase();
     var d = $("evSetDialog"); if (d.showModal) d.showModal(); else d.setAttribute("open", "");
   }
@@ -272,7 +288,7 @@
   $("esCancel").addEventListener("click", closeEvSettings);
   $("evSetForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
-    api("event.settings", { id: $("esId").value, capacity: $("esCap").value, rsvp_open: $("esRsvp").checked, visas_on: $("esVisas").checked }).then(function (r) {
+    api("event.settings", { id: $("esId").value, capacity: $("esCap").value, audience: $("esAud").value, rsvp_open: $("esRsvp").checked, visas_on: $("esVisas").checked }).then(function (r) {
       if (r.error) return flash(r.error, true);
       closeEvSettings(); flash("Event settings saved."); load();
     });
@@ -290,6 +306,7 @@
       ul.appendChild(el("li", { class: "ev-li" }, [
         el("div", { class: "ev" }, [thumb(stampInfo(e.icon), "ev-thumb", 13),
           el("div", {}, [el("b", { text: e.name }), el("small", { text: fmt.format(new Date(e.starts_at)) + (e.place ? " · " + e.place : "") + " · " + e.stamped + " stamped" + share(e) }),
+            el("span", { class: "aud-tag aud-" + (e.audience || "mixed"), text: AUD[e.audience || "mixed"] }),
             stampInfo(e.icon) ? null : el("small", { class: "warn", text: "No stamp picture: members see a plain red ring. Tap Change stamp." })])]),
         e.stations ? stationLine(e) : headCount(e),
         el("div", { class: "ev-actions" }, [
@@ -367,7 +384,7 @@
     });
   }
 
-  var FILTERS = [["all", "Everyone"], ["inner", "\u2605 Inner Circle"], ["member", "Members"], ["close", "Close to reward"], ["ready", "Reward ready"], ["none", "No stamps yet"], ["nophoto", "No photo yet"], ["nofact", "No weird fact yet"], ["notsent", "Card not sent"]];
+  var FILTERS = [["all", "Everyone"], ["inner", "\u2605 Inner Circle"], ["member", "Members"], ["close", "Close to reward"], ["ready", "Reward ready"], ["none", "No stamps yet"], ["nophoto", "No photo yet"], ["nofact", "No weird fact yet"], ["notsent", "Card not sent"], ["women", "Women"], ["men", "Men"], ["nogender", "Gender not set"]];
   function renderChips(counts) {
     var box = $("chips"); box.innerHTML = "";
     FILTERS.forEach(function (f) {
@@ -387,7 +404,7 @@
   }
   function renderMembers() {
     var tb = $("memberRows"); tb.innerHTML = "";
-    var counts = { all: 0, inner: 0, member: 0, close: 0, ready: 0, none: 0, nophoto: 0, nofact: 0, notsent: 0 }, stamps = 0;
+    var counts = { all: 0, inner: 0, member: 0, close: 0, ready: 0, none: 0, nophoto: 0, nofact: 0, notsent: 0, women: 0, men: 0, nogender: 0 }, stamps = 0;
     var rows = data.members.map(function (m) {
       var p = progress(m.stamps);
       counts.all++; stamps += m.stamps; counts[m.tier === "inner" ? "inner" : "member"]++;
@@ -397,6 +414,7 @@
       if (!m.has_photo) counts.nophoto++;
       if (!m.weird_fact) counts.nofact++;
       if (!m.card_sent_at) counts.notsent++;
+      counts[m.gender === "female" ? "women" : m.gender === "male" ? "men" : "nogender"]++;
       return { m: m, p: p };
     });
     $("stMembers").textContent = counts.all; $("stStamps").textContent = stamps;
@@ -413,6 +431,9 @@
       if (f === "nophoto" && m.has_photo) return false;
       if (f === "nofact" && m.weird_fact) return false;
       if (f === "notsent" && m.card_sent_at) return false;
+      if (f === "women" && m.gender !== "female") return false;
+      if (f === "men" && m.gender !== "male") return false;
+      if (f === "nogender" && m.gender) return false;
       if (!q) return true;
       return [m.name, m.full_name || "", m.no, String(m.number)].some(function (t) { return t.toLowerCase().indexOf(q) !== -1; });
     });
@@ -425,7 +446,7 @@
         el("td", { class: "mono" }, [m.no, el("span", { class: "tier " + (m.tier === "inner" ? "inner" : "member"), text: m.tier === "inner" ? "\u2605 IC" : "MEMBER" })]),
         el("td", {}, [
           el("b", { text: m.full_name || m.name }),
-          el("small", { text: "Card: " + m.name + (m.phones ? " · on " + m.phones + (m.phones === 1 ? " iPhone" : " iPhones") : "") }),
+          el("small", { text: "Card: " + m.name + (m.phones ? " · on " + m.phones + (m.phones === 1 ? " iPhone" : " iPhones") : "") + " · " + (m.gender === "female" ? "Female" : m.gender === "male" ? "Male" : "Gender not set") }),
           m.whatsapp ? el("a", { class: "wa", href: waLink(m.whatsapp), target: "_blank", rel: "noopener", text: "WhatsApp " + m.whatsapp }) : null,
           m.weird_fact ? el("small", { class: "fact", text: "Weird fact: " + m.weird_fact }) : null
         ]),
@@ -614,11 +635,11 @@
     var head = all[0].map(function (h) { return h.trim().toLowerCase(); });
     function col(names) { for (var n = 0; n < names.length; n++) { var k = head.indexOf(names[n]); if (k !== -1) return k; } return -1; }
     var cNum = col(["member #", "member", "member no.", "number"]), cName = col(["full name", "first name", "name"]);
-    var cUtc = col(["signed up (utc)"]), cWa = col(["whatsapp"]), cWants = col(["wants to try"]);
+    var cUtc = col(["signed up (utc)"]), cWa = col(["whatsapp"]), cWants = col(["wants to try"]), cGender = col(["gender"]);
     if (cNum === -1 || cName === -1) return { error: "This doesn't look like the sign-up sheet: it needs the \"Member #\" and name columns." };
     var rows = all.slice(1).map(function (r) {
       return { number: (r[cNum] || "").trim(), full_name: niceFull(r[cName]),
-        clocked_in: cUtc === -1 ? "" : jeddahDay(r[cUtc]), whatsapp: cWa === -1 ? "" : (r[cWa] || "").trim(), wants: cWants === -1 ? "" : (r[cWants] || "").trim() };
+        clocked_in: cUtc === -1 ? "" : jeddahDay(r[cUtc]), whatsapp: cWa === -1 ? "" : (r[cWa] || "").trim(), wants: cWants === -1 ? "" : (r[cWants] || "").trim(), gender: cGender === -1 ? "" : (r[cGender] || "").trim() };
     }).filter(function (r) { return r.number || r.full_name; });
     return { rows: rows };
   }
@@ -705,7 +726,7 @@
     var start = d + "T" + $("evStart").value + ":00+03:00";
     var endDay = $("evEnd").value <= $("evStart").value ? nextDay(d) : d; // ends after midnight
     api("event.create", { name: $("evName").value, place: $("evPlace").value, icon: $("evIcon").value,
-      capacity: $("evCap").value, rsvp_open: $("evRsvp").checked, visas_on: $("evVisas").checked,
+      capacity: $("evCap").value, audience: $("evAud").value, rsvp_open: $("evRsvp").checked, visas_on: $("evVisas").checked,
       starts_at: start, ends_at: endDay + "T" + $("evEnd").value + ":00+03:00" }).then(function (r) {
       if (r.error) return flash(r.error, true);
       $("eventForm").reset(); $("evStart").value = "19:00"; $("evEnd").value = "22:00"; $("evRsvp").checked = true; pick(firstStamp());
@@ -753,7 +774,7 @@
   function editMember(m) {
     $("mId").value = m.id; $("mName").value = m.name; $("mFull").value = m.full_name || "";
     $("mNumber").value = m.number;
-    $("mJoined").value = dateOnly(m.clocked_in); $("mWa").value = m.whatsapp || ""; $("mWants").value = m.wants || "";
+    $("mJoined").value = dateOnly(m.clocked_in); $("mWa").value = m.whatsapp || ""; $("mWants").value = m.wants || ""; $("mGender").value = m.gender || "";
     $("mFav").value = m.favourite || ""; $("mIg").value = m.instagram || ""; $("mSc").value = m.snapchat || ""; $("mTt").value = m.tiktok || "";
     $("mFact").value = m.weird_fact || "";
     $("memberFormTitle").textContent = "EDIT " + m.name.toUpperCase() + " · " + m.no;
@@ -787,7 +808,7 @@
     var id = $("mId").value;
     var payload = { id: id, name: $("mName").value, full_name: $("mFull").value, number: $("mNumber").value,
       favourite: $("mFav").value, instagram: $("mIg").value, snapchat: $("mSc").value, tiktok: $("mTt").value, photo: photoData,
-      clocked_in: $("mJoined").value, whatsapp: $("mWa").value, wants: $("mWants").value, weird_fact: $("mFact").value };
+      clocked_in: $("mJoined").value, whatsapp: $("mWa").value, wants: $("mWants").value, weird_fact: $("mFact").value, gender: $("mGender").value };
     api(id ? "member.update" : "member.create", payload).then(function (r) {
       if (r.error) return flash(r.error, true);
       flash(id ? "Saved. Their card updates in a few seconds." : "Member added. Copy their card link and send it to them.");
@@ -825,6 +846,7 @@
     return el("div", { class: "hc" }, [
       el("div", { class: "hc-top" }, [el("b", { class: "hc-num", text: String(e.booked_members) }), el("span", { class: "hc-of", text: "members booked · " + e.seats_booked + " of " + e.seats + " seats" })]),
       el("div", { class: "hc-bar", role: "img", "aria-label": e.seats_booked + " of " + e.seats + " seats booked" }, [el("span", { class: "hc-members", style: "width:" + (e.seats_booked / max * 100) + "%" })]),
+      e.booked_members ? el("small", { class: "hc-split", text: genderSplit(e.booked_members, e.booked_women || 0, e.booked_men || 0) }) : null,
       el("small", { text: e.stations + (e.stations === 1 ? " station" : " stations") + (e.book_from ? " · Inner Circle books from " + fmt.format(new Date(e.book_from)) : " · booking open now") })
     ]);
   }
@@ -850,9 +872,17 @@
   function resetStForm() {
     $("stId").value = ""; $("stName").value = ""; $("stHost").value = ""; $("stPrice").value = "";
     stampOptions($("stIcon"), "", stEvent && stEvent.icon);
+    stationAudience("mixed");
     $("stFormTitle").textContent = "ADD A STATION"; $("stSave").textContent = "Add station"; $("stCancelEdit").hidden = true;
   }
   $("stCancelEdit").addEventListener("click", resetStForm);
+  // At a women-only or men-only event every station follows the event.
+  function stationAudience(own) {
+    var ev = (stEvent && stEvent.audience) || "mixed", sel = $("stAud");
+    sel.value = ev !== "mixed" ? ev : (own || "mixed");
+    sel.disabled = ev !== "mixed";
+    $("stAudHint").textContent = ev !== "mixed" ? "Follows the event: " + AUD[ev].toLowerCase() + "." : "";
+  }
   $("openForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
     var v = $("openAt").value;
@@ -864,7 +894,7 @@
   });
   $("stForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
-    api("station.save", { id: $("stId").value || null, event_id: stEvent.id, name: $("stName").value, host_name: $("stHost").value, price: $("stPrice").value, icon: $("stIcon").value })
+    api("station.save", { id: $("stId").value || null, event_id: stEvent.id, name: $("stName").value, host_name: $("stHost").value, price: $("stPrice").value, icon: $("stIcon").value, audience: $("stAud").value })
       .then(function (r) {
         if (r.error) return flash(r.error, true);
         flash($("stId").value ? "Station saved." : "Station added. Now add its times below it.");
@@ -913,12 +943,13 @@
     var info = stampInfo(st.icon);
     return el("div", { class: "st-card" }, [
       el("div", { class: "row-between" }, [
-        el("div", { class: "ev" }, [thumb(info, "ev-thumb", 13), el("div", {}, [el("b", { text: st.name }),
+        el("div", { class: "ev" }, [thumb(info, "ev-thumb", 13), el("div", {}, [el("b", { text: st.name }), el("span", { class: "aud-tag aud-" + st.audience, text: AUD[st.audience] }),
           el("small", { text: [st.host_name, st.price ? "Pay on the day: " + st.price : null].filter(Boolean).join(" · ") || "No host or price yet" })])]),
         el("div", { class: "ev-actions" }, [
           el("button", { class: "mini-btn", type: "button", text: "Edit", on: { click: function () {
             $("stId").value = st.id; $("stName").value = st.name; $("stHost").value = st.host_name || ""; $("stPrice").value = st.price || "";
             stampOptions($("stIcon"), st.icon, stEvent.icon);
+            stationAudience(st.own_audience);
             $("stFormTitle").textContent = "EDIT " + st.name.toUpperCase(); $("stSave").textContent = "Save station"; $("stCancelEdit").hidden = false;
             $("stName").focus();
           } } }),

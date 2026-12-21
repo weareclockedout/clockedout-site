@@ -38,8 +38,10 @@ function overlaps(a, b) {
 
 // An event's stations in the order they were added, each with its slots.
 async function stationsOf(eventId) {
-  const stations = await q("select * from events where parent_id = $1 order by id", [eventId]);
+  const stations = await q("select st.*, p.audience as event_audience from events st join events p on p.id = st.parent_id where st.parent_id = $1 order by st.id", [eventId]);
   if (!stations.length) return [];
+  // Who each station is for, once its event's rule is applied (see C.stationAudience).
+  for (const st of stations) { st.own_audience = st.audience; st.audience = C.stationAudience(st.event_audience, st.audience); }
   const slots = await q("select s.*, (select count(*)::int from bookings b where b.slot_id = s.id and b.status = 'waitlist') as waiting " +
     "from slots s where s.station_id in (select id from events where parent_id = $1) order by s.starts_at, s.id", [eventId]);
   return stations.map((st) => Object.assign(st, { slots: slots.filter((s) => s.station_id === st.id) }));
@@ -54,7 +56,8 @@ async function memberBookings(memberId, eventId) {
 }
 
 async function slotInfo(slotId) {
-  return one("select s.*, st.name as station_name, st.parent_id, p.name as event_name, p.book_from " +
+  return one("select s.*, st.name as station_name, st.parent_id, p.name as event_name, p.book_from, " +
+    "case when p.audience in ('women','men') then p.audience when st.audience in ('women','men') then st.audience else 'mixed' end as audience " +
     "from slots s join events st on st.id = s.station_id join events p on p.id = st.parent_id where s.id = $1", [slotId]);
 }
 
@@ -95,6 +98,7 @@ async function book(m, slotId, opts) {
   const s = await slotInfo(slotId);
   if (!s) return { error: "That time doesn't exist any more." };
   if (new Date(s.starts_at).getTime() <= Date.now()) return { error: "That time has already started." };
+  if (!C.canJoin(m, s)) return { error: C.notForYou(s) };
   const opens = opensFor(s, C.tierOf(m));
   if (opens && opens.getTime() > Date.now()) return { error: "Booking opens for you on " + dayTime(opens) + "." };
   const mine = await memberBookings(m.id);

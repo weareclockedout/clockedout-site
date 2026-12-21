@@ -126,6 +126,11 @@ create table if not exists invites (
 alter table members add column if not exists card_colour text;
 -- WhatsApp a member chose to share on their public page (separate from the private sign-up number).
 alter table members add column if not exists whatsapp_public text;
+-- 'female' | 'male' | null. Only for the founder's dashboard and the sign-up sheet:
+-- never shown on a card, a card page, a public page or the Wallet card.
+alter table members add column if not exists gender text;
+-- Who an event is for: 'mixed' | 'women' | 'men'. Stations follow their event.
+alter table events add column if not exists audience text not null default 'mixed';
 alter table events add column if not exists parent_id integer references events(id) on delete cascade;
 alter table events add column if not exists host_name text;
 alter table events add column if not exists price text;

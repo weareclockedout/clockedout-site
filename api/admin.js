@@ -42,7 +42,8 @@ function memberFields(b) {
     whatsapp: cleanPhone(b.whatsapp),
     wants: String(b.wants || "").trim().slice(0, 160) || null,
     weird_fact: String(b.weird_fact || "").trim().replace(/\s+/g, " ").slice(0, 140) || null,
-    clocked_in: cleanDate(b.clocked_in)
+    clocked_in: cleanDate(b.clocked_in),
+    gender: C.cleanGender(b.gender)
   };
   return f;
 }
@@ -127,7 +128,10 @@ module.exports = async (req, res) => {
           continue;
         }
         const f = { full_name: full, whatsapp: cleanPhone(r.whatsapp), wants: String(r.wants || "").trim().slice(0, 160) || null, clocked_in: cleanDate(r.clocked_in) };
-        const ex = await one("select id, name, full_name, whatsapp from members where number = $1", [number]);
+        // The sheet's Gender column (filled in by hand) is the one to trust: when it has
+        // a value it replaces the dashboard's. An empty cell changes nothing.
+        const gender = C.cleanGender(r.gender);
+        const ex = await one("select id, name, full_name, whatsapp, gender from members where number = $1", [number]);
         const gone = ex ? null : await one("select full_name from removed_members where number = $1", [number]);
         if (gone && sameName(gone.full_name, full)) {
           results.push({ number, status: "removed" }); // this person was deleted in the dashboard: the sheet doesn't bring them back
@@ -137,14 +141,17 @@ module.exports = async (req, res) => {
           // A deleted number only blocks the person who was deleted. Someone else
           // with that number in the sheet (e.g. a test member was deleted) is added.
           if (gone) await q("delete from removed_members where number = $1", [number]);
-          await createMember(Object.assign({ name: cardName(full), number }, f));
+          const made = await createMember(Object.assign({ name: cardName(full), number }, f));
+          if (gender) await q("update members set gender = $2 where id = $1", [made.id, gender]);
           added.push(U.memberNo(number) + " " + full);
           results.push({ number, status: "added" });
         } else if ((ex.whatsapp && f.whatsapp && ex.whatsapp === f.whatsapp) || sameName(ex.full_name, full)) {
           const filled = await one("update members set whatsapp = coalesce(whatsapp, $2), wants = coalesce(wants, $3) where id = $1 " +
             "and ((whatsapp is null and $2::text is not null) or (wants is null and $3::text is not null)) returning id", [ex.id, f.whatsapp, f.wants]);
           if (filled) await touchPass(ex.id);
-          results.push({ number, status: filled ? "filled" : "same" });
+          // Gender never shows on the card, so changing it doesn't update their card.
+          const sexSet = gender && gender !== ex.gender ? await one("update members set gender = $2 where id = $1 returning id", [ex.id, gender]) : null;
+          results.push({ number, status: filled || sexSet ? "filled" : "same" });
         } else {
           const why = U.memberNo(number) + " already belongs to " + (ex.full_name || ex.name);
           skipped.push({ number, name: full, whatsapp: f.whatsapp, why });
@@ -161,12 +168,19 @@ module.exports = async (req, res) => {
 
     if (action === "overview") {
       const [members, events, hosts, art, syncLog, lastAddRows] = await Promise.all([
-        q("select m.id, m.number, m.code, m.secret, m.name, m.full_name, m.instagram, m.snapchat, m.tiktok, m.favourite, m.whatsapp, m.wants, m.weird_fact, m.card_sent_at, m.card_colour, " +
+        q("select m.id, m.number, m.code, m.secret, m.name, m.full_name, m.instagram, m.snapchat, m.tiktok, m.favourite, m.whatsapp, m.wants, m.weird_fact, m.card_sent_at, m.card_colour, m.gender, " +
           "(m.photo is not null) as has_photo, m.clocked_in, m.pass_updated_at, (select count(*)::int from stamps s where s.member_id = m.id) as stamps, " +
           "(select count(*)::int from devices d where d.member_id = m.id) as phones from members m order by m.number", []),
         q("select e.*, (select count(*)::int from stamps s where s.event_id = e.id) as stamped, " +
           "(select count(*)::int from rsvps r where r.event_id = e.id and r.going) as going, " +
           "(select count(*)::int from rsvps r where r.event_id = e.id and not r.going) as not_going, " +
+          // Who's coming by gender (members only; visa guests have none on file).
+          "(select count(*)::int from rsvps r join members m on m.id = r.member_id where r.event_id = e.id and r.going and m.gender = 'female') as going_women, " +
+          "(select count(*)::int from rsvps r join members m on m.id = r.member_id where r.event_id = e.id and r.going and m.gender = 'male') as going_men, " +
+          "(select count(distinct b.member_id)::int from bookings b join slots s on s.id = b.slot_id join events c on c.id = s.station_id join members m on m.id = b.member_id " +
+          "where c.parent_id = e.id and b.status = 'booked' and m.gender = 'female') as booked_women, " +
+          "(select count(distinct b.member_id)::int from bookings b join slots s on s.id = b.slot_id join events c on c.id = s.station_id join members m on m.id = b.member_id " +
+          "where c.parent_id = e.id and b.status = 'booked' and m.gender = 'male') as booked_men, " +
           "(select count(*)::int from visas v where v.event_id = e.id and v.status = 'approved') as guests, " +
           "(select count(*)::int from visas v where v.event_id = e.id and v.status = 'waiting') as guests_waiting, " +
           "(select count(*)::int from visas v where v.event_id = e.id and v.used_at is not null) as guests_in, " +
@@ -249,6 +263,7 @@ module.exports = async (req, res) => {
           return U.json(res, 400, { error: "That member number is taken." });
         }
         const m = await createMember(Object.assign(f, ph || {}, { number: b.number || null }));
+        if (f.gender) await q("update members set gender = $2 where id = $1", [m.id, f.gender]);
         if (b.number) await q("delete from removed_members where number = $1", [parseInt(b.number, 10)]);
         return U.json(res, 200, { ok: true, id: m.id });
       }
@@ -257,8 +272,8 @@ module.exports = async (req, res) => {
         return U.json(res, 400, { error: "That member number is taken." });
       }
       await q("update members set name=$2, full_name=$3, favourite=$4, instagram=$5, snapchat=$6, tiktok=$7, whatsapp=$8, wants=$9, " +
-        "clocked_in=coalesce($10::date, clocked_in), weird_fact=$11 where id=$1",
-        [id, f.name, f.full_name, f.favourite, f.instagram, f.snapchat, f.tiktok, f.whatsapp, f.wants, f.clocked_in, f.weird_fact]);
+        "clocked_in=coalesce($10::date, clocked_in), weird_fact=$11, gender=$12 where id=$1",
+        [id, f.name, f.full_name, f.favourite, f.instagram, f.snapchat, f.tiktok, f.whatsapp, f.wants, f.clocked_in, f.weird_fact, f.gender]);
       if (num !== null) await q("update members set number=$2 where id=$1", [id, num]);
       if (ph) await q("update members set photo=$2, photo_type=$3 where id=$1", [id, ph.photo, ph.photo_type]);
       await touchPass(id);
@@ -281,14 +296,16 @@ module.exports = async (req, res) => {
           continue;
         }
         const f = { full_name: full, whatsapp: cleanPhone(r.whatsapp), wants: String(r.wants || "").trim().slice(0, 160) || null, clocked_in: cleanDate(r.clocked_in) };
+        const gender = C.cleanGender(r.gender);
         const ex = await one("select id, name, full_name, whatsapp from members where number = $1", [number]);
         if (!ex) {
-          await createMember(Object.assign({ name: cardName(full), number }, f));
+          const made = await createMember(Object.assign({ name: cardName(full), number }, f));
+          if (gender) await q("update members set gender = $2 where id = $1", [made.id, gender]);
           await q("delete from removed_members where number = $1", [number]);
           out.created++;
         } else if ((ex.whatsapp && f.whatsapp && ex.whatsapp === f.whatsapp) || sameName(ex.full_name, full)) {
-          await q("update members set full_name=$2, whatsapp=coalesce($3, whatsapp), wants=$4, clocked_in=coalesce($5::date, clocked_in) where id=$1",
-            [ex.id, full, f.whatsapp, f.wants, f.clocked_in]);
+          await q("update members set full_name=$2, whatsapp=coalesce($3, whatsapp), wants=$4, clocked_in=coalesce($5::date, clocked_in), gender=coalesce($6, gender) where id=$1",
+            [ex.id, full, f.whatsapp, f.wants, f.clocked_in, gender]);
           await touchPass(ex.id);
           out.updated++;
         } else {
@@ -337,9 +354,9 @@ module.exports = async (req, res) => {
       }
       if (!icon) return U.json(res, 400, { error: "Pick a stamp for the event, or upload one." });
       const cap = parseInt(b.capacity, 10);
-      await q("insert into events (name, place, icon, starts_at, ends_at, capacity, visas_on, rsvp_open) values ($1,$2,$3,$4,$5,$6,$7,$8)",
+      await q("insert into events (name, place, icon, starts_at, ends_at, capacity, visas_on, rsvp_open, audience) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
         [name, String(b.place || "").trim().slice(0, 80) || null, icon, starts.toISOString(), ends.toISOString(),
-          cap > 0 ? cap : null, Boolean(b.visas_on), b.rsvp_open !== false]);
+          cap > 0 ? cap : null, Boolean(b.visas_on), b.rsvp_open !== false, C.cleanAudience(b.audience)]);
       return U.json(res, 200, { ok: true });
     }
     // Head count, visas and RSVPs for one event, changed after it was made.
@@ -347,7 +364,9 @@ module.exports = async (req, res) => {
       const id = parseInt(b.id, 10);
       const cap = b.capacity === "" || b.capacity == null ? null : parseInt(b.capacity, 10);
       if (cap !== null && (!Number.isInteger(cap) || cap < 1 || cap > 5000)) return U.json(res, 400, { error: "Capacity is a number of people, e.g. 40." });
-      const row = await one("update events set capacity = $2, visas_on = $3, rsvp_open = $4 where id = $1 returning id", [id, cap, Boolean(b.visas_on), b.rsvp_open !== false]);
+      const row = b.audience === undefined
+        ? await one("update events set capacity = $2, visas_on = $3, rsvp_open = $4 where id = $1 returning id", [id, cap, Boolean(b.visas_on), b.rsvp_open !== false])
+        : await one("update events set capacity = $2, visas_on = $3, rsvp_open = $4, audience = $5 where id = $1 returning id", [id, cap, Boolean(b.visas_on), b.rsvp_open !== false, C.cleanAudience(b.audience)]);
       if (!row) return U.json(res, 404, { error: "That event doesn't exist any more." });
       return U.json(res, 200, { ok: true });
     }
@@ -355,7 +374,7 @@ module.exports = async (req, res) => {
     if (action === "event.guests") {
       const id = parseInt(b.id, 10);
       const [rsvps, visas] = await Promise.all([
-        q("select r.going, r.updated_at, m.id, m.number, m.name, m.full_name, m.clocked_in, m.whatsapp, " +
+        q("select r.going, r.updated_at, m.id, m.number, m.name, m.full_name, m.clocked_in, m.whatsapp, m.gender, " +
           "exists(select 1 from stamps s where s.member_id = m.id and s.event_id = r.event_id) as came " +
           "from rsvps r join members m on m.id = r.member_id where r.event_id = $1 order by r.going desc, r.updated_at asc", [id]),
         q("select v.code, v.guest_name, v.status, v.used_at, v.decided_at, e.ends_at, m.number, m.name as sponsor_name " +
@@ -453,17 +472,18 @@ module.exports = async (req, res) => {
       let icon = ART[b.icon] ? b.icon : null;
       const artId = uploadedId(b.icon);
       if (artId && await one("select 1 from stamp_art where id = $1", [artId])) icon = "ART:" + artId;
+      const aud = C.cleanAudience(b.audience);
       if (b.id) {
-        const row = await one("update events set name = $2, host_name = $3, price = $4, icon = coalesce($5, icon) where id = $1 and parent_id is not null returning id",
-          [parseInt(b.id, 10), name, host, price, icon]);
+        const row = await one("update events set name = $2, host_name = $3, price = $4, icon = coalesce($5, icon), audience = $6 where id = $1 and parent_id is not null returning id",
+          [parseInt(b.id, 10), name, host, price, icon, aud]);
         if (!row) return U.json(res, 404, { error: "That station doesn't exist any more." });
         return U.json(res, 200, { ok: true });
       }
       const parent = await one("select * from events where id = $1 and parent_id is null", [parseInt(b.event_id, 10)]);
       if (!parent) return U.json(res, 404, { error: "That event doesn't exist any more." });
-      const row = await one("insert into events (name, place, icon, starts_at, ends_at, parent_id, host_name, price, rsvp_open, visas_on) " +
-        "values ($1,$2,$3,$4,$5,$6,$7,$8,false,false) returning id",
-        [name, parent.place, icon || parent.icon, parent.starts_at, parent.ends_at, parent.id, host, price]);
+      const row = await one("insert into events (name, place, icon, starts_at, ends_at, parent_id, host_name, price, rsvp_open, visas_on, audience) " +
+        "values ($1,$2,$3,$4,$5,$6,$7,$8,false,false,$9) returning id",
+        [name, parent.place, icon || parent.icon, parent.starts_at, parent.ends_at, parent.id, host, price, aud]);
       return U.json(res, 200, { ok: true, id: row.id });
     }
     if (action === "station.delete") {
