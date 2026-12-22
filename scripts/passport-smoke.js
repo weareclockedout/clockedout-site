@@ -742,5 +742,41 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   r = await J(invI.token, "POST", { fullName: "Jo Smith", whatsapp_cc: "1", whatsapp: "(415) 555-0132", email: "jo@example.com", consent: "on" });
   ok(/YOU’RE IN/.test(r.body), "someone with a US number joins through their invite");
 
+  // ---- Stamps tab: the library and stamps given by hand, with no event (2026-12-22) ----
+  const scanBefore = JSON.parse((await H({ action: "state" })).body).events.length;
+  r = await A({ action: "art.create", name: "Beach Day", image: artPng });
+  const beach = JSON.parse(r.body);
+  r = await A({ action: "stamp.give", icon: beach.key, member_ids: [] });
+  ok(r.status === 400, "giving a stamp needs at least one member");
+  r = await A({ action: "stamp.give", icon: "ART:999999", member_ids: [faisal.id] });
+  ok(r.status === 400, "a stamp that isn't in the library can't be given");
+  const faisalBefore = (await d1("select count(*)::int as n from stamps where member_id = $1", [faisal.id])).n;
+  r = await A({ action: "stamp.give", icon: beach.key, member_ids: [faisal.id, lama.id, 99999] });
+  let gv = JSON.parse(r.body);
+  ok(r.status === 200 && gv.added === 2 && gv.missing === 1 && gv.name === "Beach Day", "Beach Day given by hand to two members, no event needed");
+  ok((await d1("select count(*)::int as n from stamps where member_id = $1", [faisal.id])).n === faisalBefore + 1, "it counts toward their stamps");
+  gv = JSON.parse((await A({ action: "stamp.give", icon: beach.key, member_ids: [faisal.id] })).body);
+  ok(gv.added === 0 && gv.already === 1, "giving it again to the same member doesn't double it");
+  r = await A({ action: "stamp.give", icon: "LABRAT", member_ids: [lama.id] });
+  ok(JSON.parse(r.body).added === 1, "a built-in stamp can be given by hand too");
+  let ovLib = JSON.parse((await A({ action: "overview" })).body);
+  ok(!ovLib.events.some((e) => e.kind === "hand") && !ovLib.events.some((e) => e.name === "Beach Day"), "stamps given by hand never show as events");
+  ok(ovLib.art.find((a) => a.key === beach.key).holders === 2 && ovLib.art.find((a) => a.key === beach.key).used === 0, "the library shows who has each stamp");
+  ok((ovLib.handHolders[beach.key] || []).sort().join() === [faisal.id, lama.id].sort().join(), "the dashboard knows who already has it by hand");
+  ok(JSON.parse((await H({ action: "state" })).body).events.length === scanBefore, "the scanner never lists a stamp given by hand");
+  const ms = JSON.parse((await A({ action: "member.stamps", id: faisal.id })).body).stamps;
+  const handS = ms.find((s) => s.name === "Beach Day");
+  ok(handS && handS.kind === "hand", "Faisal's stamp list shows it as given by hand");
+  r = await call(member, "GET", "/m/x?ref=" + faisal.ref);
+  ok(r.body.indexOf("/api/photo?art=" + beach.id) > -1 && /BEACH DAY/.test(r.body), "it shows on his public page with its picture");
+  r = await A({ action: "art.rename", id: beach.id, name: "Beach Day Out" });
+  ok(JSON.parse((await A({ action: "member.stamps", id: faisal.id })).body).stamps.some((s) => s.name === "Beach Day Out"), "renaming the design renames the stamps given by hand");
+  r = await A({ action: "art.delete", id: beach.id });
+  ok(r.status === 400 && /given by hand/.test(JSON.parse(r.body).error), "a design members hold can't be deleted");
+  await A({ action: "stamp.remove", member_id: faisal.id, event_id: handS.event_id });
+  await A({ action: "stamp.remove", member_id: lama.id, event_id: handS.event_id });
+  r = await A({ action: "art.delete", id: beach.id });
+  ok(r.status === 200 && !(await d1("select 1 as x from events where kind = 'hand' and icon = $1", [beach.key])), "once nobody holds it, it can be deleted");
+
   console.log("\nAll passport checks passed.");
 })().catch((e) => { console.error(e); process.exit(1); });

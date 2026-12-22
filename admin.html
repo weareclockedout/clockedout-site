@@ -29,6 +29,7 @@
     <nav class="tabs" role="tablist" aria-label="Dashboard sections">
       <button class="tab" role="tab" type="button" data-tab="members" id="tab-members" aria-controls="tracker">Members</button>
       <button class="tab" role="tab" type="button" data-tab="events" id="tab-events" aria-controls="eventsPanel">Events</button>
+      <button class="tab" role="tab" type="button" data-tab="stamps" id="tab-stamps" aria-controls="stampsPanel">Stamps</button>
       <button class="tab" role="tab" type="button" data-tab="live" id="tab-live" aria-controls="livePanel">Live <span class="tab-dot" id="liveDot" hidden></span></button>
       <button class="tab" role="tab" type="button" data-tab="visas" id="tab-visas" aria-controls="visaPanel">Visas <span class="tab-count" id="visaTabCount" hidden></span></button>
       <button class="tab" role="tab" type="button" data-tab="invites" id="tab-invites" aria-controls="invitePanel">Invite links</button>
@@ -131,6 +132,36 @@
         <ul class="list" id="hostList"></ul>
       </section>
     </div>
+
+    <section class="panel" id="stampsPanel" data-tab="stamps" role="tabpanel" aria-labelledby="tab-stamps">
+      <div class="row-between"><h2>STAMP LIBRARY</h2><span class="hint" id="libCount"></span></div>
+      <p class="hint">Every stamp design you have. Each one can be picked for an event or a station, or given to members by hand below. You can upload many at once.</p>
+      <div class="actions"><button class="btn primary" type="button" id="libUpload">Upload stamps</button></div>
+      <input type="file" id="libFiles" accept="image/png,image/jpeg,image/webp" multiple hidden>
+      <div class="lib-grid" id="libGrid"></div>
+    </section>
+
+    <section class="panel" id="giveBox" data-tab="stamps">
+      <h2>GIVE A STAMP BY HAND</h2>
+      <p class="hint">No event needed. Pick a stamp, tick the members, and it lands on their cards straight away. Each member can be given each stamp by hand once; take it back from their Stamps list on the Members tab.</p>
+      <span class="pick-label" id="giveLabel">STAMP · <b id="giveName">none yet</b></span>
+      <div class="picker" id="givePicker" role="radiogroup" aria-labelledby="giveLabel"></div>
+      <div class="filter-row">
+        <label class="sr-only" for="giveSearch">Search members</label>
+        <input class="input" id="giveSearch" type="search" placeholder="Search a name or number">
+        <div class="chips"><button class="chip" type="button" id="giveAll">Tick everyone shown</button><button class="chip" type="button" id="giveNone">Clear</button></div>
+      </div>
+      <ul class="list give-list" id="giveList"></ul>
+      <button class="btn primary" type="button" id="giveBtn" disabled>Pick members to give it to</button>
+    </section>
+
+    <dialog id="bulkDialog" class="upload-dialog wide-dialog" aria-labelledby="bulkTitle"><form id="bulkForm" class="upload-box">
+      <h3 id="bulkTitle">UPLOAD STAMPS</h3>
+      <p class="hint">Check each name. A plain background is made see-through; untick that for any stamp that should keep its background.</p>
+      <ul class="bulk-list" id="bulkList"></ul>
+      <p class="msg" id="bulkMsg" role="status" hidden></p>
+      <div class="actions"><button class="btn primary" type="submit" id="bulkSave" disabled>Save all</button><button class="btn" type="button" id="bulkCancel">Cancel</button></div>
+    </form></dialog>
 
     <section class="panel" id="visaPanel" data-tab="visas" role="tabpanel" aria-labelledby="tab-visas">
       <div class="row-between"><h2>VISAS</h2><span class="hint" id="visaCount"></span></div>

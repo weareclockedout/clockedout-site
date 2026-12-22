@@ -3,7 +3,7 @@
 const { q, one } = require("./_lib/db");
 const U = require("./_lib/util");
 const { createMember, touchPass } = require("./_lib/passport");
-const { removeStamp, addStamp } = require("./_lib/stamping");
+const { removeStamp, addStamp, designFor, handEvent } = require("./_lib/stamping");
 const { pushMember } = require("./_lib/apns");
 const { appleConfig } = require("./_lib/pass");
 const { LABELS, ART, uploadedId } = require("./_lib/icons");
@@ -167,7 +167,7 @@ module.exports = async (req, res) => {
     if (U.session(req, "co_admin") !== "admin") return U.json(res, 401, { error: "signin" });
 
     if (action === "overview") {
-      const [members, events, hosts, art, syncLog, lastAddRows] = await Promise.all([
+      const [members, events, hosts, art, syncLog, lastAddRows, holderRows, handRows] = await Promise.all([
         q("select m.id, m.number, m.code, m.secret, m.name, m.full_name, m.instagram, m.snapchat, m.tiktok, m.favourite, m.whatsapp, m.wants, m.weird_fact, m.card_sent_at, m.card_colour, m.gender, " +
           "(m.photo is not null) as has_photo, m.clocked_in, m.pass_updated_at, (select count(*)::int from stamps s where s.member_id = m.id) as stamps, " +
           "(select count(*)::int from devices d where d.member_id = m.id) as phones from members m order by m.number", []),
@@ -189,13 +189,21 @@ module.exports = async (req, res) => {
           "where c.parent_id = e.id and b.status = 'booked') as booked_members, " +
           "(select coalesce(sum(s.capacity), 0)::int from slots s join events c on c.id = s.station_id where c.parent_id = e.id) as seats, " +
           "(select coalesce(sum(s.booked), 0)::int from slots s join events c on c.id = s.station_id where c.parent_id = e.id) as seats_booked " +
-          "from events e order by e.starts_at desc", []),
+          "from events e where e.kind <> 'hand' order by e.starts_at desc", []),
         q("select id, name, active, created_at from hosts order by name", []),
-        q("select a.id, a.name, a.created_at, (select count(*)::int from events e where e.icon = 'ART:' || a.id) as used " +
+        // "used": real events and stations that use the design (stamps given by hand don't count).
+        q("select a.id, a.name, a.created_at, (select count(*)::int from events e where e.icon = 'ART:' || a.id and e.kind <> 'hand') as used " +
           "from stamp_art a order by a.created_at desc, a.id desc", []),
         q("select rows_seen, added, skipped, created_at from sheet_sync_log order by id desc limit 20", []),
-        q("select added, created_at from sheet_sync_log where added <> '[]' order by id desc limit 1", [])
+        q("select added, created_at from sheet_sync_log where added <> '[]' order by id desc limit 1", []),
+        // How many members hold each design, from events or by hand.
+        q("select e.icon, count(distinct s.member_id)::int as n from stamps s join events e on e.id = s.event_id group by e.icon", []),
+        // Who already has each design given by hand (each member can hold a hand stamp once).
+        q("select e.icon, s.member_id from stamps s join events e on e.id = s.event_id where e.kind = 'hand'", [])
       ]);
+      const holders = new Map(holderRows.map((r) => [r.icon, r.n]));
+      const handHolders = {};
+      handRows.forEach((r) => { (handHolders[r.icon] = handHolders[r.icon] || []).push(r.member_id); });
       const parse = (t) => { try { return JSON.parse(t || "[]"); } catch (e) { return []; } };
       const lastAdd = lastAddRows[0] && parse(lastAddRows[0].added).length ? lastAddRows[0] : null;
       const sheetSync = {
@@ -241,8 +249,9 @@ module.exports = async (req, res) => {
       return U.json(res, 200, {
         members: members.map((m) => Object.assign(m, { ref: U.memberRef(m), no: U.memberNo(m.number), tier: C.tierOf(m) })),
         visas, invites, visaMode: mode, innerCircleLastDay: C.INNER_CIRCLE_LAST_DAY, visasPerQuarter: C.VISAS_PER_QUARTER,
-        events, hosts, icons: LABELS, builtIns: builtIns(),
-        art: art.map((a) => Object.assign(a, { key: "ART:" + a.id, src: "/api/photo?art=" + a.id })),
+        events, hosts, icons: LABELS, handHolders,
+        builtIns: builtIns().map((x) => Object.assign(x, { holders: holders.get(x.key) || 0 })),
+        art: art.map((a) => Object.assign(a, { key: "ART:" + a.id, src: "/api/photo?art=" + a.id, holders: holders.get("ART:" + a.id) || 0 })),
         origin: U.origin(req), publicOrigin: PUBLIC_SITE, sheetSync,
         apple: { ready: cfg.ready, passTypeId: cfg.passTypeId || null, teamId: cfg.teamId || null }
       });
@@ -329,7 +338,7 @@ module.exports = async (req, res) => {
     }
 
     if (action === "member.stamps") {
-      const rows = await q("select e.id as event_id, e.name, s.stamped_at from stamps s join events e on e.id = s.event_id " +
+      const rows = await q("select e.id as event_id, e.name, e.kind, s.stamped_at from stamps s join events e on e.id = s.event_id " +
         "where s.member_id = $1 order by s.stamped_at", [parseInt(b.id, 10)]);
       return U.json(res, 200, { stamps: rows });
     }
@@ -340,6 +349,22 @@ module.exports = async (req, res) => {
     if (action === "stamp.add") {
       const r = await addStamp(parseInt(b.member_id, 10), parseInt(b.event_id, 10), null);
       return U.json(res, 200, r);
+    }
+    // Give a stamp from the library by hand, with no event, to one or more members.
+    // The dashboard sends at most 25 members a call.
+    if (action === "stamp.give") {
+      const design = await designFor(b.icon);
+      if (!design) return U.json(res, 400, { error: "That stamp isn't in your library any more. Pick another one." });
+      const ids = [...new Set([].concat(b.member_ids || []).map((x) => parseInt(x, 10)).filter((x) => Number.isInteger(x) && x > 0))].slice(0, 25);
+      if (!ids.length) return U.json(res, 400, { error: "Pick at least one member." });
+      const eventId = await handEvent(design);
+      let added = 0, already = 0, missing = 0;
+      for (const id of ids) {
+        if (!await one("select 1 from members where id = $1", [id])) { missing++; continue; }
+        const r = await addStamp(id, eventId, null);
+        if (r.added) added++; else already++;
+      }
+      return U.json(res, 200, { ok: true, name: design.name, added, already, missing });
     }
 
     if (action === "event.create") {
@@ -444,13 +469,23 @@ module.exports = async (req, res) => {
     if (action === "art.rename") {
       const name = String(b.name || "").trim().slice(0, 40);
       if (!name) return U.json(res, 400, { error: "Give the stamp a name." });
-      await q("update stamp_art set name = $2 where id = $1", [parseInt(b.id, 10), name]);
+      const id = parseInt(b.id, 10);
+      await q("update stamp_art set name = $2 where id = $1", [id, name]);
+      // Stamps given by hand carry the design's name, so they follow the new one.
+      const hand = await one("update events set name = $2 where kind = 'hand' and icon = $1 returning id", ["ART:" + id, name]);
+      if (hand) {
+        const owners = await q("select member_id from stamps where event_id = $1", [hand.id]);
+        for (const o of owners) await touchPass(o.member_id);
+      }
       return U.json(res, 200, { ok: true });
     }
     if (action === "art.delete") {
       const id = parseInt(b.id, 10);
-      const n = await one("select count(*)::int as n from events where icon = $1", ["ART:" + id]);
+      const n = await one("select count(*)::int as n from events where icon = $1 and kind <> 'hand'", ["ART:" + id]);
       if (n.n > 0) return U.json(res, 400, { error: "An event uses this stamp, so it can't be deleted." });
+      const given = await one("select count(*)::int as n from stamps s join events e on e.id = s.event_id where e.kind = 'hand' and e.icon = $1", ["ART:" + id]);
+      if (given.n > 0) return U.json(res, 400, { error: "Members have this stamp (given by hand), so it can't be deleted. Remove it from them first." });
+      await q("delete from events where kind = 'hand' and icon = $1", ["ART:" + id]);
       await q("delete from stamp_art where id = $1", [id]);
       return U.json(res, 200, { ok: true });
     }

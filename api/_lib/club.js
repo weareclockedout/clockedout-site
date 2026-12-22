@@ -163,7 +163,7 @@ async function upcomingEvents() {
     "(select count(*)::int from events c where c.parent_id = e.id) as stations, " +
     "(select count(distinct b.member_id)::int from bookings b join slots s on s.id = b.slot_id join events c on c.id = s.station_id " +
     "where c.parent_id = e.id and b.status = 'booked') as booked_members " +
-    "from events e where e.ends_at > now() and e.parent_id is null order by e.starts_at asc", []);
+    "from events e where e.ends_at > now() and e.parent_id is null and e.kind <> 'hand' order by e.starts_at asc", []);
 }
 
 async function setRsvp(m, eventId, going) {

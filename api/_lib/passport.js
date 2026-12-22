@@ -48,7 +48,7 @@ async function passportView(m) {
     s.rarity = s.open ? null : rarity(s.holders, members);
     if (s.rarity && (!rarest || s.holders < rarest.holders)) rarest = s;
   }
-  const next = await one("select name, starts_at from events where starts_at > now() and parent_id is null order by starts_at asc limit 1", []);
+  const next = await one("select name, starts_at from events where starts_at > now() and parent_id is null and kind <> 'hand' order by starts_at asc limit 1", []);
   const art = {};
   const ids = [...new Set(onPage.map((s) => uploadedId(s.icon)).filter(Boolean))];
   for (const id of ids) {

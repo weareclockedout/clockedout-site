@@ -38,7 +38,7 @@
       $("appleStatus").textContent = j.apple.ready
         ? "Apple Wallet is connected (" + j.apple.passTypeId + "). Members can add their cards."
         : "Apple Wallet isn't connected yet. Everything else works; the Add to Apple Wallet button switches on once the Apple settings are added.";
-      renderPicker(); renderEvents(); renderHosts(); renderMembers(); renderSync(); renderVisas(); renderInvites(); renderLiveSelect();
+      renderPicker(); renderLibrary(); renderGive(); renderEvents(); renderHosts(); renderMembers(); renderSync(); renderVisas(); renderInvites(); renderLiveSelect();
       if (openMember) showStamps(openMember);
     });
   }
@@ -80,7 +80,7 @@
     (data.art || []).forEach(function (a) {
       var info = { key: a.key, label: a.name, src: a.src };
       var wrap = el("div", { class: "tile-wrap" }, [tile(info)]);
-      if (!a.used) wrap.appendChild(el("button", { class: "tile-x", type: "button", "aria-label": "Delete the " + a.name + " stamp", text: "×", on: { click: function () {
+      if (!a.used && !a.holders) wrap.appendChild(el("button", { class: "tile-x", type: "button", "aria-label": "Delete the " + a.name + " stamp", text: "×", on: { click: function () {
         if (!confirm("Delete the " + a.name + " stamp from your library?")) return;
         api("art.delete", { id: a.id }).then(function (r) { if (r.error) flash(r.error, true); else flash("Stamp deleted."); load(); });
       } } }));
@@ -297,10 +297,12 @@
   function renderEvents() {
     var ul = $("eventList"); ul.innerHTML = "";
     var sel = $("stampEvent"); sel.innerHTML = "";
+    var gDesigns = el("optgroup", { label: "A stamp from your library (no event)" }), gEvents = el("optgroup", { label: "From an event" });
+    allDesigns().forEach(function (d) { gDesigns.appendChild(el("option", { value: "design:" + d.key, text: d.label })); });
     var mains = data.events.filter(function (e) { return !e.parent_id; });
     data.events.filter(function (e) { return e.parent_id; }).forEach(function (st) {
       var p = data.events.filter(function (e) { return e.id === st.parent_id; })[0];
-      sel.appendChild(el("option", { value: st.id, text: (p ? p.name + " · " : "") + st.name + " (station)" }));
+      gEvents.appendChild(el("option", { value: st.id, text: (p ? p.name + " · " : "") + st.name + " (station)" }));
     });
     mains.forEach(function (e) {
       ul.appendChild(el("li", { class: "ev-li" }, [
@@ -321,8 +323,10 @@
           } } })
         ])
       ]));
-      sel.appendChild(el("option", { value: e.id, text: e.name + " · " + fmt.format(new Date(e.starts_at)) }));
+      gEvents.appendChild(el("option", { value: e.id, text: e.name + " · " + fmt.format(new Date(e.starts_at)) }));
     });
+    if (gDesigns.children.length) sel.appendChild(gDesigns);
+    if (gEvents.children.length) sel.appendChild(gEvents);
     if (!mains.length) ul.appendChild(el("li", { text: "No events yet." }));
   }
   function renderHosts() {
@@ -690,7 +694,7 @@
       var ul = $("stampList"); ul.innerHTML = "";
       (j.stamps || []).forEach(function (s) {
         ul.appendChild(el("li", {}, [
-          el("div", {}, [el("b", { text: s.name }), el("small", { text: fmt.format(new Date(s.stamped_at)) })]),
+          el("div", {}, [el("b", { text: s.name }), el("small", { text: fmt.format(new Date(s.stamped_at)) + (s.kind === "hand" ? " · given by hand" : "") })]),
           el("button", { class: "mini-btn", type: "button", text: "Remove", on: { click: function () {
             if (!confirm("Remove the " + s.name + " stamp from " + m.name + "?")) return;
             api("stamp.remove", { member_id: m.id, event_id: s.event_id }).then(load);
@@ -704,10 +708,228 @@
   $("stampAddForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
     if (!openMember) return;
-    api("stamp.add", { member_id: openMember.id, event_id: $("stampEvent").value }).then(function (r) {
+    var v = $("stampEvent").value;
+    if (v.indexOf("design:") === 0) {
+      api("stamp.give", { icon: v.slice(7), member_ids: [openMember.id] }).then(function (r) {
+        flash(r.error || (r.added ? "Stamp added." : "They already have that stamp."), !!r.error);
+        load();
+      });
+      return;
+    }
+    api("stamp.add", { member_id: openMember.id, event_id: v }).then(function (r) {
       flash(r.added ? "Stamp added." : r.reason === "already" ? "They already have that stamp." : (r.error || "Didn't save."), !r.added && r.reason !== "already");
       load();
     });
+  });
+
+  // ---- stamps tab: the library, uploading many at once, and giving stamps by hand ----
+  function openDlg(d) { if (d.showModal) d.showModal(); else d.setAttribute("open", ""); }
+  function closeDlg(d) { if (d.open) { if (d.close) d.close(); else d.removeAttribute("open"); } }
+  // Every design: uploads (newest first), then the built-in ones.
+  function allDesigns() {
+    return (data.art || []).map(function (a) { return { key: a.key, label: a.name, src: a.src, holders: a.holders || 0, used: a.used || 0, art: a }; })
+      .concat((data.builtIns || []).map(function (b) { return { key: b.key, label: b.label, src: b.src, holders: b.holders || 0, used: 0, builtIn: true }; }));
+  }
+  function renderLibrary() {
+    var grid = $("libGrid"); grid.innerHTML = "";
+    var designs = allDesigns();
+    $("libCount").textContent = designs.length + (designs.length === 1 ? " stamp" : " stamps");
+    designs.forEach(function (d) {
+      var bits = [d.holders ? d.holders + (d.holders === 1 ? " member has it" : " members have it") : "Nobody has it yet"];
+      if (d.used) bits.push("on " + d.used + (d.used === 1 ? " event" : " events"));
+      if (d.builtIn) bits.push("built in");
+      var actions = [el("button", { class: "mini-btn", type: "button", text: "Give by hand", on: { click: function () {
+        givePick = d.key; renderGive(); $("giveBox").scrollIntoView({ behavior: "smooth", block: "start" });
+      } } })];
+      if (d.art) actions.push(el("button", { class: "mini-btn", type: "button", text: "Rename", on: { click: function () {
+        var name = prompt("New name for this stamp (members see it under the stamp):", d.label);
+        if (name == null || !name.trim() || name.trim() === d.label) return;
+        api("art.rename", { id: d.art.id, name: name.trim() }).then(function (r) { if (r.error) flash(r.error, true); else flash("Renamed to " + name.trim() + "."); load(); });
+      } } }));
+      if (d.art && !d.used && !d.holders) actions.push(el("button", { class: "mini-btn del", type: "button", text: "Delete", on: { click: function () {
+        if (!confirm("Delete the " + d.label + " stamp from your library?")) return;
+        api("art.delete", { id: d.art.id }).then(function (r) { if (r.error) flash(r.error, true); else flash("Stamp deleted."); load(); });
+      } } }));
+      grid.appendChild(el("div", { class: "lib-card" }, [
+        el("div", { class: "lib-pic" }, [el("img", { src: d.src, alt: "", loading: "lazy" })]),
+        el("b", { text: d.label }), el("small", { text: bits.join(" · ") }),
+        el("div", { class: "lib-actions" }, actions)
+      ]));
+    });
+    if (!designs.length) grid.appendChild(el("p", { class: "hint", text: "No stamps yet. Upload your designs to start the library." }));
+  }
+
+  // Upload many stamps at once: each is trimmed, its plain background made
+  // see-through (unless it already is), and named from its file name.
+  var bulk = [];
+  $("libUpload").addEventListener("click", function () { $("libFiles").value = ""; $("libFiles").click(); });
+  $("libFiles").addEventListener("change", function () {
+    var files = Array.prototype.slice.call($("libFiles").files || []);
+    if (!files.length) return;
+    if (files.length > 40) { flash("Up to 40 stamps per upload: the first 40 are ready to save. Upload the rest after.", true); files = files.slice(0, 40); }
+    bulk = []; $("bulkList").innerHTML = ""; $("bulkMsg").hidden = true;
+    $("bulkSave").disabled = true; $("bulkSave").textContent = "Save all";
+    openDlg($("bulkDialog"));
+    var left = files.length;
+    function settled() { left--; if (left <= 0) bulkReady(); }
+    files.forEach(function (f) {
+      var item = { file: f, name: niceName(f.name) || "Stamp", img: null, data: null, cut: true, clear: false, failed: "", li: el("li", { class: "bulk-li" }) };
+      bulk.push(item); $("bulkList").appendChild(item.li); drawBulk(item);
+      if (f.size > 10 * 1024 * 1024) { item.failed = "Over 10 MB"; drawBulk(item); settled(); return; }
+      var reader = new FileReader();
+      reader.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          item.img = img; item.clear = hasTransparency(img); item.cut = !item.clear;
+          item.data = prepareArt(img, item.cut);
+          if (!item.data) item.failed = "Looks empty";
+          drawBulk(item); settled();
+        };
+        img.onerror = function () { item.failed = "Didn't open"; drawBulk(item); settled(); };
+        img.src = reader.result;
+      };
+      reader.onerror = function () { item.failed = "Didn't open"; drawBulk(item); settled(); };
+      reader.readAsDataURL(f);
+    });
+  });
+  function bulkToSave() { return bulk.filter(function (i) { return !i.skip && !i.saved && i.data; }); }
+  function bulkReady() {
+    var n = bulkToSave().length;
+    $("bulkSave").disabled = !n;
+    $("bulkSave").textContent = n ? "Save " + n + (n === 1 ? " stamp" : " stamps") : "Nothing to save";
+  }
+  function drawBulk(item) {
+    var li = item.li; li.innerHTML = ""; li.className = "bulk-li" + (item.failed ? " bad" : "");
+    li.appendChild(el("div", { class: "bulk-prev" }, [item.data ? el("img", { src: item.data, alt: "Preview of " + item.name }) : el("span", { text: item.failed || "Loading…" })]));
+    var name = el("input", { class: "input", maxlength: "40", "aria-label": "Name for " + item.file.name, value: item.name });
+    var twin = el("small", { class: "warn", text: "" });
+    function checkTwin() {
+      var n = item.name.trim().toLowerCase();
+      var hit = n && (data.art || []).some(function (a) { return a.name.toLowerCase() === n; });
+      twin.textContent = hit && !item.saved ? "A stamp with this name is already in your library." : "";
+    }
+    name.addEventListener("input", function () { item.name = name.value; checkTwin(); });
+    checkTwin();
+    var row = [];
+    if (item.img && !item.clear) {
+      var cb = el("input", { type: "checkbox" }); cb.checked = item.cut;
+      cb.addEventListener("change", function () { item.cut = cb.checked; item.data = prepareArt(item.img, item.cut); drawBulk(item); bulkReady(); });
+      row.push(el("label", { class: "check" }, [cb, " Remove the plain background"]));
+    } else if (item.img) row.push(el("small", { class: "hint", text: "Already see-through" }));
+    if (item.saved) row.push(el("b", { text: "Saved \u2713" }));
+    else row.push(el("button", { class: "mini-btn", type: "button", text: "Leave out", on: { click: function () { item.skip = true; li.remove(); bulkReady(); } } }));
+    li.appendChild(el("div", { class: "bulk-fields" }, [el("span", { class: "file", text: item.file.name + (item.failed ? " · " + item.failed : "") }), name, twin, el("div", { class: "bulk-row" }, row)]));
+  }
+  $("bulkCancel").addEventListener("click", function () {
+    var anySaved = bulk.some(function (i) { return i.saved; });
+    closeDlg($("bulkDialog")); bulk = [];
+    if (anySaved) load();
+  });
+  $("bulkForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var todo = bulkToSave();
+    var empty = todo.filter(function (i) { return !i.name.trim(); })[0];
+    if (empty) { $("bulkMsg").className = "msg error"; $("bulkMsg").textContent = "Give every stamp a name (" + empty.file.name + " has none)."; $("bulkMsg").hidden = false; return; }
+    var done = 0, failed = 0, k = 0;
+    $("bulkSave").disabled = true; $("bulkCancel").disabled = true;
+    function next() {
+      if (k >= todo.length) return finish();
+      var item = todo[k++];
+      $("bulkMsg").className = "msg"; $("bulkMsg").hidden = false; $("bulkMsg").textContent = "Saving " + k + " of " + todo.length + "…";
+      api("art.create", { name: item.name.trim(), image: item.data }).then(function (r) {
+        if (r.error) { failed++; item.failed = r.error; } else { done++; item.saved = true; item.failed = ""; }
+        drawBulk(item); next();
+      }, function () { failed++; item.failed = "Lost the connection"; drawBulk(item); next(); });
+    }
+    function finish() {
+      $("bulkCancel").disabled = false;
+      if (!failed) {
+        closeDlg($("bulkDialog")); bulk = [];
+        flash(done + (done === 1 ? " stamp" : " stamps") + " added to your library. " + (done === 1 ? "It's" : "They're") + " ready for events and for giving by hand.");
+      } else {
+        $("bulkMsg").className = "msg error";
+        $("bulkMsg").textContent = done + " saved, " + failed + " didn't (marked in red). Fix them or leave them out, then save again.";
+        bulkReady();
+      }
+      load();
+    }
+    next();
+  });
+
+  // Give a stamp by hand: pick a design, tick members.
+  var givePick = "", giveSel = {}, giveQuery = "";
+  function renderGive() {
+    var box = $("givePicker"); box.innerHTML = "";
+    var designs = allDesigns();
+    if (!designs.some(function (d) { return d.key === givePick; })) givePick = designs[0] ? designs[0].key : "";
+    designs.forEach(function (d) {
+      box.appendChild(el("button", { class: "tile", type: "button", role: "radio", "aria-checked": d.key === givePick ? "true" : "false", title: d.label,
+        on: { click: function () { givePick = d.key; renderGive(); } } }, [thumb(d, "thumb", 18), el("span", { class: "nm", text: d.label })]));
+    });
+    var cur = designs.filter(function (d) { return d.key === givePick; })[0];
+    $("giveName").textContent = cur ? cur.label : "upload one first";
+    renderGiveMembers();
+  }
+  function giveHave() {
+    var have = {};
+    ((data.handHolders || {})[givePick] || []).forEach(function (id) { have[id] = true; });
+    return have;
+  }
+  function giveShown() {
+    var q = giveQuery.trim().toLowerCase();
+    return data.members.filter(function (m) {
+      return !q || [m.name, m.full_name || "", m.no, String(m.number)].some(function (t) { return t.toLowerCase().indexOf(q) !== -1; });
+    });
+  }
+  function renderGiveMembers() {
+    var ul = $("giveList"); ul.innerHTML = "";
+    var have = giveHave();
+    Object.keys(giveSel).forEach(function (k) { if (have[k]) delete giveSel[k]; });
+    var shown = giveShown();
+    shown.forEach(function (m) {
+      var id = "give-" + m.id, got = !!have[m.id];
+      var cb = el("input", { type: "checkbox", id: id });
+      cb.checked = !got && !!giveSel[m.id]; cb.disabled = got;
+      cb.addEventListener("change", function () { if (cb.checked) giveSel[m.id] = true; else delete giveSel[m.id]; giveCount(); });
+      ul.appendChild(el("li", { class: got ? "got" : "" }, [el("label", { class: "give-row", for: id }, [cb,
+        el("span", {}, [el("b", { text: m.full_name || m.name }), el("small", { text: m.no + " · " + (m.tier === "inner" ? "\u2605 Inner Circle" : "Member") + (got ? " · already has it" : "") })])])]));
+    });
+    if (!data.members.length) ul.appendChild(el("li", { text: "No members yet." }));
+    else if (!shown.length) ul.appendChild(el("li", { text: "No members match that." }));
+    giveCount();
+  }
+  function giveCount() {
+    var n = Object.keys(giveSel).length, d = allDesigns().filter(function (x) { return x.key === givePick; })[0];
+    $("giveBtn").disabled = !n || !d;
+    $("giveBtn").textContent = !d ? "Upload a stamp first" : n ? "Give " + d.label + " to " + n + (n === 1 ? " member" : " members") : "Tick members to give it to";
+  }
+  $("giveSearch").addEventListener("input", function () { giveQuery = $("giveSearch").value; renderGiveMembers(); });
+  $("giveAll").addEventListener("click", function () {
+    var have = giveHave();
+    giveShown().forEach(function (m) { if (!have[m.id]) giveSel[m.id] = true; });
+    renderGiveMembers();
+  });
+  $("giveNone").addEventListener("click", function () { giveSel = {}; renderGiveMembers(); });
+  $("giveBtn").addEventListener("click", function () {
+    var ids = Object.keys(giveSel).map(Number), d = allDesigns().filter(function (x) { return x.key === givePick; })[0];
+    if (!ids.length || !d) return;
+    if (!confirm("Give the " + d.label + " stamp to " + ids.length + (ids.length === 1 ? " member" : " members") + "? It lands on their cards straight away.")) return;
+    var btn = $("giveBtn"), added = 0, already = 0, i = 0;
+    btn.disabled = true;
+    function next() {
+      if (i >= ids.length) return finish();
+      btn.textContent = "Giving… " + i + " of " + ids.length;
+      api("stamp.give", { icon: d.key, member_ids: ids.slice(i, i + 20) }).then(function (r) {
+        if (r.error) { flash(r.error + (added ? " " + added + " got it before that." : ""), true); giveSel = {}; load(); return; }
+        added += r.added; already += r.already; i += 20; next();
+      }, function () { flash("Lost the connection after " + added + ". Give it again to carry on; nobody gets it twice.", true); load(); });
+    }
+    function finish() {
+      giveSel = {};
+      flash(d.label + " given to " + added + (added === 1 ? " member" : " members") + "." + (already ? " " + already + " already had it." : ""));
+      load();
+    }
+    next();
   });
 
   // ---- forms ----
@@ -817,7 +1039,7 @@
   });
 
   // ---- tabs ----
-  var TABS = ["members", "events", "live", "visas", "invites", "setup"];
+  var TABS = ["members", "events", "stamps", "live", "visas", "invites", "setup"];
   var tab = "members";
   function showTab(name, liveEventId) {
     if (TABS.indexOf(name) < 0) name = "members";

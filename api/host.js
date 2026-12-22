@@ -38,7 +38,7 @@ async function openEvents() {
   // A station shows as "Launch night · Pottery": its stamp is only for people scanned there.
   return q("select e.id, case when p.id is null then e.name else p.name || ' · ' || e.name end as name, e.place, e.icon, e.starts_at, e.ends_at, e.parent_id " +
     "from events e left join events p on p.id = e.parent_id " +
-    "where e.starts_at - interval '3 hours' <= now() and e.ends_at + interval '3 hours' >= now() order by e.starts_at, e.parent_id nulls first, e.id", []);
+    "where e.kind <> 'hand' and e.starts_at - interval '3 hours' <= now() and e.ends_at + interval '3 hours' >= now() order by e.starts_at, e.parent_id nulls first, e.id", []);
 }
 
 module.exports = async (req, res) => {
@@ -97,7 +97,7 @@ module.exports = async (req, res) => {
     }
 
     if (action === "stamp") {
-      const ev = await one("select id from events where id = $1 and starts_at - interval '3 hours' <= now() and ends_at + interval '3 hours' >= now()",
+      const ev = await one("select id from events where id = $1 and kind <> 'hand' and starts_at - interval '3 hours' <= now() and ends_at + interval '3 hours' >= now()",
         [parseInt(b.event_id, 10)]);
       if (!ev) return U.json(res, 400, { error: "This event isn't open for stamps right now." });
       const r = await addStamp(parseInt(b.member_id, 10), ev.id, host.id);

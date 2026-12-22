@@ -135,6 +135,10 @@ alter table events add column if not exists parent_id integer references events(
 alter table events add column if not exists host_name text;
 alter table events add column if not exists price text;
 alter table events add column if not exists book_from timestamptz;
+-- 'event' for a real event or station. 'hand' for a stamp given by hand from the
+-- dashboard's Stamps tab: one hidden row per stamp design, never listed as an event.
+alter table events add column if not exists kind text not null default 'event';
+create unique index if not exists events_hand_icon on events (icon) where kind = 'hand';
 create table if not exists slots (
   id serial primary key,
   station_id integer not null references events(id) on delete cascade,
