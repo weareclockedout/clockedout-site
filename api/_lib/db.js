@@ -139,6 +139,8 @@ alter table events add column if not exists book_from timestamptz;
 -- dashboard's Stamps tab: one hidden row per stamp design, never listed as an event.
 alter table events add column if not exists kind text not null default 'event';
 alter table events add column if not exists map_url text;
+-- Where they're based, as they typed it at sign-up ("Jeddah / Riyadh"). Only for the dashboard.
+alter table members add column if not exists city text;
 -- The last message the founder sent this member (the card's LATEST NEWS line).
 alter table members add column if not exists news text;
 alter table members add column if not exists news_at timestamptz;

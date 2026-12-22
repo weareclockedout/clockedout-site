@@ -851,5 +851,23 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
     ok((await buildPass(await passportView((await dbq2("select * from members where id = $1", [lamaB.id]))[0]), "https://x")).length > 10000, "the card still builds");
   }
 
+  // ---- notify by city ----
+  {
+    const { citiesOf } = require("../api/_lib/club");
+    const eq = (t, a) => JSON.stringify(citiesOf(t)) === JSON.stringify(a);
+    ok(eq("jeddah", ["Jeddah"]) && eq("Jeddah/bahrain", ["Jeddah", "Bahrain"]) && eq("Riyadh,Khobar and Jeddah", ["Riyadh", "Khobar", "Jeddah"]) && eq("Jeddah & Cairo", ["Jeddah", "Cairo"]) && eq("Riyadh, Jeddah, Abu Dhabi", ["Riyadh", "Jeddah", "Abu Dhabi"]) && eq("جدة", ["Jeddah"]) && eq("", []), "cities are read however people typed them");
+    const ms = await dbq2("select id, number from members where number > 0 order by number limit 3", []);
+    await dbq2("update members set city = null, news = null", []);
+    r = await A({ action: "member.cities", rows: [{ number: ms[0].number, city: "Jeddah" }, { number: ms[1].number, city: "Riyadh / Jeddah" }, { number: ms[2].number, city: "Riyadh" }] });
+    ok(JSON.parse(r.body).filled === 3 && JSON.parse((await A({ action: "member.cities", rows: [{ number: ms[0].number, city: "Dubai" }] })).body).filled === 0, "cities filled from the sheet, never replaced");
+    const got = async (t) => (await dbq2("select id from members where news = $1 order by number", [t])).map((x) => x.id).join();
+    await A({ action: "news.send", audience: "all", cities: ["Riyadh"], text: "Riyadh only" });
+    ok(await got("Riyadh only") === [ms[1].id, ms[2].id].join(), "a Riyadh message reaches Riyadh, and people with both cities");
+    await A({ action: "news.send", audience: "all", cities: ["Jeddah"], text: "Jeddah only" });
+    ok(await got("Jeddah only") === [ms[0].id, ms[1].id].join() && await got("Riyadh only") === String(ms[2].id), "a Jeddah message leaves Riyadh-only members alone");
+    ok((await A({ action: "news.send", audience: "all", cities: ["Tokyo"], text: "Hi" })).status === 400, "a city with nobody in it sends nothing");
+    ok(/Everyone · Jeddah/.test((await A({ action: "news.info" })).body), "the history says which city");
+  }
+
   console.log("\nAll passport checks passed.");
 })().catch((e) => { console.error(e); process.exit(1); });

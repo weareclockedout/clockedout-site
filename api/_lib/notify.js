@@ -15,7 +15,7 @@ async function autoSettings() {
 
 // audience: "all" | "me" | "coming:ID" | "unanswered:ID" (can join, hasn't said yes or no)
 async function audienceOf(audience) {
-  const members = await q("select m.id, m.number, m.gender, m.news, (select count(*)::int from devices d where d.member_id = m.id) as phones from members m order by m.number", []);
+  const members = await q("select m.id, m.number, m.gender, m.city, m.news, (select count(*)::int from devices d where d.member_id = m.id) as phones from members m order by m.number", []);
   if (audience === "all") return { label: "Everyone", members };
   if (audience === "me") return { label: "Just me (test)", members: members.filter((m) => m.number === 0) };
   const p = String(audience || "").match(/^(coming|unanswered):(\d+)$/);
@@ -27,12 +27,22 @@ async function audienceOf(audience) {
   return { label: "Haven't answered " + ev.name, members: members.filter((m) => !coming.has(m.id) && !no.has(m.id) && C.canJoin(m, ev)) };
 }
 
-async function sendNews(audience, text) {
+// cities: [] means everywhere; otherwise only members based in one of them.
+function inCities(members, cities) {
+  const want = Array.isArray(cities) ? cities.map(String).filter(Boolean) : [];
+  return want.length ? members.filter((m) => C.citiesOf(m.city).some((c) => want.includes(c))) : members;
+}
+
+async function sendNews(audience, text, cities) {
   const t = String(text || "").trim().replace(/\s+/g, " ");
   if (!t) return { error: "Write the message first." };
   if (t.length > 160) return { error: "Keep it to 160 characters so it fits on the lock screen." };
   const a = await audienceOf(audience);
   if (!a) return { error: "Pick who gets it." };
+  if (audience !== "me" && Array.isArray(cities) && cities.length) {
+    a.members = inCities(a.members, cities);
+    a.label += " · " + cities.map(String).join(", ").slice(0, 200);
+  }
   if (!a.members.length) return { error: audience === "me" ? "Your own card (CO-0000) isn't in the dashboard." : "Nobody is in that group yet." };
   // Phones stay silent when the line doesn't change.
   if (a.members.every((m) => m.news === t)) return { error: "They already have exactly this message. Change a word, or their phones won't show it again." };

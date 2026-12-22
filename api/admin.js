@@ -157,6 +157,7 @@ module.exports = async (req, res) => {
           if (gone) await q("delete from removed_members where number = $1", [number]);
           const made = await createMember(Object.assign({ name: cardName(full), number }, f));
           if (gender) await q("update members set gender = $2 where id = $1", [made.id, gender]);
+          if (C.cleanCity(r.city)) await q("update members set city = $2 where id = $1", [made.id, C.cleanCity(r.city)]);
           added.push(U.memberNo(number) + " " + full);
           results.push({ number, status: "added" });
         } else if ((ex.whatsapp && f.whatsapp && ex.whatsapp === f.whatsapp) || sameName(ex.full_name, full)) {
@@ -165,7 +166,8 @@ module.exports = async (req, res) => {
           if (filled) await touchPass(ex.id);
           // Gender never shows on the card, so changing it doesn't update their card.
           const sexSet = gender && gender !== ex.gender ? await one("update members set gender = $2 where id = $1 returning id", [ex.id, gender]) : null;
-          results.push({ number, status: filled || sexSet ? "filled" : "same" });
+          const citySet = C.cleanCity(r.city) ? await one("update members set city = $2 where id = $1 and city is null returning id", [ex.id, C.cleanCity(r.city)]) : null;
+          results.push({ number, status: filled || sexSet || citySet ? "filled" : "same" });
         } else {
           const why = U.memberNo(number) + " already belongs to " + (ex.full_name || ex.name);
           skipped.push({ number, name: full, whatsapp: f.whatsapp, why });
@@ -182,7 +184,7 @@ module.exports = async (req, res) => {
 
     if (action === "overview") {
       const [members, events, hosts, art, syncLog, lastAddRows, holderRows, handRows] = await Promise.all([
-        q("select m.id, m.number, m.code, m.secret, m.name, m.full_name, m.instagram, m.snapchat, m.tiktok, m.favourite, m.whatsapp, m.wants, m.weird_fact, m.card_sent_at, m.card_colour, m.gender, " +
+        q("select m.id, m.number, m.code, m.secret, m.name, m.full_name, m.instagram, m.snapchat, m.tiktok, m.favourite, m.whatsapp, m.wants, m.weird_fact, m.card_sent_at, m.card_colour, m.gender, m.city, " +
           "(m.photo is not null) as has_photo, m.clocked_in, m.pass_updated_at, (select count(*)::int from stamps s where s.member_id = m.id) as stamps, " +
           "(select count(*)::int from devices d where d.member_id = m.id) as phones from members m order by m.number", []),
         q("select e.*, (select count(*)::int from stamps s where s.event_id = e.id) as stamped, " +
@@ -288,6 +290,7 @@ module.exports = async (req, res) => {
         }
         const m = await createMember(Object.assign(f, ph || {}, { number: b.number || null }));
         if (f.gender) await q("update members set gender = $2 where id = $1", [m.id, f.gender]);
+        if (C.cleanCity(b.city)) await q("update members set city = $2 where id = $1", [m.id, C.cleanCity(b.city)]);
         if (b.number) await q("delete from removed_members where number = $1", [parseInt(b.number, 10)]);
         return U.json(res, 200, { ok: true, id: m.id });
       }
@@ -298,6 +301,7 @@ module.exports = async (req, res) => {
       await q("update members set name=$2, full_name=$3, favourite=$4, instagram=$5, snapchat=$6, tiktok=$7, whatsapp=$8, wants=$9, " +
         "clocked_in=coalesce($10::date, clocked_in), weird_fact=$11, gender=$12 where id=$1",
         [id, f.name, f.full_name, f.favourite, f.instagram, f.snapchat, f.tiktok, f.whatsapp, f.wants, f.clocked_in, f.weird_fact, f.gender]);
+      if (b.city !== undefined) await q("update members set city=$2 where id=$1", [id, C.cleanCity(b.city)]);
       if (num !== null) await q("update members set number=$2 where id=$1", [id, num]);
       if (ph) await q("update members set photo=$2, photo_type=$3 where id=$1", [id, ph.photo, ph.photo_type]);
       await touchPass(id);
@@ -325,11 +329,13 @@ module.exports = async (req, res) => {
         if (!ex) {
           const made = await createMember(Object.assign({ name: cardName(full), number }, f));
           if (gender) await q("update members set gender = $2 where id = $1", [made.id, gender]);
+          if (C.cleanCity(r.city)) await q("update members set city = $2 where id = $1", [made.id, C.cleanCity(r.city)]);
           await q("delete from removed_members where number = $1", [number]);
           out.created++;
         } else if ((ex.whatsapp && f.whatsapp && ex.whatsapp === f.whatsapp) || sameName(ex.full_name, full)) {
           await q("update members set full_name=$2, whatsapp=coalesce($3, whatsapp), wants=$4, clocked_in=coalesce($5::date, clocked_in), gender=coalesce($6, gender) where id=$1",
             [ex.id, full, f.whatsapp, f.wants, f.clocked_in, gender]);
+          if (C.cleanCity(r.city)) await q("update members set city = coalesce(city, $2) where id = $1", [ex.id, C.cleanCity(r.city)]);
           await touchPass(ex.id);
           out.updated++;
         } else {
@@ -477,13 +483,23 @@ module.exports = async (req, res) => {
       const groups = [];
       for (const k of keys) {
         const a = await N.audienceOf(k);
-        if (a) groups.push({ key: k, label: a.label, members: a.members.length, inWallet: a.members.filter((m) => m.phones).length });
+        if (a) groups.push({ key: k, label: a.label, members: a.members.length, inWallet: a.members.filter((m) => m.phones).length,
+          people: a.members.map((m) => ({ c: C.citiesOf(m.city), w: m.phones > 0 })) });
       }
       return U.json(res, 200, { groups, auto: await N.autoSettings(), log: await q("select audience, text, members, in_wallet, phones, sent_at from news_log order by id desc limit 20", []) });
     }
     if (action === "news.send") {
-      const r = await N.sendNews(b.audience, b.text);
+      const r = await N.sendNews(b.audience, b.text, b.cities);
       return U.json(res, r.error ? 400 : 200, r);
+    }
+    // Fills in where members are based, from the sign-up sheet. Never replaces a city already there.
+    if (action === "member.cities") {
+      let filled = 0;
+      for (const r of (Array.isArray(b.rows) ? b.rows : []).slice(0, 500)) {
+        const city = C.cleanCity(r.city), n = parseInt(r.number, 10);
+        if (city && n > 0 && await one("update members set city = $2 where number = $1 and city is null returning id", [n, city])) filled++;
+      }
+      return U.json(res, 200, { ok: true, filled });
     }
     if (action === "news.auto") {
       if (b.key !== "stamps" && b.key !== "facts") return U.json(res, 400, { error: "Unknown setting." });

@@ -501,7 +501,7 @@
         el("td", { class: "mono" }, [m.no, el("span", { class: "tier " + (m.tier === "inner" ? "inner" : "member"), text: m.tier === "inner" ? "\u2605 IC" : "MEMBER" })]),
         el("td", {}, [
           el("b", { text: m.full_name || m.name }),
-          el("small", { text: "Card: " + m.name + (m.phones ? " · on " + m.phones + (m.phones === 1 ? " iPhone" : " iPhones") : "") + " · " + (m.gender === "female" ? "Female" : m.gender === "male" ? "Male" : "Gender not set") }),
+          el("small", { text: "Card: " + m.name + (m.phones ? " · on " + m.phones + (m.phones === 1 ? " iPhone" : " iPhones") : "") + (m.city ? " · " + m.city : "") + " · " + (m.gender === "female" ? "Female" : m.gender === "male" ? "Male" : "Gender not set") }),
           m.whatsapp ? el("a", { class: "wa", href: waLink(m.whatsapp), target: "_blank", rel: "noopener", text: "WhatsApp " + m.whatsapp }) : null,
           m.weird_fact ? el("small", { class: "fact", text: "Weird fact: " + m.weird_fact }) : null
         ]),
@@ -690,11 +690,11 @@
     var head = all[0].map(function (h) { return h.trim().toLowerCase(); });
     function col(names) { for (var n = 0; n < names.length; n++) { var k = head.indexOf(names[n]); if (k !== -1) return k; } return -1; }
     var cNum = col(["member #", "member", "member no.", "number"]), cName = col(["full name", "first name", "name"]);
-    var cUtc = col(["signed up (utc)"]), cWa = col(["whatsapp"]), cWants = col(["wants to try"]), cGender = col(["gender"]);
+    var cUtc = col(["signed up (utc)"]), cWa = col(["whatsapp"]), cWants = col(["wants to try"]), cGender = col(["gender"]), cCity = col(["city"]);
     if (cNum === -1 || cName === -1) return { error: "This doesn't look like the sign-up sheet: it needs the \"Member #\" and name columns." };
     var rows = all.slice(1).map(function (r) {
       return { number: (r[cNum] || "").trim(), full_name: niceFull(r[cName]),
-        clocked_in: cUtc === -1 ? "" : jeddahDay(r[cUtc]), whatsapp: cWa === -1 ? "" : (r[cWa] || "").trim(), wants: cWants === -1 ? "" : (r[cWants] || "").trim(), gender: cGender === -1 ? "" : (r[cGender] || "").trim() };
+        clocked_in: cUtc === -1 ? "" : jeddahDay(r[cUtc]), whatsapp: cWa === -1 ? "" : (r[cWa] || "").trim(), wants: cWants === -1 ? "" : (r[cWants] || "").trim(), gender: cGender === -1 ? "" : (r[cGender] || "").trim(), city: cCity === -1 ? "" : (r[cCity] || "").trim() };
     }).filter(function (r) { return r.number || r.full_name; });
     return { rows: rows };
   }
@@ -1047,7 +1047,7 @@
   function editMember(m) {
     $("mId").value = m.id; $("mName").value = m.name; $("mFull").value = m.full_name || "";
     $("mNumber").value = m.number;
-    $("mJoined").value = dateOnly(m.clocked_in); $("mWa").value = m.whatsapp || ""; $("mWants").value = m.wants || ""; $("mGender").value = m.gender || "";
+    $("mJoined").value = dateOnly(m.clocked_in); $("mWa").value = m.whatsapp || ""; $("mWants").value = m.wants || ""; $("mGender").value = m.gender || ""; $("mCity").value = m.city || "";
     $("mFav").value = m.favourite || ""; $("mIg").value = m.instagram || ""; $("mSc").value = m.snapchat || ""; $("mTt").value = m.tiktok || "";
     $("mFact").value = m.weird_fact || "";
     $("memberFormTitle").textContent = "EDIT " + m.name.toUpperCase() + " · " + m.no;
@@ -1081,7 +1081,7 @@
     var id = $("mId").value;
     var payload = { id: id, name: $("mName").value, full_name: $("mFull").value, number: $("mNumber").value,
       favourite: $("mFav").value, instagram: $("mIg").value, snapchat: $("mSc").value, tiktok: $("mTt").value, photo: photoData,
-      clocked_in: $("mJoined").value, whatsapp: $("mWa").value, wants: $("mWants").value, weird_fact: $("mFact").value, gender: $("mGender").value };
+      clocked_in: $("mJoined").value, whatsapp: $("mWa").value, wants: $("mWants").value, weird_fact: $("mFact").value, gender: $("mGender").value, city: $("mCity").value };
     api(id ? "member.update" : "member.create", payload).then(function (r) {
       if (r.error) return flash(r.error, true);
       flash(id ? "Saved. Their card updates in a few seconds." : "Member added. Copy their card link and send it to them.");
@@ -1110,7 +1110,7 @@
   });
 
   // ---- notify: messages to members' lock screens ----
-  var news = null, newsTo = "me";
+  var news = null, newsTo = "me", newsCities = []; // [] = every city
   function loadNews() {
     return api("news.info").then(function (j) {
       if (j.error) return flash(j.error, true);
@@ -1128,8 +1128,29 @@
     });
   }
   function newsGroup() { return news && news.groups.filter(function (g) { return g.key === $("nTo").value; })[0]; }
+  // The chosen group, narrowed to the chosen cities.
+  function newsReach() {
+    var g = newsGroup(); if (!g) return null;
+    var p = g.key === "me" || !newsCities.length ? g.people : g.people.filter(function (x) { return x.c.some(function (c) { return newsCities.indexOf(c) >= 0; }); });
+    return { key: g.key, label: g.label + (g.key !== "me" && newsCities.length ? " in " + newsCities.join(" or ") : ""), members: p.length, inWallet: p.filter(function (x) { return x.w; }).length };
+  }
+  function renderCities() {
+    var g = newsGroup(), box = $("nCities"); box.innerHTML = "";
+    $("nCityBox").hidden = !g || g.key === "me"; if (!g) return;
+    var n = {}, none = 0;
+    g.people.forEach(function (x) { if (!x.c.length) none++; x.c.forEach(function (c) { n[c] = (n[c] || 0) + 1; }); });
+    newsCities.forEach(function (c) { if (!n[c]) n[c] = 0; });
+    function chip(label, on, fn) { box.appendChild(el("button", { class: "chip", type: "button", "aria-pressed": on ? "true" : "false", text: label, on: { click: function () { fn(); newsHints(); } } })); }
+    chip("All cities · " + g.people.length, !newsCities.length, function () { newsCities = []; });
+    Object.keys(n).sort(function (a, b) { return n[b] - n[a] || a.localeCompare(b); }).forEach(function (c) {
+      var i = newsCities.indexOf(c);
+      chip(c + " · " + n[c], i >= 0, function () { if (i >= 0) newsCities.splice(i, 1); else newsCities.push(c); });
+    });
+    if (none) box.appendChild(el("small", { class: "hint", text: none + " with no city: only \u201cAll cities\u201d reaches them." }));
+  }
   function newsHints() {
-    var g = newsGroup(), t = $("nText").value;
+    renderCities();
+    var g = newsReach(), t = $("nText").value;
     $("nReach").textContent = g ? g.inWallet + " of " + g.members + " will get it on their lock screen. " + (g.members - g.inWallet ? "The rest don't have the card in Wallet yet: they see it on their card page." : "") : "";
     $("nLeft").textContent = (160 - t.length) + " characters left";
     $("nPrev").textContent = t || "Your message shows here.";
@@ -1138,10 +1159,10 @@
   $("nText").addEventListener("input", newsHints);
   $("newsForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
-    var g = newsGroup(); if (!g) return;
-    if (g.key !== "me" && !confirm("Send this to " + g.label.toLowerCase() + " (" + g.members + (g.members === 1 ? " member" : " members") + ")? It can't be taken back.\n\n" + $("nText").value)) return;
+    var g = newsReach(); if (!g) return;
+    if (g.key !== "me" && !confirm("Send this to: " + g.label + " (" + g.members + (g.members === 1 ? " member" : " members") + ")? It can't be taken back.\n\n" + $("nText").value)) return;
     $("nSend").disabled = true;
-    api("news.send", { audience: g.key, text: $("nText").value }).then(function (r) {
+    api("news.send", { audience: g.key, text: $("nText").value, cities: g.key === "me" ? [] : newsCities }).then(function (r) {
       $("nSend").disabled = false;
       if (r.error) return flash(r.error, true);
       flash("Sent to " + r.members + (r.members === 1 ? " member" : " members") + ", " + r.phones + (r.phones === 1 ? " phone." : " phones."));
@@ -1155,7 +1176,7 @@
     });
   });
   // Opens Notify with a message ready to edit. Nothing is sent until Send.
-  function draftNews(to, text) { newsTo = to; $("nText").value = text.slice(0, 160); showTab("notify"); }
+  function draftNews(to, text) { newsTo = to; newsCities = []; $("nText").value = text.slice(0, 160); showTab("notify"); }
 
   // ---- stations & slots ----
   var hhmm = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", hour: "numeric", minute: "2-digit", hour12: true });

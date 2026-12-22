@@ -171,6 +171,7 @@
       <p class="hint">Shows on their lock screen if the card is in their Apple Wallet, and stays on the back of the card and on their card page. Nothing about an event is sent until you press Send.</p>
       <form id="newsForm">
         <div class="field"><label for="nTo">WHO GETS IT</label><select class="input" id="nTo"></select><small class="hint" id="nReach"></small></div>
+        <div class="field" id="nCityBox"><span class="pick-label" id="nCityL">WHICH CITY</span><div class="chips" id="nCities" role="group" aria-labelledby="nCityL"></div><small class="hint">Pick one or more. People who gave two cities count in both.</small></div>
         <div class="field"><label for="nText">MESSAGE</label><textarea class="input" id="nText" rows="3" maxlength="160" required placeholder="The launch is now at 6:30pm. Location is on your card page."></textarea><small class="hint" id="nLeft"></small></div>
         <div class="n-prev" aria-label="Preview of the notification"><img src="/assets/passport/icon@3x.png" alt=""><div><b>Clocked Out</b><span id="nPrev"></span></div></div>
         <div class="actions"><button class="btn primary" type="submit" id="nSend">Send notification</button></div>
@@ -258,6 +259,7 @@
         <div class="field"><label for="mWa">WHATSAPP</label><input class="input" id="mWa" inputmode="tel" placeholder="+9665XXXXXXXX"></div>
         <div class="field"><label for="mWants">WANTS TO TRY</label><input class="input" id="mWants" maxlength="160"></div>
         <div class="field"><label for="mGender">GENDER (ONLY YOU SEE THIS)</label><select class="input" id="mGender"><option value="">Not set</option><option value="female">Female</option><option value="male">Male</option></select></div>
+        <div class="field"><label for="mCity">CITY (ONLY YOU SEE THIS)</label><input class="input" id="mCity" maxlength="100" placeholder="Jeddah / Riyadh"></div>
         <div class="field"><label for="mPhoto">PHOTO</label><input class="input" id="mPhoto" type="file" accept="image/*"></div>
         <div class="field"><label for="mFav">FAVOURITE WAY TO CLOCK OUT</label><input class="input" id="mFav" maxlength="80"></div>
         <div class="field"><label for="mIg">INSTAGRAM</label><input class="input" id="mIg" autocapitalize="none" placeholder="@handle"></div>

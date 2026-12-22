@@ -155,6 +155,25 @@ function notForYou(ev) {
   return "This event is " + AUDIENCE[cleanAudience(ev.audience)].toLowerCase() + ".";
 }
 
+// ---- cities ----
+// What people type ("jeddah/bahrain", "Riyadh and Jeddah") as a list of cities.
+// Someone with two cities counts in both. Private: only the dashboard uses it.
+const CITY_NAMES = { jeddah: "Jeddah", jedda: "Jeddah", jiddah: "Jeddah", jidda: "Jeddah", jed: "Jeddah", "جدة": "Jeddah", "جده": "Jeddah",
+  riyadh: "Riyadh", riyad: "Riyadh", ruh: "Riyadh", "الرياض": "Riyadh", "رياض": "Riyadh",
+  khobar: "Khobar", "al khobar": "Khobar", "alkhobar": "Khobar", "الخبر": "Khobar", dammam: "Dammam", "الدمام": "Dammam",
+  makkah: "Makkah", mecca: "Makkah", "مكة": "Makkah", "مكه": "Makkah", madinah: "Madinah", medina: "Madinah", "المدينة": "Madinah" };
+function citiesOf(text) {
+  const out = [];
+  String(text || "").split(/[\/,،&+;|]|\s+(?:and|or|و)\s+|\s+-\s+/i).forEach((part) => {
+    const t = part.trim().replace(/^(?:and|or)\s+/i, "").replace(/\s+/g, " ").replace(/[.!]+$/, "");
+    if (!t) return;
+    const c = CITY_NAMES[t.toLowerCase()] || t.toLowerCase().replace(/(^|\s)\S/g, (x) => x.toUpperCase());
+    if (!out.includes(c)) out.push(c);
+  });
+  return out;
+}
+function cleanCity(t) { return String(t || "").trim().replace(/\s+/g, " ").slice(0, 100) || null; }
+
 // ---- events: RSVPs and head counts ----
 // Members coming to event e: tapped I'm in, or booked a seat at one of its stations.
 const COMING = "(select r.member_id from rsvps r where r.event_id = e.id and r.going union " +
@@ -256,6 +275,7 @@ function cleanPhone(p) {
 }
 
 module.exports = {
+  citiesOf, cleanCity,
   COMING,
   INNER_CIRCLE_LAST_DAY, VISAS_PER_QUARTER, GUEST_VISA_LIMIT, INVITE_DAYS,
   dayOf, tierOf, tierLabel, quarterOf, setting, setSetting, visaMode,

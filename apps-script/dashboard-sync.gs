@@ -60,7 +60,7 @@ function syncToDashboard() {
     const shown = range.getDisplayValues(), raw = range.getValues();
     const head = shown[0].map(function (h) { return String(h).trim().toLowerCase(); });
     const col = function (name) { return head.indexOf(name); };
-    const cNum = col("member #"), cName = col("full name") !== -1 ? col("full name") : col("first name"), cWa = col("whatsapp"), cWants = col("wants to try"), cUtc = col("signed up (utc)"), cGender = col("gender");
+    const cNum = col("member #"), cName = col("full name") !== -1 ? col("full name") : col("first name"), cWa = col("whatsapp"), cWants = col("wants to try"), cUtc = col("signed up (utc)"), cGender = col("gender"), cCity = col("city");
     if (cNum === -1 || cName === -1) throw new Error("The Signups tab needs the \"Member #\" and \"First name\" (or \"Full name\") columns.");
 
     const props = PropertiesService.getScriptProperties();
@@ -73,7 +73,8 @@ function syncToDashboard() {
         whatsapp: cWa === -1 ? "" : String(shown[i][cWa]).trim(),
         wants: cWants === -1 ? "" : String(shown[i][cWants]).trim(),
         clocked_in: cUtc === -1 ? "" : jeddahDay(raw[i][cUtc]),
-        gender: cGender === -1 ? "" : String(shown[i][cGender]).trim()
+        gender: cGender === -1 ? "" : String(shown[i][cGender]).trim(),
+        city: cCity === -1 ? "" : String(shown[i][cCity]).trim()
       };
       if (!/^\d+$/.test(row.number) || !row.full_name) continue; // still being typed
       const version = fingerprint(row);
