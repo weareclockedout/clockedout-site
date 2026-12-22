@@ -235,7 +235,7 @@ module.exports = async (req, res) => {
 
     const v = await passportView(m);
     if (req.query.file) {
-      const buf = await buildPass(v, U.origin(req));
+      const buf = await buildPass(v, U.cardOrigin());
       res.setHeader("Content-Type", "application/vnd.apple.pkpass");
       res.setHeader("Content-Disposition", 'attachment; filename="clocked-out-passport.pkpass"');
       res.setHeader("Cache-Control", "no-store");

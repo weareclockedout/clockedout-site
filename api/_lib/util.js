@@ -113,6 +113,12 @@ function origin(req) {
   return "https://" + host;
 }
 
+// Wallet cards always point at the public site, wherever they were added from:
+// phones can't get past the login on the test address to fetch updates.
+function cardOrigin() {
+  return (process.env.PUBLIC_SITE || "https://www.weareclockedout.com").replace(/\/$/, "");
+}
+
 // Handles from members: keep letters, digits, dot, underscore, dash.
 function cleanHandle(h) {
   const s = String(h || "").trim().replace(/^https?:\/\/[^/]+\//i, "").replace(/^@/, "").replace(/\/.*$/, "");
@@ -136,5 +142,5 @@ function stampDate(d) {
 module.exports = {
   rarity,
   PER_PAGE, randomId, memberNo, memberRef, parseRef, sign, verify, cookies, setCookie, session,
-  hashPin, checkPin, syncKey, sameText, body, json, esc, origin, cleanHandle, stampDate
+  hashPin, checkPin, syncKey, sameText, body, json, esc, origin, cardOrigin, cleanHandle, stampDate
 };

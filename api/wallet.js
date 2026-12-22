@@ -5,7 +5,7 @@
 const { q, one } = require("./_lib/db");
 const { passportView } = require("./_lib/passport");
 const { buildPass, appleConfig } = require("./_lib/pass");
-const { body, origin } = require("./_lib/util");
+const { body, cardOrigin } = require("./_lib/util");
 
 function send(res, status, data, type) {
   res.statusCode = status;
@@ -76,7 +76,7 @@ module.exports = async (req, res) => {
       const updated = new Date(m.pass_updated_at);
       const ims = req.headers["if-modified-since"];
       if (ims && Math.floor(updated.getTime() / 1000) <= Math.floor(new Date(ims).getTime() / 1000)) return send(res, 304);
-      const buf = await buildPass(await passportView(m), origin(req));
+      const buf = await buildPass(await passportView(m), cardOrigin());
       res.setHeader("Last-Modified", updated.toUTCString());
       return send(res, 200, buf, "application/vnd.apple.pkpass");
     }
