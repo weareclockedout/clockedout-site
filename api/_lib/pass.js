@@ -31,6 +31,7 @@ function appleConfig() {
 function passJson(view, opts) {
   const m = view.member;
   const ref = memberRef(m);
+  const auto = opts.auto || { stamps: true, facts: true };
   const pageField = { key: "page", label: "PAGE " + view.page, value: view.onPage.length + " / 8", textAlignment: "PKTextAlignmentRight" };
   return {
     formatVersion: 1,
@@ -56,14 +57,17 @@ function passJson(view, opts) {
         { key: "total", label: "ALL STAMPS", value: view.total, textAlignment: "PKTextAlignmentRight" }
       ],
       auxiliaryFields: [
-        { key: "latest", label: "LATEST STAMP", value: view.latest ? view.latest.name : "Your first one is coming", changeMessage: "You collected the %@ stamp." },
+        { key: "latest", label: "LATEST STAMP", value: view.latest ? view.latest.name : "Your first one is coming", changeMessage: auto.stamps ? "You collected the %@ stamp." : undefined },
         { key: "next", label: "NEXT", value: view.next ? view.next.name : "See you soon", textAlignment: "PKTextAlignmentRight" }
       ],
       backFields: [
+        // What the founder sends from the dashboard's Notify tab. Always on the
+        // card, so the first message is a change the phone notices.
+        { key: "news", label: "LATEST NEWS", value: m.news || "Nothing new yet.", changeMessage: "%@" },
         // Always on the card (with a stand-in until it's written), so adding or
         // changing the fact is a change iOS notices and announces.
         { key: "weird_fact", label: "NEJAIM’S WEIRD FACT", value: m.weird_fact || "Coming soon. Nejaim is still thinking about you.",
-          changeMessage: "Nejaim wrote something about you. Flip your card." },
+          changeMessage: auto.facts ? "Nejaim wrote something about you. Flip your card." : undefined },
         { key: "rarest", label: "YOUR RAREST STAMP",
           value: view.rarest ? view.rarest.name + " · " + view.rarest.rarity.text + " of members have it" + (view.rarest.rarity.tier ? " · " + view.rarest.rarity.tier : "")
             : "Collect a few and we’ll tell you how rare they are." },
@@ -85,7 +89,7 @@ async function buildPass(view, origin) {
   }
   const { PKPass } = require("passkit-generator");
   const files = {
-    "pass.json": Buffer.from(JSON.stringify(passJson(view, { passTypeId: cfg.passTypeId, teamId: cfg.teamId, origin })))
+    "pass.json": Buffer.from(JSON.stringify(passJson(view, { passTypeId: cfg.passTypeId, teamId: cfg.teamId, origin, auto: await require("./notify").autoSettings() })))
   };
   // The two-tone logo disappears on red, so red cards carry it in cream.
   const logo = view.member.card_colour === "white" ? "logo" : "logo-cream";

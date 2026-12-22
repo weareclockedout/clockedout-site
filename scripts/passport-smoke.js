@@ -826,5 +826,30 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   ok(/Secret Roof/.test((await V()).body) && /abc123/.test((await V()).body) && /P1D/.test((await V("&cal=1")).body), "guest: location, map and calendar with the QR code");
   }
 
+  // ---- notifications the founder sends ----
+  {
+    const { passJson, buildPass } = require("../api/_lib/pass"), { passportView } = require("../api/_lib/passport"), { autoSettings } = require("../api/_lib/notify");
+    const field = async (m) => passJson(await passportView((await dbq2("select * from members where id = $1", [m.id]))[0]), { origin: "https://x", auto: await autoSettings() }).storeCard;
+    let sc = await field(lamaB);
+    ok(sc.backFields[0].key === "news" && sc.backFields[0].value === "Nothing new yet." && sc.backFields[0].changeMessage === "%@", "card has a news line before the first message, so the first one notifies");
+    const pinId = JSON.parse((await A({ action: "overview" })).body).events.find((e) => e.name === "Pin Night").id;
+    ok((await A({ action: "news.send", audience: "all", text: " " })).status === 400 && (await A({ action: "news.send", audience: "all", text: "x".repeat(161) })).status === 400 && (await A({ action: "news.send", audience: "coming:99999", text: "Hi" })).status === 400, "empty, too long or no group is refused");
+    r = await A({ action: "news.send", audience: "coming:" + pinId, text: "Doors at  8." });
+    const cnt = (await dbq2("select count(*)::int as n from members where news = 'Doors at 8.'", []))[0].n;
+    ok(r.status === 200 && JSON.parse(r.body).members === 1 && cnt === 1 && (await field(lamaB)).backFields[0].value === "Doors at 8.", "a message to people coming reaches only them");
+    ok(/LATEST NEWS/.test(await G((await dbq2("select * from members where id = $1", [lamaB.id]))[0])), "it shows on their card page too");
+    ok((await A({ action: "news.send", audience: "coming:" + pinId, text: "Doors at 8." })).status === 400, "the same message twice is refused: phones wouldn't show it");
+    const inf = JSON.parse((await A({ action: "news.info" })).body);
+    ok(inf.log.length === 1 && inf.groups.some((g) => g.key === "all") && inf.groups.some((g) => g.key === "unanswered:" + pinId), "history and groups listed");
+    const before = (await dbq2("select max(pass_updated_at) as t from members", []))[0].t;
+    await A({ action: "event.settings", id: pinId, capacity: "", rsvp_open: true, visas_on: true, place: "Another Roof" });
+    ok(String((await dbq2("select max(pass_updated_at) as t from members", []))[0].t) === String(before) && JSON.parse((await A({ action: "news.info" })).body).log.length === 1, "changing an event sends nothing by itself");
+    await A({ action: "news.auto", key: "stamps", on: false });
+    sc = await field(lamaB);
+    ok(!sc.auxiliaryFields[0].changeMessage && sc.backFields.find((f) => f.key === "weird_fact").changeMessage, "stamp notifications can be switched off on their own");
+    await A({ action: "news.auto", key: "stamps", on: true });
+    ok((await buildPass(await passportView((await dbq2("select * from members where id = $1", [lamaB.id]))[0]), "https://x")).length > 10000, "the card still builds");
+  }
+
   console.log("\nAll passport checks passed.");
 })().catch((e) => { console.error(e); process.exit(1); });

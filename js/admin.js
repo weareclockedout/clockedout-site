@@ -309,9 +309,9 @@
     });
   });
   $("esFlyerDel").addEventListener("click", function () { flyers.es = "remove"; $("esFlyer").value = ""; showFlyer("es", ""); });
-  var esWhen = "";
+  var esWhen = "", esWas = {};
   function openEvSettings(e) {
-    flyers.es = null; $("esFlyer").value = ""; showFlyer("es", e.flyer_v ? "/api/photo?flyer=" + e.id + "&v=" + e.flyer_v : "");
+    esWas = e; flyers.es = null; $("esFlyer").value = ""; showFlyer("es", e.flyer_v ? "/api/photo?flyer=" + e.id + "&v=" + e.flyer_v : "");
     $("esPlace").value = e.place || ""; $("esMap").value = e.map_url || "";
     var J = function (d) { return new Date(new Date(d).getTime() + 3 * 3600e3).toISOString(); }; // Jeddah time
     $("esDate").value = J(e.starts_at).slice(0, 10); $("esStart").value = J(e.starts_at).slice(11, 16); $("esEnd").value = J(e.ends_at).slice(11, 16);
@@ -333,7 +333,14 @@
     }
     api("event.settings", body).then(function (r) {
       if (r.error) return flash(r.error, true);
-      closeEvSettings(); flash("Event settings saved."); load();
+      var bits = [], was = esWas;
+      if (body.starts_at) bits.push("it's now " + fmt.format(new Date(body.starts_at)));
+      if (body.place !== (was.place || "") || body.map_url !== (was.map_url || "")) bits.push("the location is updated");
+      if (body.flyer && body.flyer !== "remove") bits.push("there's a new flyer");
+      closeEvSettings(); flash("Event settings saved. Members haven't been notified."); load();
+      if (bits.length && confirm("Saved. Members haven't been notified.\n\nWrite them a notification about this change? You can edit it before it's sent.")) {
+        draftNews(was.going ? "coming:" + was.id : "all", was.name + ": " + bits.join(", ") + ". Open your card page for the details.");
+      }
     });
   });
 
@@ -359,6 +366,7 @@
           e.stations ? el("button", { class: "mini-btn", type: "button", text: "Live", on: { click: function () { showTab("live", e.id); } } }) : null,
           el("button", { class: "mini-btn", type: "button", text: "Who’s coming", on: { click: function () { openGuests(e); } } }),
           el("button", { class: "mini-btn", type: "button", text: "Settings", on: { click: function () { openEvSettings(e); } } }),
+          new Date(e.ends_at) > new Date() ? el("button", { class: "mini-btn", type: "button", text: "Notify", on: { click: function () { draftNews(e.going ? "coming:" + e.id : "all", e.name + ": "); } } }) : null,
           el("button", { class: "mini-btn", type: "button", text: "Change stamp", on: { click: function () { openSwap(e); } } }),
           e.stamped ? null : el("button", { class: "mini-btn", type: "button", text: "Delete", on: { click: function () {
             if (!confirm("Delete " + e.name + "?")) return;
@@ -1082,7 +1090,7 @@
   });
 
   // ---- tabs ----
-  var TABS = ["members", "events", "stamps", "live", "visas", "invites", "setup"];
+  var TABS = ["members", "events", "stamps", "live", "notify", "visas", "invites", "setup"];
   var tab = "members";
   function showTab(name, liveEventId) {
     if (TABS.indexOf(name) < 0) name = "members";
@@ -1093,12 +1101,61 @@
       n.hidden = n.getAttribute("data-tab") !== name;
     });
     if (history.replaceState) history.replaceState(null, "", "#" + name);
+    if (name === "notify") loadNews();
     if (name === "live") { if (liveEventId) $("liveSel").value = String(liveEventId); loadLive(); }
     window.scrollTo(0, 0);
   }
   Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (b) {
     b.addEventListener("click", function () { showTab(b.getAttribute("data-tab")); });
   });
+
+  // ---- notify: messages to members' lock screens ----
+  var news = null, newsTo = "me";
+  function loadNews() {
+    return api("news.info").then(function (j) {
+      if (j.error) return flash(j.error, true);
+      news = j;
+      var s = $("nTo"); s.innerHTML = "";
+      j.groups.forEach(function (g) { s.appendChild(el("option", { value: g.key, text: g.label + " (" + g.members + ")" })); });
+      s.value = newsTo; if (!s.value) { newsTo = "me"; s.value = "me"; }
+      $("nStamps").checked = j.auto.stamps; $("nFacts").checked = j.auto.facts;
+      var ul = $("nLog"); ul.innerHTML = "";
+      j.log.forEach(function (n) {
+        ul.appendChild(el("li", {}, [el("div", {}, [el("b", { text: n.text }), el("small", { text: fmt.format(new Date(n.sent_at)) + " · " + n.audience + " · " + n.members + (n.members === 1 ? " member" : " members") + ", " + n.in_wallet + " with the card in Wallet" })])]));
+      });
+      if (!j.log.length) ul.appendChild(el("li", { text: "Nothing sent yet." }));
+      newsHints();
+    });
+  }
+  function newsGroup() { return news && news.groups.filter(function (g) { return g.key === $("nTo").value; })[0]; }
+  function newsHints() {
+    var g = newsGroup(), t = $("nText").value;
+    $("nReach").textContent = g ? g.inWallet + " of " + g.members + " will get it on their lock screen. " + (g.members - g.inWallet ? "The rest don't have the card in Wallet yet: they see it on their card page." : "") : "";
+    $("nLeft").textContent = (160 - t.length) + " characters left";
+    $("nPrev").textContent = t || "Your message shows here.";
+  }
+  $("nTo").addEventListener("change", function () { newsTo = $("nTo").value; newsHints(); });
+  $("nText").addEventListener("input", newsHints);
+  $("newsForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var g = newsGroup(); if (!g) return;
+    if (g.key !== "me" && !confirm("Send this to " + g.label.toLowerCase() + " (" + g.members + (g.members === 1 ? " member" : " members") + ")? It can't be taken back.\n\n" + $("nText").value)) return;
+    $("nSend").disabled = true;
+    api("news.send", { audience: g.key, text: $("nText").value }).then(function (r) {
+      $("nSend").disabled = false;
+      if (r.error) return flash(r.error, true);
+      flash("Sent to " + r.members + (r.members === 1 ? " member" : " members") + ", " + r.phones + (r.phones === 1 ? " phone." : " phones."));
+      if (g.key !== "me") $("nText").value = ""; // a test stays, ready to send to everyone
+      loadNews();
+    }, function () { $("nSend").disabled = false; flash("Didn't send. Check your connection, then look under Already sent before trying again.", true); });
+  });
+  [["nStamps", "stamps"], ["nFacts", "facts"]].forEach(function (x) {
+    $(x[0]).addEventListener("change", function () {
+      api("news.auto", { key: x[1], on: $(x[0]).checked }).then(function (r) { flash(r.error || "Saved.", !!r.error); });
+    });
+  });
+  // Opens Notify with a message ready to edit. Nothing is sent until Send.
+  function draftNews(to, text) { newsTo = to; $("nText").value = text.slice(0, 160); showTab("notify"); }
 
   // ---- stations & slots ----
   var hhmm = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", hour: "numeric", minute: "2-digit", hour12: true });

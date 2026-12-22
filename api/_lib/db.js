@@ -139,6 +139,18 @@ alter table events add column if not exists book_from timestamptz;
 -- dashboard's Stamps tab: one hidden row per stamp design, never listed as an event.
 alter table events add column if not exists kind text not null default 'event';
 alter table events add column if not exists map_url text;
+-- The last message the founder sent this member (the card's LATEST NEWS line).
+alter table members add column if not exists news text;
+alter table members add column if not exists news_at timestamptz;
+create table if not exists news_log (
+  id serial primary key,
+  audience text not null,
+  text text not null,
+  members integer not null,
+  in_wallet integer not null,
+  phones integer not null,
+  sent_at timestamptz not null default now()
+);
 -- The flyer is kept apart from events so listing events never loads the pictures.
 create table if not exists event_flyers (
   event_id integer primary key references events(id) on delete cascade,

@@ -10,6 +10,7 @@ const { LABELS, ART, uploadedId } = require("./_lib/icons");
 const C = require("./_lib/club");
 const B = require("./_lib/booking");
 const E = require("./_lib/eventinfo");
+const N = require("./_lib/notify");
 
 const MAX_PHOTO = 400 * 1024; // base64 chars; the dashboard shrinks photos first
 
@@ -469,6 +470,26 @@ module.exports = async (req, res) => {
       return U.json(res, 200, { ok: true });
     }
     // The founder tapped "Send card on WhatsApp" for this member.
+    // ---- Notify: messages the founder sends to members' lock screens ----
+    if (action === "news.info") {
+      const evs = (await C.upcomingEvents()).map((e) => ({ id: e.id, name: e.name }));
+      const keys = ["me", "all"].concat(...evs.map((e) => ["coming:" + e.id, "unanswered:" + e.id]));
+      const groups = [];
+      for (const k of keys) {
+        const a = await N.audienceOf(k);
+        if (a) groups.push({ key: k, label: a.label, members: a.members.length, inWallet: a.members.filter((m) => m.phones).length });
+      }
+      return U.json(res, 200, { groups, auto: await N.autoSettings(), log: await q("select audience, text, members, in_wallet, phones, sent_at from news_log order by id desc limit 20", []) });
+    }
+    if (action === "news.send") {
+      const r = await N.sendNews(b.audience, b.text);
+      return U.json(res, r.error ? 400 : 200, r);
+    }
+    if (action === "news.auto") {
+      if (b.key !== "stamps" && b.key !== "facts") return U.json(res, 400, { error: "Unknown setting." });
+      await C.setSetting("notify_" + b.key, b.on ? "on" : "off");
+      return U.json(res, 200, { ok: true });
+    }
     // After a design change: every card already in a Wallet fetches the new look.
     // No field changes, so phones update without a notification.
     if (action === "cards.refresh") {

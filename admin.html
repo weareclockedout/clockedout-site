@@ -31,6 +31,7 @@
       <button class="tab" role="tab" type="button" data-tab="events" id="tab-events" aria-controls="eventsPanel">Events</button>
       <button class="tab" role="tab" type="button" data-tab="stamps" id="tab-stamps" aria-controls="stampsPanel">Stamps</button>
       <button class="tab" role="tab" type="button" data-tab="live" id="tab-live" aria-controls="livePanel">Live <span class="tab-dot" id="liveDot" hidden></span></button>
+      <button class="tab" role="tab" type="button" data-tab="notify" id="tab-notify" aria-controls="notifyPanel">Notify</button>
       <button class="tab" role="tab" type="button" data-tab="visas" id="tab-visas" aria-controls="visaPanel">Visas <span class="tab-count" id="visaTabCount" hidden></span></button>
       <button class="tab" role="tab" type="button" data-tab="invites" id="tab-invites" aria-controls="invitePanel">Invite links</button>
       <button class="tab" role="tab" type="button" data-tab="setup" id="tab-setup" aria-controls="hostsPanel">Hosts &amp; setup</button>
@@ -164,6 +165,22 @@
       <p class="msg" id="bulkMsg" role="status" hidden></p>
       <div class="actions"><button class="btn primary" type="submit" id="bulkSave" disabled>Save all</button><button class="btn" type="button" id="bulkCancel">Cancel</button></div>
     </form></dialog>
+
+    <section class="panel" id="notifyPanel" data-tab="notify" role="tabpanel" aria-labelledby="tab-notify">
+      <h2>NOTIFY MEMBERS</h2>
+      <p class="hint">Shows on their lock screen if the card is in their Apple Wallet, and stays on the back of the card and on their card page. Nothing about an event is sent until you press Send.</p>
+      <form id="newsForm">
+        <div class="field"><label for="nTo">WHO GETS IT</label><select class="input" id="nTo"></select><small class="hint" id="nReach"></small></div>
+        <div class="field"><label for="nText">MESSAGE</label><textarea class="input" id="nText" rows="3" maxlength="160" required placeholder="The launch is now at 6:30pm. Location is on your card page."></textarea><small class="hint" id="nLeft"></small></div>
+        <div class="n-prev" aria-label="Preview of the notification"><img src="/assets/passport/icon@3x.png" alt=""><div><b>Clocked Out</b><span id="nPrev"></span></div></div>
+        <div class="actions"><button class="btn primary" type="submit" id="nSend">Send notification</button></div>
+      </form>
+      <h3 class="sub">SENT AUTOMATICALLY</h3>
+      <label class="check"><input type="checkbox" id="nStamps"> When a member gets a stamp</label>
+      <label class="check"><input type="checkbox" id="nFacts"> When you write or change a weird fact</label>
+      <h3 class="sub">ALREADY SENT</h3>
+      <ul class="list" id="nLog"></ul>
+    </section>
 
     <section class="panel" id="visaPanel" data-tab="visas" role="tabpanel" aria-labelledby="tab-visas">
       <div class="row-between"><h2>VISAS</h2><span class="hint" id="visaCount"></span></div>
