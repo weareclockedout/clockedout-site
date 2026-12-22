@@ -190,3 +190,9 @@ button.slot:hover { border-color: var(--night); }
    SAMA's rules: always left of the number, with a space, never stretched. */
 .sar { display: inline-block; width: .86em; height: .96em; margin-right: .36em; vertical-align: -.12em; background: currentColor; -webkit-mask: url(/assets/passport/riyal.svg) center / contain no-repeat; mask: url(/assets/passport/riyal.svg) center / contain no-repeat; }
 .price { white-space: nowrap; }
+
+/* Event flyer, and the location box for people who are coming. */
+.flyer { display: block; width: 100%; height: auto; border-radius: 10px; }
+.where { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 12px; background: var(--receipt); }
+.where p { margin: 0; }
+.wrap > .where { background: var(--card); }

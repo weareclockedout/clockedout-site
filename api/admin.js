@@ -9,6 +9,7 @@ const { appleConfig } = require("./_lib/pass");
 const { LABELS, ART, uploadedId } = require("./_lib/icons");
 const C = require("./_lib/club");
 const B = require("./_lib/booking");
+const E = require("./_lib/eventinfo");
 
 const MAX_PHOTO = 400 * 1024; // base64 chars; the dashboard shrinks photos first
 
@@ -25,6 +26,18 @@ function artFrom(dataUrl) {
   if (!m || m[2].length > MAX_ART) return null;
   return { image: m[2], image_type: m[1] };
 }
+
+const MAX_FLYER = 2800 * 1024; // base64 chars; the dashboard shrinks flyers to 1080 px wide first
+function flyerFrom(dataUrl) {
+  const m = String(dataUrl || "").match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+  return m && m[2].length <= MAX_FLYER ? { image: m[2], image_type: m[1] } : null;
+}
+async function saveFlyer(eventId, f) {
+  await q("insert into event_flyers (event_id, image, image_type) values ($1,$2,$3) on conflict (event_id) do update set image = excluded.image, image_type = excluded.image_type, updated_at = now()",
+    [eventId, f.image, f.image_type]);
+}
+const BAD_MAP = "That map link didn't work. In Google Maps tap Share, copy the link and paste it here. It starts with https://";
+const BAD_FLYER = "That flyer didn't work. Try a JPEG or PNG.";
 
 // Built-in stamps for the picker (Lab Rat).
 function builtIns() {
@@ -172,11 +185,12 @@ module.exports = async (req, res) => {
           "(m.photo is not null) as has_photo, m.clocked_in, m.pass_updated_at, (select count(*)::int from stamps s where s.member_id = m.id) as stamps, " +
           "(select count(*)::int from devices d where d.member_id = m.id) as phones from members m order by m.number", []),
         q("select e.*, (select count(*)::int from stamps s where s.event_id = e.id) as stamped, " +
-          "(select count(*)::int from rsvps r where r.event_id = e.id and r.going) as going, " +
+          "(select extract(epoch from f.updated_at)::int from event_flyers f where f.event_id = e.id) as flyer_v, " +
+          "(select count(*)::int from " + C.COMING + " x) as going, " +
           "(select count(*)::int from rsvps r where r.event_id = e.id and not r.going) as not_going, " +
           // Who's coming by gender (members only; visa guests have none on file).
-          "(select count(*)::int from rsvps r join members m on m.id = r.member_id where r.event_id = e.id and r.going and m.gender = 'female') as going_women, " +
-          "(select count(*)::int from rsvps r join members m on m.id = r.member_id where r.event_id = e.id and r.going and m.gender = 'male') as going_men, " +
+          "(select count(*)::int from " + C.COMING + " x join members m on m.id = x.member_id where m.gender = 'female') as going_women, " +
+          "(select count(*)::int from " + C.COMING + " x join members m on m.id = x.member_id where m.gender = 'male') as going_men, " +
           "(select count(distinct b.member_id)::int from bookings b join slots s on s.id = b.slot_id join events c on c.id = s.station_id join members m on m.id = b.member_id " +
           "where c.parent_id = e.id and b.status = 'booked' and m.gender = 'female') as booked_women, " +
           "(select count(distinct b.member_id)::int from bookings b join slots s on s.id = b.slot_id join events c on c.id = s.station_id join members m on m.id = b.member_id " +
@@ -379,9 +393,13 @@ module.exports = async (req, res) => {
       }
       if (!icon) return U.json(res, 400, { error: "Pick a stamp for the event, or upload one." });
       const cap = parseInt(b.capacity, 10);
-      await q("insert into events (name, place, icon, starts_at, ends_at, capacity, visas_on, rsvp_open, audience) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+      const map = E.cleanMapUrl(b.map_url), flyer = b.flyer ? flyerFrom(b.flyer) : null;
+      if (String(b.map_url || "").trim() && !map) return U.json(res, 400, { error: BAD_MAP });
+      if (b.flyer && !flyer) return U.json(res, 400, { error: BAD_FLYER });
+      const made = await one("insert into events (name, place, icon, starts_at, ends_at, capacity, visas_on, rsvp_open, audience, map_url) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id",
         [name, String(b.place || "").trim().slice(0, 80) || null, icon, starts.toISOString(), ends.toISOString(),
-          cap > 0 ? cap : null, Boolean(b.visas_on), b.rsvp_open !== false, C.cleanAudience(b.audience)]);
+          cap > 0 ? cap : null, Boolean(b.visas_on), b.rsvp_open !== false, C.cleanAudience(b.audience), map]);
+      if (flyer) await saveFlyer(made.id, flyer);
       return U.json(res, 200, { ok: true });
     }
     // Head count, visas and RSVPs for one event, changed after it was made.
@@ -389,10 +407,22 @@ module.exports = async (req, res) => {
       const id = parseInt(b.id, 10);
       const cap = b.capacity === "" || b.capacity == null ? null : parseInt(b.capacity, 10);
       if (cap !== null && (!Number.isInteger(cap) || cap < 1 || cap > 5000)) return U.json(res, 400, { error: "Capacity is a number of people, e.g. 40." });
+      // Place, map link, times and flyer: only what the form sent is changed.
+      const map = E.cleanMapUrl(b.map_url), flyer = b.flyer && b.flyer !== "remove" ? flyerFrom(b.flyer) : null;
+      if (String(b.map_url || "").trim() && !map) return U.json(res, 400, { error: BAD_MAP });
+      if (b.flyer && b.flyer !== "remove" && !flyer) return U.json(res, 400, { error: BAD_FLYER });
+      const from = b.starts_at === undefined ? null : new Date(b.starts_at), to = b.ends_at === undefined ? null : new Date(b.ends_at);
+      if ((from || to) && !(from && to && from.getTime() < to.getTime())) return U.json(res, 400, { error: "Check the date and times: the event needs to end after it starts." });
       const row = b.audience === undefined
         ? await one("update events set capacity = $2, visas_on = $3, rsvp_open = $4 where id = $1 returning id", [id, cap, Boolean(b.visas_on), b.rsvp_open !== false])
         : await one("update events set capacity = $2, visas_on = $3, rsvp_open = $4, audience = $5 where id = $1 returning id", [id, cap, Boolean(b.visas_on), b.rsvp_open !== false, C.cleanAudience(b.audience)]);
       if (!row) return U.json(res, 404, { error: "That event doesn't exist any more." });
+      // Stations keep their event's place and hours (their own slots don't move).
+      if (b.place !== undefined) await q("update events set place = $2 where id = $1 or parent_id = $1", [id, String(b.place || "").trim().slice(0, 80) || null]);
+      if (b.map_url !== undefined) await q("update events set map_url = $2 where id = $1", [id, map]);
+      if (from) await q("update events set starts_at = $2, ends_at = $3 where id = $1 or parent_id = $1", [id, from.toISOString(), to.toISOString()]);
+      if (flyer) await saveFlyer(id, flyer);
+      else if (b.flyer === "remove") await q("delete from event_flyers where event_id = $1", [id]);
       return U.json(res, 200, { ok: true });
     }
     // Who's coming: members who tapped I'm in (or can't make it), and visa guests.
@@ -405,6 +435,15 @@ module.exports = async (req, res) => {
         q("select v.code, v.guest_name, v.status, v.used_at, v.decided_at, e.ends_at, m.number, m.name as sponsor_name " +
           "from visas v join members m on m.id = v.sponsor_id join events e on e.id = v.event_id where v.event_id = $1 and v.status <> 'rejected' order by v.created_at", [id])
       ]);
+      // Someone who booked a station is coming too, even if they never tapped I'm in.
+      const booked = await q("select distinct m.id, m.number, m.name, m.full_name, m.clocked_in, m.whatsapp, m.gender, " +
+        "exists(select 1 from stamps s where s.member_id = m.id and s.event_id = $1) as came " +
+        "from bookings b join slots s on s.id = b.slot_id join events c on c.id = s.station_id join members m on m.id = b.member_id " +
+        "where c.parent_id = $1 and b.status = 'booked' order by m.number", [id]);
+      for (const m of booked) {
+        const r = rsvps.find((x) => x.id === m.id);
+        if (r) r.going = true; else rsvps.push(Object.assign(m, { going: true }));
+      }
       return U.json(res, 200, {
         rsvps: rsvps.map((r) => Object.assign(r, { no: U.memberNo(r.number), tier: C.tierOf(r) })),
         visas: visas.map((v) => Object.assign(v, { state: C.visaState(v), sponsor_no: U.memberNo(v.number) }))

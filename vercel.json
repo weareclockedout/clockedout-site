@@ -69,6 +69,10 @@
   ],
   "rewrites": [
     {
+      "source": "/v/:token/calendar",
+      "destination": "/api/visa?token=:token&cal=1"
+    },
+    {
       "source": "/v/:token",
       "destination": "/api/visa?token=:token"
     },
@@ -79,6 +83,10 @@
     {
       "source": "/m/:ref",
       "destination": "/api/member?ref=:ref"
+    },
+    {
+      "source": "/pass/:secret/calendar/:event",
+      "destination": "/api/pass?secret=:secret&event=:event"
     },
     {
       "source": "/pass/:secret/card.pkpass",

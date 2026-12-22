@@ -84,6 +84,8 @@
         <form id="eventForm" class="grid2">
           <div class="field span2"><label for="evName">NAME ON THE STAMP</label><input class="input" id="evName" maxlength="40" required placeholder="Short Shift"></div>
           <div class="field span2"><label for="evPlace">PLACE (OPTIONAL)</label><input class="input" id="evPlace" maxlength="80" placeholder="Corniche, Jeddah"></div>
+          <div class="field span2"><label for="evMap">MAP LINK (OPTIONAL)</label><input class="input" id="evMap" inputmode="url" maxlength="600" placeholder="https://maps.app.goo.gl/…"><small class="hint">In Google Maps tap Share, then copy the link. Members only see the place and map once they’re in.</small></div>
+          <div class="field span2"><label for="evFlyer">FLYER (OPTIONAL, PORTRAIT LOOKS BEST)</label><input class="input" id="evFlyer" type="file" accept="image/jpeg,image/png,image/webp"><img id="evFlyerPrev" class="flyer-prev" alt="Flyer preview" hidden></div>
           <div class="field"><label for="evDate">DATE</label><input class="input" id="evDate" type="date" required></div>
           <div class="field"><label for="evStart">STARTS</label><input class="input" id="evStart" type="time" required value="19:00"></div>
           <div class="field"><label for="evEnd">ENDS</label><input class="input" id="evEnd" type="time" required value="22:00"></div>
@@ -215,6 +217,12 @@
     <dialog id="evSetDialog" class="upload-dialog" aria-labelledby="evSetTitle"><form class="upload-box" id="evSetForm">
       <h3 id="evSetTitle">EVENT SETTINGS</h3>
       <input type="hidden" id="esId">
+      <div class="field"><label for="esPlace">PLACE</label><input class="input" id="esPlace" maxlength="80" placeholder="Corniche, Jeddah"></div>
+      <div class="field"><label for="esMap">MAP LINK (OPTIONAL)</label><input class="input" id="esMap" inputmode="url" maxlength="600" placeholder="https://maps.app.goo.gl/…"><small class="hint">In Google Maps tap Share, then copy the link. Members only see the place and map once they’re in.</small></div>
+      <div class="field"><label for="esDate">DATE</label><input class="input" id="esDate" type="date" required></div>
+      <div class="field"><label for="esStart">STARTS</label><input class="input" id="esStart" type="time" required></div>
+      <div class="field"><label for="esEnd">ENDS</label><input class="input" id="esEnd" type="time" required></div>
+      <div class="field"><label for="esFlyer">FLYER (OPTIONAL, PORTRAIT LOOKS BEST)</label><input class="input" id="esFlyer" type="file" accept="image/jpeg,image/png,image/webp"><img id="esFlyerPrev" class="flyer-prev" alt="Flyer preview" hidden><button class="mini-btn del" type="button" id="esFlyerDel" hidden>Remove flyer</button></div>
       <div class="field"><label for="esCap">CAPACITY (LEAVE EMPTY FOR NO LIMIT)</label><input class="input" id="esCap" type="number" min="1" max="5000" inputmode="numeric"></div>
       <div class="field"><label for="esAud">WHO IT’S FOR</label><select class="input" id="esAud"><option value="mixed">Mixed</option><option value="women">Women only</option><option value="men">Men only</option></select></div>
       <label class="check"><input type="checkbox" id="esRsvp"> Members can tap “I’m in”</label>

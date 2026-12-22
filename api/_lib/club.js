@@ -156,9 +156,13 @@ function notForYou(ev) {
 }
 
 // ---- events: RSVPs and head counts ----
+// Members coming to event e: tapped I'm in, or booked a seat at one of its stations.
+const COMING = "(select r.member_id from rsvps r where r.event_id = e.id and r.going union " +
+  "select b.member_id from bookings b join slots s on s.id = b.slot_id join events c on c.id = s.station_id where c.parent_id = e.id and b.status = 'booked')";
 async function upcomingEvents() {
   return q("select e.*, " +
-    "(select count(*)::int from rsvps r where r.event_id = e.id and r.going) as going, " +
+    "(select extract(epoch from f.updated_at)::int from event_flyers f where f.event_id = e.id) as flyer_v, " +
+    "(select count(*)::int from " + COMING + " x) as going, " +
     "(select count(*)::int from visas v where v.event_id = e.id and v.status = 'approved') as guests, " +
     "(select count(*)::int from events c where c.parent_id = e.id) as stations, " +
     "(select count(distinct b.member_id)::int from bookings b join slots s on s.id = b.slot_id join events c on c.id = s.station_id " +
@@ -252,6 +256,7 @@ function cleanPhone(p) {
 }
 
 module.exports = {
+  COMING,
   INNER_CIRCLE_LAST_DAY, VISAS_PER_QUARTER, GUEST_VISA_LIMIT, INVITE_DAYS,
   dayOf, tierOf, tierLabel, quarterOf, setting, setSetting, visaMode,
   visaState, visaAllowance, guestVisitCount, requestVisa, decideVisa,

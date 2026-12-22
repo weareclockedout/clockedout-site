@@ -138,6 +138,14 @@ alter table events add column if not exists book_from timestamptz;
 -- 'event' for a real event or station. 'hand' for a stamp given by hand from the
 -- dashboard's Stamps tab: one hidden row per stamp design, never listed as an event.
 alter table events add column if not exists kind text not null default 'event';
+alter table events add column if not exists map_url text;
+-- The flyer is kept apart from events so listing events never loads the pictures.
+create table if not exists event_flyers (
+  event_id integer primary key references events(id) on delete cascade,
+  image text not null,
+  image_type text not null,
+  updated_at timestamptz not null default now()
+);
 create unique index if not exists events_hand_icon on events (icon) where kind = 'hand';
 create table if not exists slots (
   id serial primary key,

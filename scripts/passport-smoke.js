@@ -778,5 +778,53 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   r = await A({ action: "art.delete", id: beach.id });
   ok(r.status === 200 && !(await d1("select 1 as x from events where kind = 'hand' and icon = $1", [beach.key])), "once nobody holds it, it can be deleted");
 
+  {
+  // ---- flyer, location only for people coming, calendar ----
+  const px = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+  ok((await A({ action: "event.create", name: "Pin Night", icon: "LABRAT", place: "Secret Roof", map_url: "not a link", starts_at: at(3000), ends_at: at(3200) })).status === 400, "a bad map link is refused");
+  ok((await A({ action: "event.create", name: "Pin Night", icon: "LABRAT", place: "Secret Roof", map_url: "Meet here https://maps.app.goo.gl/abc123", flyer: px, visas_on: true, starts_at: at(3000), ends_at: at(3200) })).status === 200, "event made with a flyer and a pasted map link");
+  const evOf = async (n) => JSON.parse((await A({ action: "overview" })).body).events.find((e) => e.name === n);
+  let pin = await evOf("Pin Night");
+  ok(pin.map_url === "https://maps.app.goo.gl/abc123" && pin.flyer_v > 0 && !("image" in pin), "map link kept, flyer saved apart");
+  r = await call(photo, "GET", "/api/photo?flyer=" + pin.id);
+  ok(r.status === 200 && r.headers["content-type"] === "image/jpeg", "the flyer picture opens");
+  const lamaP = (await dbq2("select * from members where id = $1", [lamaB.id]))[0];
+  const calOf = (m, id) => call(pass, "GET", "/pass/x?secret=" + m.secret + "&event=" + id);
+  page = await G(lamaP);
+  ok(/class="flyer"/.test(page) && !/SECRET ROOF|Secret Roof|abc123/i.test(page) && /to get the location/.test(page), "before I'm in: flyer shows, location hidden");
+  ok((await calOf(lamaP, pin.id)).status === 404, "no calendar file (it has the location) before I'm in");
+  await P(lamaP, { do: "rsvp", event_id: String(pin.id), going: "1" });
+  page = await G(lamaP);
+  ok(/Secret Roof/.test(page) && /abc123/.test(page) && /Add to calendar/.test(page), "after I'm in: place, map and calendar");
+  r = await calOf(lamaP, pin.id);
+  ok(r.status === 200 && /^text\/calendar/.test(r.headers["content-type"]) && /TRIGGER:-P1D/.test(r.body) && /LOCATION:Secret Roof/.test(r.body) && r.body.split("\r\n").every((l) => Buffer.byteLength(l) <= 75), "calendar file: location and a reminder 1 day before");
+  await P(lamaP, { do: "rsvp", event_id: String(pin.id), going: "0" });
+  ok(!/Secret Roof/.test(await G(lamaP)), "can't make it: the location is hidden again");
+  // A booked station counts as coming, in the head count too.
+  const wnE = await evOf("Workshop Night");
+  const seat = (await dbq2("select b.member_id from bookings b join slots s on s.id = b.slot_id join events c on c.id = s.station_id where c.parent_id = $1 and b.status = 'booked' limit 1", [wnE.id]))[0];
+  if (seat) {
+    const bm = (await dbq2("select * from members where id = $1", [seat.member_id]))[0];
+    r = await calOf(bm, wnE.id);
+    ok(r.status === 200 && /You're booked/.test(r.body.replace(/\r\n /g, "")) && wnE.going >= 1, "a booked member gets the calendar with their station, and is counted as coming");
+  }
+  // Settings: place, map, times and flyer can change; what isn't sent stays.
+  await A({ action: "event.settings", id: pin.id, capacity: "", rsvp_open: true, visas_on: true, place: "TBA", map_url: "", flyer: "remove", starts_at: at(4000), ends_at: at(4100) });
+  pin = await evOf("Pin Night");
+  ok(!pin.map_url && !pin.flyer_v && new Date(pin.starts_at).toISOString() === at(4000), "place, map, time and flyer changed in Settings");
+  await P(lamaP, { do: "rsvp", event_id: String(pin.id), going: "1" });
+  page = await G(lamaP);
+  ok(/The location isn’t set yet/.test(page), "TBA shows as not set yet");
+  // Guests: the location comes with the QR code, once the visa is approved and the box ticked.
+  await A({ action: "event.settings", id: pin.id, capacity: "", rsvp_open: true, visas_on: true, place: "Secret Roof", map_url: "https://maps.app.goo.gl/abc123" });
+  await P(lamaP, { do: "visa", event_id: String(pin.id), guest_name: "Dana", guest_whatsapp: "0551112233" });
+  let gv = (await dbq2("select * from visas where event_id = $1", [pin.id]))[0];
+  await A({ action: "visa.decide", id: gv.id, approve: true });
+  const visaH = require("../api/visa"), V = (x) => call(visaH, "GET", "/v/t?token=" + gv.token + (x || ""));
+  ok(!/Secret Roof|abc123/.test((await V()).body) && (await V("&cal=1")).status === 404, "guest: location hidden until the box is ticked");
+  await dbq2("update visas set consent_at = now() where id = $1", [gv.id]);
+  ok(/Secret Roof/.test((await V()).body) && /abc123/.test((await V()).body) && /P1D/.test((await V("&cal=1")).body), "guest: location, map and calendar with the QR code");
+  }
+
   console.log("\nAll passport checks passed.");
 })().catch((e) => { console.error(e); process.exit(1); });

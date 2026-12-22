@@ -1,5 +1,5 @@
 // Member photos (/api/photo?c=CODE), card pictures (/api/photo?c=CODE&strip=2)
-// and uploaded stamp pictures (/api/photo?art=ID).
+// uploaded stamp pictures (/api/photo?art=ID) and event flyers (/api/photo?flyer=ID).
 "use strict";
 const { memberByCode, passportView } = require("./_lib/passport");
 const { renderStrip } = require("./_lib/strip");
@@ -14,6 +14,14 @@ module.exports = async (req, res) => {
       res.setHeader("Content-Type", a.image_type);
       res.setHeader("Cache-Control", "public, max-age=86400");
       return res.end(Buffer.from(a.image, "base64"));
+    }
+    if (req.query.flyer) {
+      const id = parseInt(req.query.flyer, 10);
+      const f = Number.isInteger(id) && id > 0 ? await one("select image, image_type from event_flyers where event_id = $1", [id]) : null;
+      if (!f) { res.statusCode = 404; return res.end(); }
+      res.setHeader("Content-Type", f.image_type);
+      res.setHeader("Cache-Control", req.query.v ? "public, max-age=31536000, immutable" : "no-cache");
+      return res.end(Buffer.from(f.image, "base64"));
     }
     const m = await memberByCode(req.query.c);
     if (!m) { res.statusCode = 404; return res.end(); }

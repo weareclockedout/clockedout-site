@@ -285,7 +285,37 @@
     });
   }
   $("guestClose").addEventListener("click", function () { var d = $("guestDialog"); if (d.close) d.close(); else d.removeAttribute("open"); });
+  // ---- event flyer: shrunk here to 1080 px wide before it's sent ----
+  var flyers = { ev: null, es: null };
+  function showFlyer(k, src) { var i = $(k + "FlyerPrev"); if (src) i.src = src; else i.removeAttribute("src"); i.hidden = !src; if (k === "es") $("esFlyerDel").hidden = !src; }
+  ["ev", "es"].forEach(function (k) {
+    $(k + "Flyer").addEventListener("change", function () {
+      var f = $(k + "Flyer").files[0]; if (!f) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          var w = Math.min(1080, img.naturalWidth), c = document.createElement("canvas");
+          c.width = w; c.height = Math.round(img.naturalHeight * w / img.naturalWidth);
+          var x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+          var q = 0.88, u = c.toDataURL("image/jpeg", q);
+          while (u.length > 2600 * 1024 && q > 0.4) { q -= 0.12; u = c.toDataURL("image/jpeg", q); }
+          flyers[k] = u; showFlyer(k, u);
+        };
+        img.onerror = function () { $(k + "Flyer").value = ""; flash("That flyer didn't open. Try a JPEG or PNG.", true); };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(f);
+    });
+  });
+  $("esFlyerDel").addEventListener("click", function () { flyers.es = "remove"; $("esFlyer").value = ""; showFlyer("es", ""); });
+  var esWhen = "";
   function openEvSettings(e) {
+    flyers.es = null; $("esFlyer").value = ""; showFlyer("es", e.flyer_v ? "/api/photo?flyer=" + e.id + "&v=" + e.flyer_v : "");
+    $("esPlace").value = e.place || ""; $("esMap").value = e.map_url || "";
+    var J = function (d) { return new Date(new Date(d).getTime() + 3 * 3600e3).toISOString(); }; // Jeddah time
+    $("esDate").value = J(e.starts_at).slice(0, 10); $("esStart").value = J(e.starts_at).slice(11, 16); $("esEnd").value = J(e.ends_at).slice(11, 16);
+    esWhen = $("esDate").value + $("esStart").value + $("esEnd").value;
     $("esId").value = e.id; $("esCap").value = e.capacity || ""; $("esRsvp").checked = !!e.rsvp_open; $("esVisas").checked = !!e.visas_on; $("esAud").value = e.audience || "mixed";
     $("evSetTitle").textContent = "SETTINGS · " + e.name.toUpperCase();
     var d = $("evSetDialog"); if (d.showModal) d.showModal(); else d.setAttribute("open", "");
@@ -294,7 +324,14 @@
   $("esCancel").addEventListener("click", closeEvSettings);
   $("evSetForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
-    api("event.settings", { id: $("esId").value, capacity: $("esCap").value, audience: $("esAud").value, rsvp_open: $("esRsvp").checked, visas_on: $("esVisas").checked }).then(function (r) {
+    var body = { id: $("esId").value, capacity: $("esCap").value, audience: $("esAud").value, rsvp_open: $("esRsvp").checked, visas_on: $("esVisas").checked,
+      place: $("esPlace").value, map_url: $("esMap").value };
+    if (flyers.es) body.flyer = flyers.es;
+    if ($("esDate").value + $("esStart").value + $("esEnd").value !== esWhen) {
+      body.starts_at = $("esDate").value + "T" + $("esStart").value + ":00+03:00";
+      body.ends_at = ($("esEnd").value <= $("esStart").value ? nextDay($("esDate").value) : $("esDate").value) + "T" + $("esEnd").value + ":00+03:00";
+    }
+    api("event.settings", body).then(function (r) {
       if (r.error) return flash(r.error, true);
       closeEvSettings(); flash("Event settings saved."); load();
     });
@@ -316,7 +353,7 @@
           el("div", {}, [el("b", { text: e.name }), el("small", { text: fmt.format(new Date(e.starts_at)) + (e.place ? " · " + e.place : "") + " · " + e.stamped + " stamped" + share(e) }),
             el("span", { class: "aud-tag aud-" + (e.audience || "mixed"), text: AUD[e.audience || "mixed"] }),
             stampInfo(e.icon) ? null : el("small", { class: "warn", text: "No stamp picture: members see a plain red ring. Tap Change stamp." })])]),
-        e.stations ? stationLine(e) : headCount(e),
+        headCount(e), e.stations ? stationLine(e) : null,
         el("div", { class: "ev-actions" }, [
           el("button", { class: "mini-btn strong", type: "button", text: e.stations ? "Stations & slots (" + e.stations + ")" : "Add stations & slots", on: { click: function () { openStations(e); } } }),
           e.stations ? el("button", { class: "mini-btn", type: "button", text: "Live", on: { click: function () { showTab("live", e.id); } } }) : null,
@@ -953,11 +990,11 @@
     var d = $("evDate").value;
     var start = d + "T" + $("evStart").value + ":00+03:00";
     var endDay = $("evEnd").value <= $("evStart").value ? nextDay(d) : d; // ends after midnight
-    api("event.create", { name: $("evName").value, place: $("evPlace").value, icon: $("evIcon").value,
+    api("event.create", { name: $("evName").value, place: $("evPlace").value, map_url: $("evMap").value, flyer: flyers.ev, icon: $("evIcon").value,
       capacity: $("evCap").value, audience: $("evAud").value, rsvp_open: $("evRsvp").checked, visas_on: $("evVisas").checked,
       starts_at: start, ends_at: endDay + "T" + $("evEnd").value + ":00+03:00" }).then(function (r) {
       if (r.error) return flash(r.error, true);
-      $("eventForm").reset(); $("evStart").value = "19:00"; $("evEnd").value = "22:00"; $("evRsvp").checked = true; pick(firstStamp());
+      $("eventForm").reset(); flyers.ev = null; showFlyer("ev", ""); $("evStart").value = "19:00"; $("evEnd").value = "22:00"; $("evRsvp").checked = true; pick(firstStamp());
       flash("Event added."); load();
     });
   });

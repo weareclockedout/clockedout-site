@@ -9,11 +9,12 @@ const { pushMember } = require("./_lib/apns");
 const { page, topbar, send } = require("./_lib/page");
 const C = require("./_lib/club");
 const B = require("./_lib/booking");
+const E = require("./_lib/eventinfo");
 
 const WHEN = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", weekday: "short", day: "numeric", month: "short" });
 const TIME = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", hour: "numeric", minute: "2-digit", hour12: true });
 function when(e) { return WHEN.format(new Date(e.starts_at)) + " · " + TIME.format(new Date(e.starts_at)).replace(" ", "").toLowerCase(); }
-const MSGS = { saved: "Saved. Your card and page update in a few seconds.", in: "You're in. See you there.", out: "Got it. Maybe next time.",
+const MSGS = { saved: "Saved. Your card and page update in a few seconds.", in: "You're in. The location and calendar reminder are below.", out: "Got it. Maybe next time.",
   asked: "Visa requested. We'll let you know here once it's approved.", approved: "Visa approved. Send it to your guest below.",
   booked: "Booked. See you there. Pay at the station on the day.", waitlist: "You're on the waitlist. If a seat opens up, you move up automatically and it shows here.",
   cancelled: "Cancelled. Thanks for letting us know: someone on the waitlist gets your seat.", left: "You've left the waitlist.",
@@ -97,6 +98,11 @@ function waLink(phone, text) {
   return "https://wa.me/" + String(phone || "").replace(/[^\d]/g, "") + "?text=" + encodeURIComponent(text);
 }
 
+// "Pottery at 6:00pm": a member's booked stations, for their calendar.
+function slotLines(seats) {
+  return seats.length ? ["You're booked: " + seats.map((b) => b.station_name + " at " + B.hhmm(b.starts_at)).join(", ") + "."] : [];
+}
+
 // "Coming up": each upcoming event with I'm in / Can't make it, and visas where they're on.
 async function comingUp(m, origin) {
   // Women-only / men-only events don't show to members of the other gender.
@@ -109,11 +115,18 @@ async function comingUp(m, origin) {
   for (const e of events) {
     const going = mine.get(e.id);
     const started = new Date(e.starts_at).getTime() < Date.now();
+    const seats = e.stations ? (await B.memberBookings(m.id, e.id)).filter((b) => b.status === "booked") : [];
+    const coming = going === true || seats.length > 0;
     html += '<div class="ev-card" id="ev' + e.id + '">' +
-      '<div class="row-between"><h3>' + U.esc(e.name.toUpperCase()) + '</h3><span class="label">' + (e.stations ? e.booked_members : e.going) + " GOING</span></div>" +
-      '<p class="label">' + U.esc(when(e).toUpperCase()) + (e.place ? " · " + U.esc(e.place.toUpperCase()) : "") + "</p>" +
+      '<div class="row-between"><h3>' + U.esc(e.name.toUpperCase()) + '</h3><span class="label">' + e.going + " GOING</span></div>" + E.flyerImg(e) +
+      '<p class="label">' + U.esc(when(e).toUpperCase()) + "</p>" +
       '<p class="aud aud-' + C.cleanAudience(e.audience) + '">' + C.AUDIENCE[C.cleanAudience(e.audience)].toUpperCase() + "</p>";
-    if (e.stations) html += await stationsBlock(m, e, action);
+    // The location is only for people who are coming.
+    if (!coming) {
+      const how = e.rsvp_open && !started ? (e.stations ? "Tap I’m in or book a station" : "Tap I’m in") : e.stations ? "Book a station" : "";
+      if (how) html += '<p class="note left">' + how + " to " + (E.hasWhere(e) ? "get the location and" : "get the location once it’s set, and") + " a calendar reminder.</p>";
+    }
+    if (e.rsvp_open && !started && seats.length) html += '<p class="in-badge">✓ YOU’RE IN</p>';
     else if (e.rsvp_open && !started) {
       html += '<form method="post" action="' + action + '" class="rsvp">' +
         '<input type="hidden" name="do" value="rsvp"><input type="hidden" name="event_id" value="' + e.id + '">' +
@@ -123,6 +136,8 @@ async function comingUp(m, origin) {
             (going === false ? '<p class="note">You said you can’t make it.</p>' : '<button class="btn small" name="going" value="0" type="submit">Can’t make it</button>')) +
         "</form>";
     }
+    if (coming) html += E.whereBox(e, action + "/calendar/" + e.id, slotLines(seats));
+    if (e.stations) html += await stationsBlock(m, e, action);
     if (e.visas_on && !started) {
       const a = await C.visaAllowance(m, e.starts_at);
       const forEv = visas.filter((v) => v.event_id === e.id);
@@ -227,6 +242,12 @@ module.exports = async (req, res) => {
       res.statusCode = 303;
       res.setHeader("Location", "/pass/" + m.secret + "?m=saved");
       return res.end();
+    }
+
+    if (req.query.event) {
+      const e = await one("select * from events where id = $1 and parent_id is null and kind <> 'hand'", [parseInt(req.query.event, 10) || 0]);
+      if (!e || !await E.isComing(m.id, e.id)) return send(res, 404, page("Clocked Out", topbar() + "<h1>Tap I’m in first.</h1><p>Then you can add the event to your calendar.</p><a class=\"btn\" href=\"/pass/" + U.esc(m.secret) + "\">Back to your card</a>"));
+      return E.sendCalendar(res, e, slotLines((await B.memberBookings(m.id, e.id)).filter((b) => b.status === "booked")));
     }
 
     // This browser now belongs to this member: their scans of other cards show
