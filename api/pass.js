@@ -41,7 +41,7 @@ async function stationsBlock(m, e, action) {
     if (!C.canJoin(m, st)) continue; // a women-only or men-only station for the other gender
     html += '<div class="station"><h4>' + U.esc(st.name.toUpperCase()) + "</h4>" +
       (st.audience !== C.cleanAudience(e.audience) ? '<p class="aud aud-' + st.audience + '">' + C.AUDIENCE[st.audience].toUpperCase() + "</p>" : "") +
-      (st.price ? '<span class="label st-price">PAY ON THE DAY · ' + U.esc(st.price.toUpperCase()) + "</span>" : "") +
+      (st.price ? '<span class="label st-price">PAY ON THE DAY · ' + U.priceHtml(st.price.toUpperCase()) + "</span>" : "") +
       (st.host_name ? '<p class="note left">' + U.esc(st.host_name) + "</p>" : "") + '<div class="slots">';
     let manage = "";
     for (const s of st.slots) {
@@ -56,7 +56,7 @@ async function stationsBlock(m, e, action) {
           !mine.some((x) => x.id !== b.id && B.overlaps(x, o)));
         manage += '<div class="my-booking"><p><b>You’re booked: ' + U.esc(st.name) + " · " + t + "</b>" +
           (b.moved_up_at ? ' <span class="pill green">Moved up from the waitlist</span>' : "") + "</p>" +
-          (st.price ? '<p class="note left">Pay ' + U.esc(st.price) + " at the station on the day. Cash or card.</p>" : "") +
+          (st.price ? '<p class="note left">Pay ' + U.priceHtml(st.price) + " at the station on the day. Cash or card.</p>" : "") +
           (started ? "" :
             '<div class="row-actions">' +
             (others.length ? '<form method="post" action="' + action + '" class="change"><input type="hidden" name="do" value="change"><input type="hidden" name="booking_id" value="' + b.id + '">' +

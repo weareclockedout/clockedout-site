@@ -26,6 +26,12 @@
     (kids || []).forEach(function (c) { if (c) n.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
     return n;
   }
+  // "120" or "SAR 120" shown with the riyal symbol; "Free" stays as typed.
+  function priceKids(price) {
+    var m = String(price || "").trim().match(/^(?:SAR|SR|﷼|\u20C1|ريال)?\s*(\d[\d.,]*(?:\s*[-–]\s*\d[\d.,]*)?)\s*(?:SAR|SR|riyals?|﷼|\u20C1|ريال)?(?![\w])\s*(.*)$/i);
+    if (!m) return ["Pay on the day: " + price];
+    return ["Pay on the day: ", el("span", { class: "price" }, [el("span", { class: "sar", role: "img", "aria-label": "SAR" }), m[1]]), m[2] ? " " + m[2] : null];
+  }
   var fmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
   function load() {
@@ -1166,7 +1172,7 @@
     return el("div", { class: "st-card" }, [
       el("div", { class: "row-between" }, [
         el("div", { class: "ev" }, [thumb(info, "ev-thumb", 13), el("div", {}, [el("b", { text: st.name }), el("span", { class: "aud-tag aud-" + st.audience, text: AUD[st.audience] }),
-          el("small", { text: [st.host_name, st.price ? "Pay on the day: " + st.price : null].filter(Boolean).join(" · ") || "No host or price yet" })])]),
+          el("small", {}, st.price ? (st.host_name ? [st.host_name + " · "] : []).concat(priceKids(st.price)) : [st.host_name || "No host or price yet"])])]),
         el("div", { class: "ev-actions" }, [
           el("button", { class: "mini-btn", type: "button", text: "Edit", on: { click: function () {
             $("stId").value = st.id; $("stName").value = st.name; $("stHost").value = st.host_name || ""; $("stPrice").value = st.price || "";
@@ -1217,7 +1223,7 @@
         .forEach(function (n) { stats.appendChild(n); });
       var grid = $("liveGrid"); grid.innerHTML = "";
       v.stations.forEach(function (st) {
-        var card = el("div", { class: "live-st" }, [el("div", { class: "row-between" }, [el("b", { text: st.name }), el("small", { text: st.price ? "Pay on the day: " + st.price : "" })])]);
+        var card = el("div", { class: "live-st" }, [el("div", { class: "row-between" }, [el("b", { text: st.name }), el("small", {}, st.price ? priceKids(st.price) : [])])]);
         st.slots.forEach(function (s) {
           var people = v.people.filter(function (p) { return p.slot_id === s.id; });
           var booked = people.filter(function (p) { return p.status === "booked"; }), waiting = people.filter(function (p) { return p.status === "waitlist"; });

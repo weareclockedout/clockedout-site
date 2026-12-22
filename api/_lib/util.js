@@ -139,7 +139,17 @@ function stampDate(d) {
   return DATE_FMT.format(new Date(d)).toUpperCase().replace(/\./g, "");
 }
 
+// A station price as typed ("120", "SAR 120", "120 SAR per person") with the
+// riyal symbol. Anything that doesn't start with an amount ("Free") stays as is.
+function priceHtml(price) {
+  const t = String(price || "").trim();
+  const m = t.match(/^(?:SAR|SR|﷼|\u20C1|ريال)?\s*(\d[\d.,]*(?:\s*[-–]\s*\d[\d.,]*)?)\s*(?:SAR|SR|riyals?|﷼|\u20C1|ريال)?(?![\w])\s*(.*)$/i);
+  if (!m) return esc(t);
+  return '<span class="price"><span class="sar" role="img" aria-label="SAR"></span>' + esc(m[1]) + "</span>" + (m[2] ? " " + esc(m[2]) : "");
+}
+
 module.exports = {
+  priceHtml,
   rarity,
   PER_PAGE, randomId, memberNo, memberRef, parseRef, sign, verify, cookies, setCookie, session,
   hashPin, checkPin, syncKey, sameText, body, json, esc, origin, cardOrigin, cleanHandle, stampDate

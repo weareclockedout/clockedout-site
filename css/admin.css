@@ -235,3 +235,8 @@ h3.sub { font: 700 12px "Space Mono", monospace; letter-spacing: 1px; color: var
 .bulk-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px; }
 .bulk-fields .warn { color: var(--red); font-weight: 700; font-size: 12px; }
 .bulk-fields .warn:empty { display: none; }
+
+/* The Saudi riyal symbol: takes the colour and size of the text around it.
+   SAMA's rules: always left of the number, with a space, never stretched. */
+.sar { display: inline-block; width: .86em; height: .96em; margin-right: .36em; vertical-align: -.12em; background: currentColor; -webkit-mask: url(/assets/passport/riyal.svg) center / contain no-repeat; mask: url(/assets/passport/riyal.svg) center / contain no-repeat; }
+.price { white-space: nowrap; }

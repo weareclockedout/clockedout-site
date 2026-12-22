@@ -506,7 +506,7 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   r = await P(lamaB, { do: "book", slot_id: String(cof1) });
   ok(/already/.test(decodeURIComponent(r.headers.location)), "booking the same time twice is refused");
   page = await G(fzB);
-  ok(/✓ BOOKED/.test(page) && /CLASHES/.test(page) && /PAY ON THE DAY · SAR 150/.test(page) && /Can’t make it/.test(page), "card page: booked, clash greyed out, price, Can't make it");
+  ok(/✓ BOOKED/.test(page) && /CLASHES/.test(page) && /PAY ON THE DAY · <span class="price"><span class="sar" role="img" aria-label="SAR"><\/span>150<\/span>/.test(page) && /Can’t make it/.test(page), "card page: booked, clash greyed out, price, Can't make it");
   ok(/WAITLIST #1/.test(await G(nourB)), "Nour sees she's number 1 on the waitlist");
 
   const fzPot = (await dbq2("select id from bookings where member_id = $1 and slot_id = $2 and status = 'booked'", [fzB.id, pot1]))[0];
