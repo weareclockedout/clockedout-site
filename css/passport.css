@@ -139,6 +139,7 @@ fieldset.plain { border: 0; padding: 0; margin: 0; }
 
 /* Red card (the default) on the card page */
 .card-preview.red { background: var(--red); color: var(--card); }
+.card-preview.red .brand { color: var(--card); }
 .card-preview.red .label { color: #F3D9A0; }
 
 /* Booking slots at stations */
