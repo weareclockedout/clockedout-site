@@ -253,7 +253,7 @@ module.exports = async (req, res) => {
       '<p class="tier-pill ' + tier + '">' + (tier === "inner" ? "★ INNER CIRCLE" : "MEMBER") + "</p>" +
       "<h1 style=\"font-size:34px\">HI " + first.toUpperCase() + ".</h1>" +
       "<p>This is your Clocked Out member passport. Show it at the door and our host adds your stamp.</p>" +
-      '<div class="card-preview' + (m.card_colour === "white" ? "" : " red") + '"><div class="head"><span class="brand"><img src="/assets/passport/logo@2x.png" alt="">CLOCKED OUT</span>' +
+      '<div class="card-preview' + (m.card_colour === "white" ? "" : " red") + '"><div class="head"><span class="brand"><img src="/assets/passport/logo' + (m.card_colour === "white" ? "" : "-cream") + '@2x.png" alt="">CLOCKED OUT</span>' +
       '<span class="label">' + (tier === "inner" ? "★ INNER CIRCLE" : "MEMBER") + " · PAGE " + v.page + '</span></div><img class="strip" src="/api/photo?c=' + U.esc(m.code) + '&strip=2" alt="Your stamp page: your photo in the Clocked Out ring and this page’s stamps"></div>' +
       (ready
         ? '<a class="btn dark" href="/pass/' + U.esc(m.secret) + '/card.pkpass">Add to Apple Wallet</a>'

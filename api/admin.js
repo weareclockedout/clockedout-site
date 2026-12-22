@@ -430,6 +430,17 @@ module.exports = async (req, res) => {
       return U.json(res, 200, { ok: true });
     }
     // The founder tapped "Send card on WhatsApp" for this member.
+    // After a design change: every card already in a Wallet fetches the new look.
+    // No field changes, so phones update without a notification.
+    if (action === "cards.refresh") {
+      const rows = await q("select distinct member_id from devices", []);
+      let sent = 0;
+      for (const r of rows) {
+        await touchPass(r.member_id);
+        sent += (await pushMember(r.member_id).catch(() => ({ sent: 0 }))).sent || 0;
+      }
+      return U.json(res, 200, { ok: true, members: rows.length, phones: sent });
+    }
     if (action === "member.sent") {
       const row = await one("update members set card_sent_at = now() where id = $1 returning card_sent_at", [parseInt(b.id, 10)]);
       if (!row) return U.json(res, 404, { error: "That member doesn't exist any more." });

@@ -87,8 +87,11 @@ async function buildPass(view, origin) {
   const files = {
     "pass.json": Buffer.from(JSON.stringify(passJson(view, { passTypeId: cfg.passTypeId, teamId: cfg.teamId, origin })))
   };
-  for (const f of ["icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png"]) {
-    files[f] = fs.readFileSync(path.join(ROOT, f));
+  // The two-tone logo disappears on red, so red cards carry it in cream.
+  const logo = view.member.card_colour === "white" ? "logo" : "logo-cream";
+  for (const x of ["", "@2x", "@3x"]) {
+    files["icon" + x + ".png"] = fs.readFileSync(path.join(ROOT, "icon" + x + ".png"));
+    files["logo" + x + ".png"] = fs.readFileSync(path.join(ROOT, logo + x + ".png"));
   }
   const [s1, s2, s3] = await Promise.all([renderStrip(view, 1), renderStrip(view, 2), renderStrip(view, 3)]);
   files["strip.png"] = s1; files["strip@2x.png"] = s2; files["strip@3x.png"] = s3;
