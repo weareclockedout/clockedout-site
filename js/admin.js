@@ -430,15 +430,19 @@
     return d;
   }
   function waLink(phone, text) { return "https://wa.me/" + waNumber(phone) + (text ? "?text=" + encodeURIComponent(text) : ""); }
-  // The message that goes with a member's card link.
+  // The message that goes with a member's card link. It says who's writing and why before
+  // the link, because members thought the earlier version was a scam.
   function cardMessage(m, link) {
     var first = String(m.full_name || m.name || "").trim().split(/\s+/)[0] || "there";
+    var why = m.tier === "inner" ? "You signed up for our Inner Circle, so I've made your member card." : "You're a Clocked Out member, so I've made your member card.";
     var wallet = data.apple && data.apple.ready
-      ? "Open it on your iPhone and tap \u201cAdd to Apple Wallet\u201d. Show the card at the door to get stamped."
-      : "Save it to your Home Screen and show the QR code at the door to get stamped. Apple Wallet is coming soon: the same link will get an \u201cAdd to Apple Wallet\u201d button.";
-    return "Hey " + first + ", your Clocked Out passport is here.\n\n" + link + "\n\n" +
-      "This link is yours, so keep it to yourself. Open it to see your card" + (m.weird_fact ? ", read the weird fact Nejaim wrote about you," : "") +
-      " and add the socials you want other members to see. " + wallet + "\n\nLog off. Show face.";
+      ? "It's a digital ID that sits in your Apple Wallet. We scan it at events to give you your stamps.\n\nTo add it, open your link on your iPhone and tap \u201cAdd to Apple Wallet\u201d:\n"
+      : "It's a digital ID. We scan it at events to give you your stamps.\n\nOpen your link and save it to your Home Screen:\n";
+    return "Hey " + first + ", it's Faisal Nejaim, founder of Clocked Out. " + why + " You're number CO-" + ("000" + m.number).slice(-4) + ".\n\n" +
+      wallet + link + "\n\n" +
+      "The link is personal to you, so please don't forward it.\n\n" +
+      "If you'd rather check first, type weareclockedout.com into your browser and you'll see it's the same site. You can also reply here and I'll send you a voice note.\n\n" +
+      "Log off. Show face.\nFaisal";
   }
   function sentText(m) { return m.card_sent_at ? "Card sent " + new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", day: "numeric", month: "short" }).format(new Date(m.card_sent_at)) : ""; }
   function sendCard(m, link) {
