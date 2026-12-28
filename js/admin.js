@@ -39,7 +39,7 @@
       if (j._status === 401) { $("signin").hidden = false; $("app").hidden = true; return; }
       if (j.error) { flash(j.error, true); }
       data = j;
-      $("signin").hidden = true; $("app").hidden = false;
+      $("signin").hidden = true; $("app").hidden = false; $("refreshAll").hidden = false;
       $("hostUrl").textContent = j.origin + "/host";
       $("appleStatus").textContent = j.apple.ready
         ? "Apple Wallet is connected (" + j.apple.passTypeId + "). Members can add their cards."
@@ -48,6 +48,13 @@
       if (openMember) showStamps(openMember);
     });
   }
+
+  // The Home Screen app has no browser reload button, so the page has its own.
+  $("refreshAll").addEventListener("click", function () {
+    var b = $("refreshAll"); b.disabled = true;
+    load().then(function () { flash("Up to date."); }, function () { flash("Couldn't refresh. Check your connection.", true); })
+      .then(function () { b.disabled = false; });
+  });
 
   // ---- stamp picker ----
   function stampInfo(key) {

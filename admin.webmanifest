@@ -1,0 +1,15 @@
+{
+  "name": "Clocked Out Dashboard",
+  "short_name": "CO Dashboard",
+  "description": "Members, events, stamps and visas.",
+  "id": "/admin",
+  "start_url": "/admin",
+  "scope": "/admin",
+  "display": "standalone",
+  "background_color": "#F1EBDF",
+  "theme_color": "#F1EBDF",
+  "icons": [
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/logo/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

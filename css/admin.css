@@ -248,3 +248,53 @@ h3.sub { font: 700 12px "Space Mono", monospace; letter-spacing: 1px; color: var
 .n-prev b { display: block; font-size: 14px; }
 .n-prev span { font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
 #newsForm { display: flex; flex-direction: column; gap: 14px; }
+
+.top-right { display: flex; align-items: center; gap: 10px; }
+
+/* Phone: tabs and filters slide sideways, and each member is a card instead of a wide table row. */
+@media (max-width: 720px) {
+  .wrap.wide { padding: max(14px, env(safe-area-inset-top)) 14px calc(32px + env(safe-area-inset-bottom)); gap: 14px; }
+  .panel { padding: 16px 14px; }
+  .tabs { flex-wrap: nowrap; overflow-x: auto; margin: 0 -14px; padding: max(8px, env(safe-area-inset-top)) 14px 8px; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar, .chips::-webkit-scrollbar { display: none; }
+  .tab { flex-shrink: 0; }
+  .cols { grid-template-columns: minmax(0, 1fr); }
+  .grid2 { grid-template-columns: minmax(0, 1fr); }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filter-row .input { flex-basis: 100%; }
+  #chips { flex-wrap: nowrap; overflow-x: auto; margin: 0 -14px; padding: 2px 14px; width: calc(100% + 28px); scrollbar-width: none; }
+  #chips .chip { flex-shrink: 0; min-height: 44px; }
+  .mini-btn, .lib-actions .mini-btn { min-height: 44px; }
+  .list li { flex-wrap: wrap; }
+  .ev-actions { flex-shrink: 1; justify-content: flex-start; }
+  .live-pick { width: 100%; }
+  .live-pick .input { min-width: 0; flex: 1; }
+  .give-list { max-height: 60vh; }
+
+  #tracker .table-wrap { overflow: visible; }
+  #tracker .table, #tracker .table tbody { display: block; }
+  #tracker .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  #tracker .table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 14px; margin-bottom: 10px; border-radius: 12px; background: var(--receipt); }
+  #tracker .table tr.hot { background: #FFF3D6; }
+  #tracker .table tr.hot td { background: none; }
+  #tracker .table td { display: block; padding: 0; border: 0; min-width: 0; max-width: none; }
+  #tracker .table td[colspan] { grid-column: 1 / -1; }
+  #tracker .table td:nth-child(1) { grid-column: 2; grid-row: 1; text-align: right; }
+  #tracker .table td:nth-child(1) .tier { margin-left: auto; }
+  #tracker .table td:nth-child(2) { grid-column: 1; grid-row: 1; overflow-wrap: anywhere; }
+  #tracker .table td:nth-child(2) b { font-size: 17px; }
+  #tracker .table td:nth-child(2) .wa { padding: 10px 0; font-size: 14px; }
+  #tracker .table td:nth-child(3) { display: none; }
+  #tracker .table td:nth-child(4) { grid-column: 1 / -1; }
+  #tracker .table td:nth-child(4)::before { content: "Wants to try: "; font-weight: 700; }
+  #tracker .table td:nth-child(5) { grid-column: 1; align-self: center; }
+  #tracker .table td:nth-child(6) { grid-column: 2; align-self: center; }
+  #tracker .table td:nth-child(7) { display: none; }
+  #tracker .table td:nth-child(8) { grid-column: 1 / -1; }
+  #tracker .row-actions { align-items: stretch; }
+  #tracker .row-actions .links { gap: 8px; }
+  #tracker .row-actions .links .mini-btn { flex: 1; justify-content: center; }
+  #tracker .row-actions .send { justify-content: center; }
+  #tracker .text-links .linkish { padding: 12px 0; font-size: 13px; }
+}
+@media (max-width: 400px) { .topbar .tag { display: none; } }
