@@ -12,14 +12,11 @@ const T = require("./_lib/trash");
 const B = require("./_lib/booking");
 const E = require("./_lib/eventinfo");
 const N = require("./_lib/notify");
+const P = require("./_lib/photos");
 
 const MAX_PHOTO = 400 * 1024; // base64 chars; the dashboard shrinks photos first
 
-function photoFrom(dataUrl) {
-  const m = String(dataUrl || "").match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
-  if (!m || m[2].length > MAX_PHOTO) return null;
-  return { photo: m[2], photo_type: m[1] };
-}
+const photoFrom = (dataUrl) => P.photoFrom(dataUrl, MAX_PHOTO);
 
 const MAX_ART = 700 * 1024; // base64 chars; the dashboard trims and shrinks stamps to 400 px first
 
@@ -290,7 +287,7 @@ module.exports = async (req, res) => {
       const invites = inviteRows.map((i) => Object.assign(i, { state: C.inviteState(i, now), link: PUBLIC_SITE + "/join/" + i.token }));
       return U.json(res, 200, {
         members: members.map((m) => Object.assign(m, { ref: U.memberRef(m), no: U.memberNo(m.number), tier: C.tierOf(m) })),
-        visas, invites, visaMode: mode, innerCircleLastDay: C.INNER_CIRCLE_LAST_DAY, visasPerQuarter: C.VISAS_PER_QUARTER,
+        photos: await P.waiting(), visas, invites, visaMode: mode, innerCircleLastDay: C.INNER_CIRCLE_LAST_DAY, visasPerQuarter: C.VISAS_PER_QUARTER,
         events, hosts, icons: LABELS, handHolders, handTimes, helpColours: HELP_COLOURS, backupAt: await C.setting("backup_at", null),
         builtIns: builtIns().map((x) => Object.assign(x, { holders: holders.get(x.key) || 0 })),
         art: art.map((a) => Object.assign(a, { key: "ART:" + a.id, src: "/api/photo?art=" + a.id, holders: holders.get("ART:" + a.id) || 0 })),
@@ -328,7 +325,29 @@ module.exports = async (req, res) => {
         [id, f.name, f.full_name, f.favourite, f.instagram, f.snapchat, f.tiktok, f.whatsapp, f.wants, f.clocked_in, f.weird_fact, f.gender]);
       if (b.city !== undefined) await q("update members set city=$2 where id=$1", [id, C.cleanCity(b.city)]);
       if (num !== null) await q("update members set number=$2 where id=$1", [id, num]);
-      if (ph) await q("update members set photo=$2, photo_type=$3 where id=$1", [id, ph.photo, ph.photo_type]);
+      if (ph) {
+        await q("update members set photo=$2, photo_type=$3 where id=$1", [id, ph.photo, ph.photo_type]);
+        await P.withdraw(id); // a photo you upload yourself settles the one they sent
+      }
+      await touchPass(id);
+      await pushMember(id).catch(() => null);
+      return U.json(res, 200, { ok: true });
+    }
+
+    // Photos members sent: look at one, approve it, or ask for another.
+    if (action === "photo.get" || action === "photo.approve" || action === "photo.ask") {
+      const id = parseInt(b.id, 10) || 0;
+      const p = await P.current(id, b.token);
+      if (!p) return U.json(res, 409, { error: "That photo has changed or is already dealt with. Tap Refresh to see the latest." });
+      if (action === "photo.get") return U.json(res, 200, { photo: "data:" + p.image_type + ";base64," + p.image });
+      if (action === "photo.ask") {
+        await P.ask(id, b.token, b.note);
+        return U.json(res, 200, { ok: true });
+      }
+      const ph = photoFrom(b.photo);
+      if (!ph) return U.json(res, 400, { error: "That photo didn't save. Tap Refresh and try again." });
+      await q("update members set photo=$2, photo_type=$3 where id=$1", [id, ph.photo, ph.photo_type]);
+      await q("delete from member_photos where member_id = $1 and token = $2", [id, p.token]);
       await touchPass(id);
       await pushMember(id).catch(() => null);
       return U.json(res, 200, { ok: true });

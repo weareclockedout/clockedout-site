@@ -10,6 +10,7 @@ const { page, topbar, send } = require("./_lib/page");
 const C = require("./_lib/club");
 const B = require("./_lib/booking");
 const E = require("./_lib/eventinfo");
+const P = require("./_lib/photos");
 
 const WHEN = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", weekday: "short", day: "numeric", month: "short" });
 const TIME = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", hour: "numeric", minute: "2-digit", hour12: true });
@@ -18,7 +19,8 @@ const MSGS = { saved: "Saved. Your card and page update in a few seconds.", in: 
   asked: "Visa requested. We'll let you know here once it's approved.", approved: "Visa approved. Send it to your guest below.",
   booked: "Booked. See you there. Pay at the station on the day.", waitlist: "You're on the waitlist. If a seat opens up, you move up automatically and it shows here.",
   cancelled: "Cancelled. Thanks for letting us know: someone on the waitlist gets your seat.", left: "You've left the waitlist.",
-  changed: "Time changed. Your old seat went to the next person waiting.", colour: "Card colour saved. Your card updates in a few seconds." };
+  changed: "Time changed. Your old seat went to the next person waiting.", colour: "Card colour saved. Your card updates in a few seconds.",
+  photo: "Photo sent. It goes on your card once we've checked it.", nophoto: "Photo taken back. You can send another any time." };
 
 // Stations and their slots for an event, with what this member can do in each.
 async function stationsBlock(m, e, action) {
@@ -170,6 +172,27 @@ async function comingUp(m, origin) {
   return html + "</div>";
 }
 
+// Add or change your photo. It waits for approval; the card keeps its photo until then.
+function photoBox(m, p) {
+  const waiting = p && p.status === "waiting", asked = p && p.status === "asked";
+  const title = waiting ? "PHOTO SENT" : asked ? "ONE MORE PHOTO, PLEASE" : m.photo ? "CHANGE YOUR PHOTO" : "ADD YOUR PHOTO";
+  const intro = waiting ? "<p>We’re checking it. It goes on your card by itself once it’s approved.</p>" +
+      '<img class="ph-sent" src="data:' + U.esc(p.image_type) + ";base64," + p.image + '" alt="The photo you sent">'
+    : asked ? "<p>The last one didn’t work for the card." + (p.note ? " <b>" + U.esc(p.note) + "</b>" : "") + "</p>"
+    : m.photo ? "<p>Your card keeps the photo it has until the new one is approved.</p>"
+    : "<p>It goes inside the ring on your card, so our hosts know it’s you.</p>";
+  const form = '<p class="note left">Just you, face clear, good light, no heavy filter. We cut out the background for you.</p>' +
+    '<div class="field"><label for="phFile">' + (waiting ? "SEND A DIFFERENT ONE" : "PICK A PHOTO") + '</label><input class="input" id="phFile" type="file" accept="image/jpeg,image/png,image/webp"></div>' +
+    '<div id="phEdit" class="ph-edit" hidden><div class="ph-stage"><canvas id="phCanvas" width="800" height="800" tabindex="0" role="img" aria-label="Your photo. Drag it, or use the arrow keys, to line up your face."></canvas>' +
+    '<img class="ring" src="/assets/passport/ring-night.png" alt=""></div>' +
+    '<p class="note">Drag to move it. Pinch or slide to zoom.</p><label class="sr-only" for="phZoom">Zoom</label><input id="phZoom" type="range" min="1" max="4" step="0.01" value="1">' +
+    '<button class="btn primary" id="phSend" type="button">Send photo</button></div>' +
+    '<p class="msg error" id="phError" role="alert" hidden></p>' +
+    '<p class="note left">Hosts see your photo at the door, and so does anyone who scans your card.</p><noscript><p class="note left">Turn on JavaScript to add a photo here, or send it to us on WhatsApp.</p></noscript>';
+  const back = waiting ? '<form method="post" action="/pass/' + U.esc(m.secret) + '"><input type="hidden" name="do" value="photo.back"><button class="btn small" type="submit">Take it back</button></form>' : "";
+  return '<div class="section ph-box" id="photo"><h2 style="font-size:24px">' + title + "</h2>" + intro + back + form + "</div>";
+}
+
 // Red (the default) or white card. The tier mark stays at the top either way.
 function colourPicker(m) {
   const cur = m.card_colour === "white" ? "white" : "red";
@@ -198,6 +221,14 @@ module.exports = async (req, res) => {
     if (req.method === "POST") {
       const f = typeof req.body === "object" && req.body ? req.body : await readForm(req);
       const back = (qs, anchor) => { res.statusCode = 303; res.setHeader("Location", "/pass/" + m.secret + "?" + qs + (anchor ? "#" + anchor : "")); return res.end(); };
+      if (f.do === "photo") {
+        const r = await P.submit(m.id, f.photo);
+        return U.json(res, r.error ? 400 : 200, r);
+      }
+      if (f.do === "photo.back") {
+        await P.withdraw(m.id);
+        return back("m=nophoto", "photo");
+      }
       if (f.do === "rsvp") {
         const r = await C.setRsvp(m, parseInt(f.event_id, 10), f.going === "1");
         return back(r.error ? "e=" + encodeURIComponent(r.error) : "m=" + (f.going === "1" ? "in" : "out"), "ev" + parseInt(f.event_id, 10));
@@ -268,6 +299,8 @@ module.exports = async (req, res) => {
     const first = U.esc(m.name.split(" ")[0]);
     const chk = (on) => (on ? " checked" : "");
     const tier = C.tierOf(m);
+    const sent = await P.forMember(m.id);
+    const photoFirst = !m.photo || sent; // a missing or undecided photo comes before the rest
     const msg = req.query.e ? '<p class="msg error" role="alert">' + U.esc(String(req.query.e).slice(0, 200)) + "</p>"
       : MSGS[req.query.m] || req.query.saved ? '<p class="msg" role="status">' + (MSGS[req.query.m] || MSGS.saved) + "</p>" : "";
     const html = topbar("YOUR PASSPORT") + msg +
@@ -280,6 +313,7 @@ module.exports = async (req, res) => {
         ? '<a class="btn dark" href="/pass/' + U.esc(m.secret) + '/card.pkpass">Add to Apple Wallet</a>'
         : '<button class="btn dark" type="button" disabled>Apple Wallet card coming soon</button>') +
       '<a class="btn" href="/m/' + U.esc(U.memberRef(m)) + '">See your public page</a>' +
+      (photoFirst ? photoBox(m, sent) : "") +
       (m.news && Date.now() - new Date(m.news_at).getTime() < 14 * 864e5
         ? '<div class="section news"><p class="label strong">LATEST NEWS · ' + U.esc(WHEN.format(new Date(m.news_at)).toUpperCase()) + "</p><p>" + U.esc(m.news) + "</p></div>" : "") +
       await comingUp(m, U.origin(req)) +
@@ -289,6 +323,7 @@ module.exports = async (req, res) => {
       '<div class="section qr-box"><p class="label strong">YOUR QR CODE · ' + U.esc(v.number) + '</p>' +
       '<div class="qr" role="img" aria-label="Your member QR code. Show it at the door to get your stamp.">' + qrSvg + '</div>' +
       "<p class=\"note\">Show this at the door if your card isn’t in Apple Wallet yet. It’s the same code as on your card.</p></div>" +
+      (photoFirst ? "" : photoBox(m, sent)) +
       colourPicker(m) +
       '<form class="section" id="share" method="post" action="/pass/' + U.esc(m.secret) + '">' +
       '<h2 style="font-size:24px">WHAT YOUR PAGE SHARES</h2>' +
@@ -302,7 +337,8 @@ module.exports = async (req, res) => {
       '<label class="check"><input type="checkbox" name="show_socials"' + chk(m.show_socials) + "> Show my socials</label>" +
       '<label class="check"><input type="checkbox" name="show_stamps"' + chk(m.show_stamps) + "> Show my stamp collection</label>" +
       '<button class="btn primary" type="submit">Save</button></form>' +
-      '<p class="note">Keep this link to yourself: it’s how you edit your page. A keepsake for Clocked Out members, not a travel document or proof of identity.</p>';
+      '<p class="note">Keep this link to yourself: it’s how you edit your page. A keepsake for Clocked Out members, not a travel document or proof of identity.</p>' +
+      '<script src="/js/photo.js"></script>';
     return send(res, 200, page("Your passport · Clocked Out", html));
   } catch (e) {
     console.error("pass", e);

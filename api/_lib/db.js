@@ -220,6 +220,16 @@ create table if not exists bookings (
   updated_at timestamptz not null default now()
 );
 create unique index if not exists bookings_live on bookings (slot_id, member_id) where status <> 'cancelled';
+-- Photos members sent, waiting for approval (or 'asked': another one was asked for).
+create table if not exists member_photos (
+  member_id integer primary key references members(id) on delete cascade,
+  token text not null,
+  image text,
+  image_type text,
+  status text not null,
+  note text,
+  sent_at timestamptz not null default now()
+);
 create table if not exists booking_log (
   id serial primary key,
   event_id integer not null references events(id) on delete cascade,

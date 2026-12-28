@@ -35,6 +35,7 @@
 
     <nav class="tabs" role="tablist" aria-label="Dashboard sections">
       <button class="tab" role="tab" type="button" data-tab="members" id="tab-members" aria-controls="tracker">Members</button>
+      <button class="tab" role="tab" type="button" data-tab="photos" id="tab-photos" aria-controls="photosPanel">Photos <span class="tab-count" id="photoTabCount" hidden></span></button>
       <button class="tab" role="tab" type="button" data-tab="progress" id="tab-progress" aria-controls="progressPanel">Progress</button>
       <button class="tab" role="tab" type="button" data-tab="events" id="tab-events" aria-controls="eventsPanel">Events</button>
       <button class="tab" role="tab" type="button" data-tab="stamps" id="tab-stamps" aria-controls="stampsPanel">Stamps</button>
@@ -91,6 +92,13 @@
       <ul class="list" id="trashList"></ul>
       <h3 class="sub">BACKUP SHEET</h3>
       <p class="hint" id="backupLine"></p>
+    </section>
+
+    <section class="panel" id="photosPanel" data-tab="photos" role="tabpanel" aria-labelledby="tab-photos">
+      <h2>PHOTOS TO CHECK</h2>
+      <p class="hint">Photos members sent from their card page. Nothing changes on a card until you approve it. The background is cut out here on your device; if it doesn't look right, pick Original, or download the photo, fix it, and upload it with Edit in Members.</p>
+      <p class="hint" id="phEmpty" hidden>Nothing to check right now.</p>
+      <ul class="list ph-list" id="phList"></ul>
     </section>
 
     <section class="panel" id="tracker" data-tab="members" role="tabpanel" aria-labelledby="tab-members">
@@ -355,6 +363,7 @@
     <button class="btn" id="logout" type="button">Sign out</button>
   </div>
 </main>
+<script src="/js/bg-remove.js"></script>
 <script src="/js/admin.js"></script>
 </body>
 </html>

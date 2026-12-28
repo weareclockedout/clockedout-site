@@ -949,5 +949,45 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
     ok(/Everyone · Jeddah/.test((await A({ action: "news.info" })).body), "the history says which city");
   }
 
+  // ---- photos members send ----
+  {
+    const J = async (b) => { const x = await A(b); return Object.assign(JSON.parse(x.body), { _s: x.status }); };
+    const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const JPG = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD";
+    await A({ action: "member.create", name: "Photo T.", number: 9001 });
+    const find = async () => (await dbq2("select * from members where number = 9001", []))[0];
+    let m = await find();
+    const url = "/pass/x?secret=" + m.secret, card = async () => (await call(pass, "GET", url)).body;
+    const sendPh = (d) => call(pass, "POST", url, { body: { do: "photo", photo: d } });
+    ok(/ADD YOUR PHOTO/.test(await card()), "no photo yet: the card page asks for one");
+    ok((await sendPh("data:image/svg+xml;base64,AAAA")).status === 400 && (await sendPh("data:image/png;base64," + "A".repeat(800 * 1024))).status === 400, "other file types and huge files are refused");
+    ok((await call(pass, "POST", "/pass/x?secret=nope", { body: { do: "photo", photo: PNG } })).status === 404, "no photo without the member's own link");
+    ok((await sendPh(JPG)).status === 200 && /PHOTO SENT/.test(await card()) && !(await find()).photo, "a sent photo waits and the card doesn't change");
+    const mine = async () => (await J({ action: "overview" })).photos.filter((x) => x.member_id === m.id)[0];
+    const first = await mine();
+    await sendPh(PNG);
+    const second = await mine();
+    ok(first.token !== second.token && (await J({ action: "photo.approve", id: m.id, token: first.token, photo: PNG }))._s === 409, "a newer photo can't be approved unseen");
+    ok((await call(admin, "POST", "/api/admin", { body: { action: "photo.get", id: m.id, token: second.token } })).status === 401, "only the dashboard can open it");
+    ok((await J({ action: "photo.get", id: m.id, token: second.token })).photo === PNG, "the dashboard opens it");
+    await J({ action: "photo.ask", id: m.id, token: second.token, note: "Just <b>you</b>, please." });
+    const row = (await dbq2("select * from member_photos where member_id = $1", [m.id]))[0];
+    ok(row.image === null && !await mine() && /ONE MORE PHOTO/.test(await card()) && /Just &lt;b&gt;you/.test(await card()), "asking for another deletes it and tells the member why");
+    await sendPh(PNG);
+    const was = new Date((await find()).pass_updated_at).getTime();
+    ok((await J({ action: "photo.approve", id: m.id, token: (await mine()).token, photo: PNG })).ok, "approved");
+    m = await find();
+    ok(m.photo && new Date(m.pass_updated_at).getTime() >= was && !await mine() && /CHANGE YOUR PHOTO/.test(await card()), "it's on the card and off the list");
+    await sendPh(JPG); await call(pass, "POST", url, { body: { do: "photo.back" } });
+    ok(!await mine() && (await find()).photo === m.photo, "a member can take a waiting photo back");
+    await sendPh(JPG); await A({ action: "member.update", id: m.id, name: m.name, number: 9001, photo: PNG });
+    ok(!await mine(), "uploading one yourself clears the waiting one");
+    await sendPh(JPG); await A({ action: "member.delete", id: m.id });
+    ok(!await mine(), "deleting a member removes their waiting photo");
+    const gone = (await J({ action: "trash.list" })).items || [];
+    const t = gone.filter((x) => /9001/.test(x.label))[0];
+    if (t) { await A({ action: "trash.restore", id: t.id }); ok(await mine(), "restoring them brings it back"); }
+  }
+
   console.log("\nAll passport checks passed.");
 })().catch((e) => { console.error(e); process.exit(1); });

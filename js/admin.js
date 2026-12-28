@@ -44,7 +44,7 @@
       $("appleStatus").textContent = j.apple.ready
         ? "Apple Wallet is connected (" + j.apple.passTypeId + "). Members can add their cards."
         : "Apple Wallet isn't connected yet. Everything else works; the Add to Apple Wallet button switches on once the Apple settings are added.";
-      renderPicker(); renderLibrary(); renderGive(); renderEvents(); renderHosts(); renderMembers(); renderSync(); renderVisas(); renderInvites(); renderLiveSelect(); renderProgress();
+      renderPicker(); renderLibrary(); renderGive(); renderEvents(); renderHosts(); renderMembers(); renderSync(); renderVisas(); renderInvites(); renderLiveSelect(); renderProgress(); renderPhotos();
       if (tab === "progress") loadTrash();
       if (openMember) showStamps(openMember);
     });
@@ -1164,6 +1164,92 @@
     });
   });
 
+  // ---- photos members sent, waiting for a yes ----
+  var PH_SHOWN = 8, phCards = {}, phQueue = Promise.resolve(); // cards by token, so Refresh keeps what's already cut out
+  var PH_ASKS = ["Just you in the photo, please.", "We can't see your face clearly.", "Without the filter, please.", "Without sunglasses, please.", "Something brighter or sharper, please."];
+  function scaled(c, size) {
+    var n = document.createElement("canvas"); n.width = n.height = size;
+    var x = n.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(c, 0, 0, size, size); return n;
+  }
+  function askMessage(m, note) {
+    var first = String(m.full_name || m.name || "").trim().split(/\s+/)[0] || "there";
+    return "Hey " + first + ", it's Faisal Nejaim from Clocked Out. Thanks for sending your photo. Could you send another one for your member card? " + note + "\n\nSame link as before:\n" + data.publicOrigin + "/pass/" + m.secret;
+  }
+  function photoCard(m, p) {
+    var cut = null, orig = null, use = "cut", busy = false;
+    var pic = el("img", { class: "photo", alt: "Photo from " + m.name });
+    var state = el("small", { text: "Loading…", role: "status" });
+    var bCut = el("button", { class: "chip", type: "button", text: "Background removed", on: { click: function () { show("cut"); } } });
+    var bOrig = el("button", { class: "chip", type: "button", text: "Original", on: { click: function () { show("orig"); } } });
+    var yes = el("button", { class: "btn primary small", type: "button", text: "Approve", on: { click: approve } });
+    var no = el("button", { class: "btn small", type: "button", text: "Ask for another", "aria-expanded": "false", on: { click: function () { askBox.hidden = !askBox.hidden; no.setAttribute("aria-expanded", askBox.hidden ? "false" : "true"); } } });
+    var down = el("a", { class: "mini-btn", text: "Download", download: m.no + " " + (m.full_name || m.name) + ".jpg" });
+    var why = el("select", { class: "input", "aria-label": "What to ask for" }, PH_ASKS.map(function (t) { return el("option", { text: t }); }).concat([el("option", { value: "", text: "Write your own…" })]));
+    var own = el("input", { class: "input", maxlength: "160", "aria-label": "Your own words", placeholder: "Say it kindly, they'll read it" }); own.hidden = true;
+    why.addEventListener("change", function () { own.hidden = why.value !== ""; if (!own.hidden) own.focus(); });
+    var askBox = el("div", { class: "ph-ask" }, [why, own, el("button", { class: "btn small", type: "button", text: m.whatsapp ? "Ask on WhatsApp" : "Ask on their card page", on: { click: ask } })]);
+    askBox.hidden = true;
+    function show(which) {
+      use = which; pic.src = which === "cut" ? cut : orig;
+      bCut.setAttribute("aria-pressed", which === "cut" ? "true" : "false"); bOrig.setAttribute("aria-pressed", which === "orig" ? "true" : "false");
+    }
+    function lock(on) { busy = on; yes.disabled = no.disabled = on; }
+    function done(text) { flash(text); delete phCards[p.token]; load(); }
+    function approve() {
+      if (busy || !orig) return; lock(true);
+      api("photo.approve", { id: m.id, token: p.token, photo: use === "cut" ? cut : orig }).then(function (r) {
+        if (r.error) { lock(false); return flash(r.error, true); }
+        done("Approved. " + m.name + "'s card updates in a few seconds.");
+      }, function () { lock(false); flash("Couldn't save. Check your connection.", true); });
+    }
+    function ask() {
+      if (busy) return;
+      var note = (why.value || own.value).trim();
+      if (!note) { own.focus(); return flash("Write what you'd like them to change.", true); }
+      lock(true);
+      // Open WhatsApp first: phones only allow a new window straight from the tap.
+      if (m.whatsapp) window.open(waLink(m.whatsapp, askMessage(m, note)), "_blank", "noopener");
+      api("photo.ask", { id: m.id, token: p.token, note: note }).then(function (r) {
+        if (r.error) { lock(false); return flash(r.error, true); }
+        done("Their card page now asks for another photo.");
+      }, function () { lock(false); flash("Couldn't save. Check your connection.", true); });
+    }
+    lock(true); bCut.disabled = bOrig.disabled = true;
+    phQueue = phQueue.then(function () { return api("photo.get", { id: m.id, token: p.token }); }).then(function (r) {
+      if (r.error) throw new Error(r.error);
+      return new Promise(function (ok, fail) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = function () { fail(new Error("This photo doesn't open. Ask for another.")); }; i.src = r.photo; });
+    }).then(function (i) {
+      var c = document.createElement("canvas"); c.width = c.height = 800; c.getContext("2d").drawImage(i, 0, 0, 800, 800);
+      down.href = i.src; orig = scaled(c, 600).toDataURL("image/jpeg", 0.85);
+      show("orig"); bOrig.disabled = false; state.textContent = "Removing the background…";
+      return window.removeBackground(c).then(function (out) {
+        [480, 400, 340, 280].some(function (size) { var u = scaled(out, size).toDataURL("image/png"); if (u.length < 390 * 1024) { cut = u; return true; } return false; });
+        if (!cut) throw new Error("too big");
+        bCut.disabled = false; show("cut"); state.textContent = "";
+      }).catch(function (e) { console.error(e); state.textContent = "The background didn't come off this one."; }).then(function () { lock(false); });
+    }).catch(function (e) { state.textContent = e.message; no.disabled = false; busy = false; });
+    return el("li", { class: "ph-card" }, [
+      el("div", { class: "photo-stamp" }, [el("div", { class: "ps" }, [pic, el("img", { class: "ring", src: "/assets/passport/ring-night.png", alt: "" })])]),
+      el("div", { class: "ph-side" }, [
+        el("div", {}, [el("b", { text: m.full_name || m.name }), el("small", { text: m.no + " · sent " + fmt.format(new Date(p.sent_at)) + (m.has_photo ? " · replaces their photo" : "") })]),
+        el("div", { class: "chips", role: "group", "aria-label": "Which version" }, [bCut, bOrig]), state,
+        el("div", { class: "row-actions" }, [yes, no, down]), askBox
+      ])
+    ]);
+  }
+  function renderPhotos() {
+    var list = data.photos || [], ul = $("phList"), keep = {};
+    $("photoTabCount").textContent = list.length; $("photoTabCount").hidden = !list.length; $("phEmpty").hidden = list.length > 0;
+    ul.innerHTML = "";
+    if (tab !== "photos") return; // the cut-out tool only loads when you open the tab
+    list.slice(0, PH_SHOWN).forEach(function (p) {
+      var m = data.members.filter(function (x) { return x.id === p.member_id; })[0]; if (!m) return;
+      keep[p.token] = phCards[p.token] || photoCard(m, p); ul.appendChild(keep[p.token]);
+    });
+    phCards = keep;
+    if (list.length > PH_SHOWN) ul.appendChild(el("li", { text: (list.length - PH_SHOWN) + " more. They show up here as you go." }));
+  }
+
   // ---- progress: where every member is, what was removed, and the backup ----
   function renderProgress() {
     var help = (data.handTimes || {}).HELP || {}, gold = (data.handTimes || {}).HELPGOLD || {}, colours = data.helpColours || [];
@@ -1230,7 +1316,7 @@
   }
 
   // ---- tabs ----
-  var TABS = ["members", "progress", "events", "stamps", "live", "notify", "visas", "invites", "setup"];
+  var TABS = ["members", "photos", "progress", "events", "stamps", "live", "notify", "visas", "invites", "setup"];
   var tab = "members";
   function showTab(name, liveEventId) {
     if (TABS.indexOf(name) < 0) name = "members";
@@ -1243,6 +1329,7 @@
     if (history.replaceState) history.replaceState(null, "", "#" + name);
     if (name === "notify") loadNews();
     if (name === "progress") loadTrash();
+    if (name === "photos" && data) renderPhotos();
     if (name === "live") { if (liveEventId) $("liveSel").value = String(liveEventId); loadLive(); }
     window.scrollTo(0, 0);
   }

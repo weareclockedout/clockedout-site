@@ -311,3 +311,13 @@ h3.sub { font: 700 12px "Space Mono", monospace; letter-spacing: 1px; color: var
   #tracker .text-links .linkish { padding: 12px 0; font-size: 13px; }
 }
 @media (max-width: 400px) { .topbar .tag { display: none; } }
+
+/* Photos to check */
+.ph-list .ph-card { display: flex; gap: 20px; align-items: flex-start; justify-content: flex-start; flex-wrap: wrap; }
+.ph-card .photo-stamp { align-self: flex-start; flex: 0 0 auto; }
+.ph-side { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.ph-side small { display: block; }
+.ph-ask { display: flex; flex-direction: column; gap: 8px; }
+.ph-ask[hidden], .ph-ask [hidden] { display: none; }
+.ph-card .row-actions { flex-direction: row; align-items: center; justify-content: flex-start; }
+.ph-ask { max-width: 420px; }
