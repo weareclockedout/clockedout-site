@@ -40,15 +40,15 @@ function backupStamps() {
     book.setSpreadsheetTimeZone("Asia/Riyadh");
     props.setProperty("stamp_backup_sheet", book.getId());
   }
-  fill(book, "Progress", ["Member no.", "Name", "Tier", "Stamps", "Page", "On this page (of 8)", "Helping Hands", "Gold", "Last stamp"], d.members, [8]);
-  fill(book, "All stamps", ["Member no.", "Name", "Stamp", "Times", "From", "First given", "Last given"], d.stamps, [5, 6]);
-  fill(book, "History", ["When", "Member no.", "Name", "Stamp", "What happened", "Count", "Note", "By"], d.history, [0]);
+  fillBackupTab(book, "Progress", ["Member no.", "Name", "Tier", "Stamps", "Page", "On this page (of 8)", "Helping Hands", "Gold", "Last stamp"], d.members, [8]);
+  fillBackupTab(book, "All stamps", ["Member no.", "Name", "Stamp", "Times", "From", "First given", "Last given"], d.stamps, [5, 6]);
+  fillBackupTab(book, "History", ["When", "Member no.", "Name", "Stamp", "What happened", "Count", "Note", "By"], d.history, [0]);
   const blank = book.getSheetByName("Sheet1");
   if (blank && book.getSheets().length > 1) book.deleteSheet(blank);
   return book.getUrl();
 }
 
-function fill(book, name, head, rows, dates) {
+function fillBackupTab(book, name, head, rows, dates) {
   const sheet = book.getSheetByName(name) || book.insertSheet(name);
   const out = rows.map(function (r) {
     return r.map(function (v, i) {
