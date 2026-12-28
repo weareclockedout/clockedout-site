@@ -57,7 +57,7 @@ function passJson(view, opts) {
         { key: "total", label: "ALL STAMPS", value: view.total, textAlignment: "PKTextAlignmentRight" }
       ],
       auxiliaryFields: [
-        { key: "latest", label: "LATEST STAMP", value: view.latest ? view.latest.name : "Your first one is coming", changeMessage: auto.stamps ? "You collected the %@ stamp." : undefined },
+        { key: "latest", label: "LATEST STAMP", value: view.latest ? view.latest.name + (view.latest.times > 1 ? " ×" + view.latest.times : "") : "Your first one is coming", changeMessage: auto.stamps ? "You collected the %@ stamp." : undefined },
         { key: "next", label: "NEXT", value: view.next ? view.next.name : "See you soon", textAlignment: "PKTextAlignmentRight" }
       ],
       backFields: [

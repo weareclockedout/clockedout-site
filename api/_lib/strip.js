@@ -98,6 +98,10 @@ function tree(view, scale, theme) {
           justifyContent: "center", transform: "rotate(" + ROT[i] + "deg)", opacity: 0.92 },
         (t.disc ? [el("div", { position: "absolute", left: 0, top: 0, width: cell, height: cell, borderRadius: "50%", background: t.disc, display: "flex" }, [])] : [])
           .concat([img(art, { position: "absolute", left: 0, top: 0, width: cell, height: cell })])));
+      // Collected more than once: the count, upright, on the stamp's lower right.
+      if (st.times > 1) spots.push(el("div", { position: "absolute", left: x + cell - 17 * s, top: y + cell - 11 * s, width: 21 * s, height: 12 * s, borderRadius: 6 * s,
+        background: NIGHT, border: s + "px solid " + CARD, display: "flex", alignItems: "center", justifyContent: "center",
+        fontFamily: "Space Mono", fontWeight: 700, fontSize: 8 * s, lineHeight: 1, color: CARD }, "×" + st.times));
     } else {
       spots.push(el("div", { position: "absolute", left: x, top: y, width: cell, height: cell, borderRadius: "50%",
           border: (1.5 * s) + "px dashed " + t.slot, display: "flex", alignItems: "center", justifyContent: "center",

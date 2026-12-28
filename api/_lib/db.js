@@ -160,6 +160,15 @@ create table if not exists event_flyers (
   image_type text not null,
   updated_at timestamptz not null default now()
 );
+-- Stamps a member can collect more than once by hand (founder, 2026-12-28): one row
+-- and one spot on the card, with a count. last_at is when the latest one was given.
+alter table stamps add column if not exists times integer not null default 1;
+alter table stamps add column if not exists last_at timestamptz;
+-- repeats: can be given more than once. Every level_at of them also gives one
+-- of the level_to design (10 Helping Hands = 1 Helping Hand Gold).
+alter table stamp_art add column if not exists repeats boolean not null default false;
+alter table stamp_art add column if not exists level_at integer;
+alter table stamp_art add column if not exists level_to integer;
 create unique index if not exists events_hand_icon on events (icon) where kind = 'hand';
 create table if not exists slots (
   id serial primary key,

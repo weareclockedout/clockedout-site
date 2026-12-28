@@ -72,13 +72,14 @@ module.exports = async (req, res) => {
         const rareLine = r
           ? '<p class="rarity' + tierCls + '"><b>' + r.text + " of members</b> have this stamp" + (r.tier ? " · " + r.tier : "") + ".</p>"
           : "<p>" + haveIt + " it so far. Its rarity shows once the event ends.</p>";
-        return "<details><summary aria-label=\"" + U.esc(s.name) + " stamp, " + U.stampDate(s.stamped_at) + (r ? ", " + r.text + " of members have it" : "") + (on ? ", you both have it" : "") + '">' +
+        return "<details><summary aria-label=\"" + U.esc(s.name) + " stamp, " + (s.times > 1 ? "collected " + s.times + " times, " : "") + U.stampDate(s.stamped_at) + (r ? ", " + r.text + " of members have it" : "") + (on ? ", you both have it" : "") + '">' +
           '<span class="mini' + (on ? " is-shared" : "") + '">' + (stampImageUrl(s.icon)
             ? '<img src="' + U.esc(stampImageUrl(s.icon)) + '" alt="">'
-            : '<img src="/assets/passport/ring-red.png" alt="">') + "</span>" +
+            : '<img src="/assets/passport/ring-red.png" alt="">') + (s.times > 1 ? '<b class="times">×' + s.times + "</b>" : "") + "</span>" +
           '<span class="stamp-name' + (on ? " is-shared" : "") + '">' + U.esc(s.name.toUpperCase()) + '</span><span class="stamp-date">' + U.stampDate(s.stamped_at).slice(0, 6) + "</span>" +
           (r ? '<span class="stamp-pct' + tierCls + '">' + r.text + "</span>" : "") + "</summary>" +
           '<div class="stamp-detail"><h3>' + U.esc(s.name.toUpperCase()) + '</h3><p class="label">' + U.stampDate(s.stamped_at) + (s.place ? " · " + U.esc(s.place.toUpperCase()) : "") + "</p>" +
+          (s.times > 1 ? "<p><b>Collected " + s.times + " times.</b> Last one " + U.stampDate(s.last_at || s.stamped_at) + ".</p>" : "") +
           (on ? '<p class="both"><b>You were both there.</b></p>' : "") + rareLine + "</div></details>";
       }).join("") + "</div></div>";
     }

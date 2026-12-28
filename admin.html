@@ -153,7 +153,7 @@
 
     <section class="panel" id="giveBox" data-tab="stamps">
       <h2>GIVE A STAMP BY HAND</h2>
-      <p class="hint">No event needed. Pick a stamp, tick the members, and it lands on their cards straight away. Each member can be given each stamp by hand once; take it back from their Stamps list on the Members tab.</p>
+      <p class="hint">No event needed. Pick a stamp, tick the members, and it lands on their cards straight away. Each member gets a stamp once, unless you switch on Repeats for it in the library above. Take one back from their Stamps list on the Members tab.</p>
       <span class="pick-label" id="giveLabel">STAMP · <b id="giveName">none yet</b></span>
       <div class="picker" id="givePicker" role="radiogroup" aria-labelledby="giveLabel"></div>
       <div class="filter-row">
@@ -164,6 +164,19 @@
       <ul class="list give-list" id="giveList"></ul>
       <button class="btn primary" type="button" id="giveBtn" disabled>Pick members to give it to</button>
     </section>
+
+    <dialog id="repDialog" class="upload-dialog" aria-labelledby="repTitle"><form id="repForm" class="upload-box">
+      <h3 id="repTitle">REPEATS</h3>
+      <label class="check"><input type="checkbox" id="repOn"> Members can collect this more than once</label>
+      <p class="hint">It stays one stamp on their card, with a count: ×2, ×3. Only the first one fills a spot on their page of 8.</p>
+      <div id="repMore">
+        <div class="field"><label for="repTo">RARE STAMP IT LEADS TO</label><select class="input" id="repTo"></select></div>
+        <div class="field" id="repAtBox"><label for="repAt">HOW MANY TO EARN IT</label><input class="input" id="repAt" type="number" inputmode="numeric" min="2" max="100" value="10"></div>
+        <p class="hint" id="repSay"></p>
+      </div>
+      <p class="msg error" id="repMsg" role="alert" hidden></p>
+      <div class="actions"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" id="repCancel">Cancel</button></div>
+    </form></dialog>
 
     <dialog id="bulkDialog" class="upload-dialog wide-dialog" aria-labelledby="bulkTitle"><form id="bulkForm" class="upload-box">
       <h3 id="bulkTitle">UPLOAD STAMPS</h3>

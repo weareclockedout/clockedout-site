@@ -119,7 +119,7 @@
   $("artCancel").addEventListener("click", closeUpload);
   function niceName(file) {
     return file.replace(/\.[a-z0-9]+$/i, "").replace(/clocked\s*out/ig, "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_\-]+/g, " ")
-      .replace(/\b(final|copy|stamp|v\d+)\b/ig, "").replace(/\s+/g, " ").trim().replace(/\b\w/g, function (c) { return c.toUpperCase(); }).slice(0, 40);
+      .replace(/\b(final|copy|stamp|transparent|v\d+)\b/ig, "").replace(/\s+/g, " ").trim().replace(/\b\w/g, function (c) { return c.toUpperCase(); }).slice(0, 40);
   }
   function hasTransparency(img) {
     var c = document.createElement("canvas"), w = Math.min(img.naturalWidth, 400), h = Math.round(img.naturalHeight * w / img.naturalWidth);
@@ -752,9 +752,15 @@
       var ul = $("stampList"); ul.innerHTML = "";
       (j.stamps || []).forEach(function (s) {
         ul.appendChild(el("li", {}, [
-          el("div", {}, [el("b", { text: s.name }), el("small", { text: fmt.format(new Date(s.stamped_at)) + (s.kind === "hand" ? " · given by hand" : "") })]),
-          el("button", { class: "mini-btn", type: "button", text: "Remove", on: { click: function () {
-            if (!confirm("Remove the " + s.name + " stamp from " + m.name + "?")) return;
+          el("div", {}, [el("b", { text: s.name + (s.times > 1 ? " ×" + s.times : "") }), el("small", { text: fmt.format(new Date(s.stamped_at)) + (s.kind === "hand" ? " · given by hand" : "") })]),
+          s.times > 1 ? el("button", { class: "mini-btn", type: "button", text: "Take one back", on: { click: function () {
+            if (!confirm("Take one " + s.name + " back from " + m.name + "? They'll have " + (s.times - 1) + " left.")) return;
+            api("stamp.takeback", { member_id: m.id, event_id: s.event_id }).then(function (r) {
+              flash(r.error || "Took one back." + (r.level ? " Their " + r.level.name + " went with it." : ""), !!r.error); load();
+            });
+          } } }) : null,
+          el("button", { class: "mini-btn", type: "button", text: s.times > 1 ? "Remove all" : "Remove", on: { click: function () {
+            if (!confirm("Remove " + (s.times > 1 ? "all " + s.times + " " + s.name + " stamps" : "the " + s.name + " stamp") + " from " + m.name + "?")) return;
             api("stamp.remove", { member_id: m.id, event_id: s.event_id }).then(load);
           } } })
         ]));
@@ -769,7 +775,7 @@
     var v = $("stampEvent").value;
     if (v.indexOf("design:") === 0) {
       api("stamp.give", { icon: v.slice(7), member_ids: [openMember.id] }).then(function (r) {
-        flash(r.error || (r.added ? "Stamp added." : "They already have that stamp."), !!r.error);
+        flash(r.error || (r.added ? "Stamp added." + levelText(r.levels) : "They already have that stamp."), !!r.error);
         load();
       });
       return;
@@ -796,6 +802,10 @@
       var bits = [d.holders ? d.holders + (d.holders === 1 ? " member has it" : " members have it") : "Nobody has it yet"];
       if (d.used) bits.push("on " + d.used + (d.used === 1 ? " event" : " events"));
       if (d.builtIn) bits.push("built in");
+      if (d.art && d.art.repeats) {
+        var up = (data.art || []).filter(function (a) { return a.id === d.art.level_to; })[0];
+        bits.push(up ? "repeats, every " + d.art.level_at + " earns " + up.name : "repeats");
+      }
       var actions = [el("button", { class: "mini-btn", type: "button", text: "Give by hand", on: { click: function () {
         givePick = d.key; renderGive(); $("giveBox").scrollIntoView({ behavior: "smooth", block: "start" });
       } } })];
@@ -804,6 +814,7 @@
         if (name == null || !name.trim() || name.trim() === d.label) return;
         api("art.rename", { id: d.art.id, name: name.trim() }).then(function (r) { if (r.error) flash(r.error, true); else flash("Renamed to " + name.trim() + "."); load(); });
       } } }));
+      if (d.art) actions.push(el("button", { class: "mini-btn", type: "button", text: "Repeats", on: { click: function () { openRepeats(d.art); } } }));
       if (d.art && !d.used && !d.holders) actions.push(el("button", { class: "mini-btn del", type: "button", text: "Delete", on: { click: function () {
         if (!confirm("Delete the " + d.label + " stamp from your library?")) return;
         api("art.delete", { id: d.art.id }).then(function (r) { if (r.error) flash(r.error, true); else flash("Stamp deleted."); load(); });
@@ -816,6 +827,33 @@
     });
     if (!designs.length) grid.appendChild(el("p", { class: "hint", text: "No stamps yet. Upload your designs to start the library." }));
   }
+
+  // Stamps members can collect more than once, and the rare one they lead to.
+  var repArt = null;
+  function openRepeats(a) {
+    repArt = a;
+    $("repTitle").textContent = "REPEATS · " + a.name.toUpperCase();
+    $("repOn").checked = !!a.repeats; $("repAt").value = a.level_at || 10; $("repMsg").hidden = true;
+    var sel = $("repTo"); sel.innerHTML = "";
+    sel.appendChild(el("option", { value: "", text: "None, just count them" }));
+    (data.art || []).forEach(function (x) { if (x.id !== a.id && !x.level_to) sel.appendChild(el("option", { value: String(x.id), text: x.name })); });
+    sel.value = a.level_to ? String(a.level_to) : "";
+    drawRepeats(); openDlg($("repDialog"));
+  }
+  function drawRepeats() {
+    var to = $("repTo"), n = parseInt($("repAt").value, 10) || 10;
+    $("repMore").hidden = !$("repOn").checked; $("repAtBox").hidden = !to.value;
+    $("repSay").textContent = to.value ? "At " + n + " they get " + to.options[to.selectedIndex].text + " by itself. At " + n * 2 + " it becomes ×2." : "";
+  }
+  ["repOn", "repTo", "repAt"].forEach(function (id) { $(id).addEventListener("input", drawRepeats); });
+  $("repCancel").addEventListener("click", function () { closeDlg($("repDialog")); });
+  $("repForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    api("art.repeat", { id: repArt.id, repeats: $("repOn").checked, level_to: $("repTo").value, level_at: $("repAt").value }).then(function (r) {
+      if (r.error) { $("repMsg").textContent = r.error; $("repMsg").hidden = false; return; }
+      closeDlg($("repDialog")); flash("Saved for " + repArt.name + "."); load();
+    });
+  });
 
   // Upload many stamps at once: each is trimmed, its plain background made
   // see-through (unless it already is), and named from its file name.
@@ -914,6 +952,14 @@
     next();
   });
 
+  // "Leen just earned Helping Hand Gold."
+  function levelText(levels) {
+    return (levels || []).map(function (l) {
+      var m = data.members.filter(function (x) { return x.id === l.member_id; })[0];
+      return " " + (m ? m.full_name || m.name : "Someone") + " just earned " + l.name + (l.times > 1 ? " ×" + l.times : "") + "!";
+    }).join("");
+  }
+
   // Give a stamp by hand: pick a design, tick members.
   var givePick = "", giveSel = {}, giveQuery = "";
   function renderGive() {
@@ -928,8 +974,10 @@
     $("giveName").textContent = cur ? cur.label : "upload one first";
     renderGiveMembers();
   }
+  function giveRepeats() { return (data.art || []).some(function (a) { return a.key === givePick && a.repeats; }); }
   function giveHave() {
     var have = {};
+    if (giveRepeats()) return have; // can be given again
     ((data.handHolders || {})[givePick] || []).forEach(function (id) { have[id] = true; });
     return have;
   }
@@ -941,7 +989,7 @@
   }
   function renderGiveMembers() {
     var ul = $("giveList"); ul.innerHTML = "";
-    var have = giveHave();
+    var have = giveHave(), times = giveRepeats() ? (data.handTimes || {})[givePick] || {} : {};
     Object.keys(giveSel).forEach(function (k) { if (have[k]) delete giveSel[k]; });
     var shown = giveShown();
     shown.forEach(function (m) {
@@ -950,7 +998,7 @@
       cb.checked = !got && !!giveSel[m.id]; cb.disabled = got;
       cb.addEventListener("change", function () { if (cb.checked) giveSel[m.id] = true; else delete giveSel[m.id]; giveCount(); });
       ul.appendChild(el("li", { class: got ? "got" : "" }, [el("label", { class: "give-row", for: id }, [cb,
-        el("span", {}, [el("b", { text: m.full_name || m.name }), el("small", { text: m.no + " · " + (m.tier === "inner" ? "\u2605 Inner Circle" : "Member") + (got ? " · already has it" : "") })])])]));
+        el("span", {}, [el("b", { text: m.full_name || m.name }), el("small", { text: m.no + " · " + (m.tier === "inner" ? "\u2605 Inner Circle" : "Member") + (got ? " · already has it" : times[m.id] ? " · has ×" + times[m.id] : "") })])])]));
     });
     if (!data.members.length) ul.appendChild(el("li", { text: "No members yet." }));
     else if (!shown.length) ul.appendChild(el("li", { text: "No members match that." }));
@@ -972,19 +1020,19 @@
     var ids = Object.keys(giveSel).map(Number), d = allDesigns().filter(function (x) { return x.key === givePick; })[0];
     if (!ids.length || !d) return;
     if (!confirm("Give the " + d.label + " stamp to " + ids.length + (ids.length === 1 ? " member" : " members") + "? It lands on their cards straight away.")) return;
-    var btn = $("giveBtn"), added = 0, already = 0, i = 0;
+    var btn = $("giveBtn"), added = 0, already = 0, i = 0, levels = [], again = giveRepeats();
     btn.disabled = true;
     function next() {
       if (i >= ids.length) return finish();
       btn.textContent = "Giving… " + i + " of " + ids.length;
       api("stamp.give", { icon: d.key, member_ids: ids.slice(i, i + 20) }).then(function (r) {
         if (r.error) { flash(r.error + (added ? " " + added + " got it before that." : ""), true); giveSel = {}; load(); return; }
-        added += r.added; already += r.already; i += 20; next();
-      }, function () { flash("Lost the connection after " + added + ". Give it again to carry on; nobody gets it twice.", true); load(); });
+        added += r.added; already += r.already; levels = levels.concat(r.levels || []); i += 20; next();
+      }, function () { flash("Lost the connection after " + added + ". " + (again ? "Check the counts in the list before giving it again, so nobody gets an extra one." : "Give it again to carry on; nobody gets it twice."), true); giveSel = {}; load(); });
     }
     function finish() {
       giveSel = {};
-      flash(d.label + " given to " + added + (added === 1 ? " member" : " members") + "." + (already ? " " + already + " already had it." : ""));
+      flash(d.label + " given to " + added + (added === 1 ? " member" : " members") + "." + (already ? " " + already + " already had it." : "") + levelText(levels));
       load();
     }
     next();

@@ -20,7 +20,7 @@ async function memberByCode(code) {
 
 async function stampsFor(memberId) {
   return q(
-    "select s.id, s.stamped_at, e.id as event_id, e.name, e.place, e.icon, e.starts_at, e.ends_at " +
+    "select s.id, s.stamped_at, s.times, s.last_at, e.id as event_id, e.name, e.place, e.icon, e.starts_at, e.ends_at " +
     "from stamps s join events e on e.id = s.event_id where s.member_id = $1 order by s.stamped_at asc, s.id asc",
     [memberId]
   );
@@ -32,7 +32,9 @@ async function passportView(m) {
   const total = stamps.length;
   const page = Math.max(1, Math.ceil(total / PER_PAGE));
   const onPage = stamps.slice((page - 1) * PER_PAGE, page * PER_PAGE);
-  const latest = stamps[total - 1] || null;
+  // The newest one given: a repeat counts as new without moving its spot on the page.
+  const given = (s) => new Date(s.last_at || s.stamped_at).getTime();
+  const latest = stamps.reduce((a, s) => (!a || given(s) >= given(a) ? s : a), null);
   // Rarity: how many members have each of these stamps, out of all members. A stamp
   // from an event that hasn't ended yet is still being handed out, so it gets no %
   // (the first person scanned would otherwise see "1%").
@@ -67,7 +69,7 @@ async function passportView(m) {
     members,
     next,
     art,
-    dateWindow: stampDate(latest ? latest.stamped_at : m.clocked_in)
+    dateWindow: stampDate(latest ? latest.last_at || latest.stamped_at : m.clocked_in)
   };
 }
 

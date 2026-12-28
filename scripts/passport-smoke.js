@@ -779,6 +779,44 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   ok(r.status === 200 && !(await d1("select 1 as x from events where kind = 'hand' and icon = $1", [beach.key])), "once nobody holds it, it can be deleted");
 
   {
+  // ---- stamps that repeat, and the rare one they lead to (2026-12-28) ----
+  const J = async (b) => JSON.parse((await A(b)).body);
+  const help = await J({ action: "art.create", name: "Helping Hand", image: artPng }), gold = await J({ action: "art.create", name: "Helping Hand Gold", image: artPng });
+  const give = () => J({ action: "stamp.give", icon: help.key, member_ids: [faisal.id] });
+  const mine = async (n) => (await J({ action: "member.stamps", id: faisal.id })).stamps.find((s) => s.name === n);
+  const spots = async () => (await d1("select count(*)::int as n from stamps where member_id = $1", [faisal.id])).n;
+  ok((await A({ action: "art.repeat", id: help.id, repeats: true, level_to: help.id, level_at: 10 })).status === 400, "a stamp can't lead to itself");
+  ok((await A({ action: "art.repeat", id: help.id, repeats: true, level_to: gold.id, level_at: 1 })).status === 400, "the level is at least 2");
+  ok((await A({ action: "art.repeat", id: help.id, repeats: true, level_to: gold.id, level_at: 10 })).status === 200, "every 10 Helping Hands earns the gold one");
+  ok((await A({ action: "art.repeat", id: gold.id, repeats: true, level_to: help.id, level_at: 5 })).status === 400, "the rare one can't lead on to another");
+  const before = await spots();
+  let g;
+  for (let i = 0; i < 9; i++) g = await give();
+  ok(g.added === 1 && !g.levels.length && (await mine("Helping Hand")).times === 9 && !(await mine("Helping Hand Gold")), "nine: counted, no gold yet");
+  ok(await spots() === before + 1, "nine of them fill one spot on the page");
+  const strip9 = await call(photo, "GET", "/api/photo?c=" + faisal.code + "&strip=2");
+  ok(strip9.status === 200 && strip9.headers["content-type"] === "image/png", "the card picture draws with a count");
+  if (process.env.STRIP_OUT) fs.writeFileSync(process.env.STRIP_OUT, strip9.body);
+  g = await give();
+  ok(g.levels.length === 1 && g.levels[0].name === "Helping Hand Gold" && (await mine("Helping Hand Gold")).times === 1, "the tenth gives the gold by itself");
+  const { passportView: pv } = require("../api/_lib/passport");
+  ok((await pv(await d1("select * from members where id = $1", [faisal.id]))).latest.name === "Helping Hand Gold", "the notification is about the gold one");
+  r = await call(member, "GET", "/m/x?ref=" + faisal.ref);
+  ok(/<b class="times">×10<\/b>/.test(r.body) && /Collected 10 times/.test(r.body), "the public page shows ×10");
+  const hid = (await mine("Helping Hand")).event_id;
+  g = await J({ action: "stamp.takeback", member_id: faisal.id, event_id: hid });
+  ok(g.left === 9 && g.level && !(await mine("Helping Hand Gold")), "taking the tenth back takes its gold too");
+  for (let i = 0; i < 11; i++) g = await give();
+  ok((await mine("Helping Hand")).times === 20 && (await mine("Helping Hand Gold")).times === 2, "twenty makes the gold ×2");
+  ok((await A({ action: "art.repeat", id: help.id, repeats: false })).status === 400, "repeats can't be switched off while members hold several");
+  ok((await J({ action: "overview" })).handTimes[help.key][faisal.id] === 20, "the dashboard knows each member's count");
+  await A({ action: "stamp.remove", member_id: faisal.id, event_id: hid });
+  await A({ action: "stamp.remove", member_id: faisal.id, event_id: (await mine("Helping Hand Gold")).event_id });
+  ok((await A({ action: "art.delete", id: gold.id })).status === 200 && (await d1("select level_to from stamp_art where id = $1", [help.id])).level_to === null, "deleting the rare stamp clears the rule");
+  await A({ action: "art.delete", id: help.id });
+  }
+
+  {
   // ---- flyer, location only for people coming, calendar ----
   const px = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
   ok((await A({ action: "event.create", name: "Pin Night", icon: "LABRAT", place: "Secret Roof", map_url: "not a link", starts_at: at(3000), ends_at: at(3200) })).status === 400, "a bad map link is refused");

@@ -3,7 +3,7 @@
 const { q, one } = require("./_lib/db");
 const U = require("./_lib/util");
 const { createMember, touchPass } = require("./_lib/passport");
-const { removeStamp, addStamp, designFor, handEvent } = require("./_lib/stamping");
+const { removeStamp, addStamp, designFor, giveByHand, takeOneBack } = require("./_lib/stamping");
 const { pushMember } = require("./_lib/apns");
 const { appleConfig } = require("./_lib/pass");
 const { LABELS, ART, uploadedId } = require("./_lib/icons");
@@ -209,18 +209,18 @@ module.exports = async (req, res) => {
           "from events e where e.kind <> 'hand' order by e.starts_at desc", []),
         q("select id, name, active, created_at from hosts order by name", []),
         // "used": real events and stations that use the design (stamps given by hand don't count).
-        q("select a.id, a.name, a.created_at, (select count(*)::int from events e where e.icon = 'ART:' || a.id and e.kind <> 'hand') as used " +
+        q("select a.id, a.name, a.created_at, a.repeats, a.level_at, a.level_to, (select count(*)::int from events e where e.icon = 'ART:' || a.id and e.kind <> 'hand') as used " +
           "from stamp_art a order by a.created_at desc, a.id desc", []),
         q("select rows_seen, added, skipped, created_at from sheet_sync_log order by id desc limit 20", []),
         q("select added, created_at from sheet_sync_log where added <> '[]' order by id desc limit 1", []),
         // How many members hold each design, from events or by hand.
         q("select e.icon, count(distinct s.member_id)::int as n from stamps s join events e on e.id = s.event_id group by e.icon", []),
-        // Who already has each design given by hand (each member can hold a hand stamp once).
-        q("select e.icon, s.member_id from stamps s join events e on e.id = s.event_id where e.kind = 'hand'", [])
+        // Who already has each design given by hand, and how many (more than one only for designs that repeat).
+        q("select e.icon, s.member_id, s.times from stamps s join events e on e.id = s.event_id where e.kind = 'hand'", [])
       ]);
       const holders = new Map(holderRows.map((r) => [r.icon, r.n]));
-      const handHolders = {};
-      handRows.forEach((r) => { (handHolders[r.icon] = handHolders[r.icon] || []).push(r.member_id); });
+      const handHolders = {}, handTimes = {};
+      handRows.forEach((r) => { (handHolders[r.icon] = handHolders[r.icon] || []).push(r.member_id); (handTimes[r.icon] = handTimes[r.icon] || {})[r.member_id] = r.times; });
       const parse = (t) => { try { return JSON.parse(t || "[]"); } catch (e) { return []; } };
       const lastAdd = lastAddRows[0] && parse(lastAddRows[0].added).length ? lastAddRows[0] : null;
       const sheetSync = {
@@ -266,7 +266,7 @@ module.exports = async (req, res) => {
       return U.json(res, 200, {
         members: members.map((m) => Object.assign(m, { ref: U.memberRef(m), no: U.memberNo(m.number), tier: C.tierOf(m) })),
         visas, invites, visaMode: mode, innerCircleLastDay: C.INNER_CIRCLE_LAST_DAY, visasPerQuarter: C.VISAS_PER_QUARTER,
-        events, hosts, icons: LABELS, handHolders,
+        events, hosts, icons: LABELS, handHolders, handTimes,
         builtIns: builtIns().map((x) => Object.assign(x, { holders: holders.get(x.key) || 0 })),
         art: art.map((a) => Object.assign(a, { key: "ART:" + a.id, src: "/api/photo?art=" + a.id, holders: holders.get("ART:" + a.id) || 0 })),
         origin: U.origin(req), publicOrigin: PUBLIC_SITE, sheetSync,
@@ -359,13 +359,16 @@ module.exports = async (req, res) => {
     }
 
     if (action === "member.stamps") {
-      const rows = await q("select e.id as event_id, e.name, e.kind, s.stamped_at from stamps s join events e on e.id = s.event_id " +
+      const rows = await q("select e.id as event_id, e.name, e.kind, s.stamped_at, s.times, s.last_at from stamps s join events e on e.id = s.event_id " +
         "where s.member_id = $1 order by s.stamped_at", [parseInt(b.id, 10)]);
       return U.json(res, 200, { stamps: rows });
     }
     if (action === "stamp.remove") {
       await removeStamp(parseInt(b.member_id, 10), parseInt(b.event_id, 10));
       return U.json(res, 200, { ok: true });
+    }
+    if (action === "stamp.takeback") {
+      return U.json(res, 200, Object.assign({ ok: true }, await takeOneBack(parseInt(b.member_id, 10), parseInt(b.event_id, 10))));
     }
     if (action === "stamp.add") {
       const r = await addStamp(parseInt(b.member_id, 10), parseInt(b.event_id, 10), null);
@@ -378,14 +381,15 @@ module.exports = async (req, res) => {
       if (!design) return U.json(res, 400, { error: "That stamp isn't in your library any more. Pick another one." });
       const ids = [...new Set([].concat(b.member_ids || []).map((x) => parseInt(x, 10)).filter((x) => Number.isInteger(x) && x > 0))].slice(0, 25);
       if (!ids.length) return U.json(res, 400, { error: "Pick at least one member." });
-      const eventId = await handEvent(design);
       let added = 0, already = 0, missing = 0;
+      const levels = [];
       for (const id of ids) {
         if (!await one("select 1 from members where id = $1", [id])) { missing++; continue; }
-        const r = await addStamp(id, eventId, null);
+        const r = await giveByHand(id, design);
         if (r.added) added++; else already++;
+        if (r.level) levels.push({ member_id: id, name: r.level.name, times: r.level.times });
       }
-      return U.json(res, 200, { ok: true, name: design.name, added, already, missing });
+      return U.json(res, 200, { ok: true, name: design.name, added, already, missing, levels });
     }
 
     if (action === "event.create") {
@@ -566,6 +570,25 @@ module.exports = async (req, res) => {
       }
       return U.json(res, 200, { ok: true });
     }
+    // Whether a design can be collected more than once, and the stamp that every so many bring.
+    if (action === "art.repeat") {
+      const id = parseInt(b.id, 10);
+      if (!await one("select 1 from stamp_art where id = $1", [id])) return U.json(res, 404, { error: "That stamp isn't in your library any more." });
+      const repeats = Boolean(b.repeats), to = repeats && b.level_to ? parseInt(b.level_to, 10) : null;
+      const at = to ? parseInt(b.level_at, 10) : null;
+      if (!repeats && await one("select 1 from stamps s join events e on e.id = s.event_id where e.kind = 'hand' and e.icon = $1 and s.times > 1 limit 1", ["ART:" + id])) {
+        return U.json(res, 400, { error: "Some members already have more than one of this stamp, so it has to stay on." });
+      }
+      if (to) {
+        if (!Number.isInteger(at) || at < 2 || at > 100) return U.json(res, 400, { error: "Pick a number from 2 to 100." });
+        const t = to !== id && await one("select level_to from stamp_art where id = $1", [to]);
+        if (!t) return U.json(res, 400, { error: "Pick a different stamp from your library as the rare one." });
+        if (t.level_to || await one("select 1 from stamp_art where level_to = $1", [id])) return U.json(res, 400, { error: "A rare stamp can't lead to another rare stamp." });
+        await q("update stamp_art set repeats = true where id = $1", [to]); // 20 Helping Hands = 2 golds
+      }
+      await q("update stamp_art set repeats = $2, level_at = $3, level_to = $4 where id = $1", [id, repeats, at, to]);
+      return U.json(res, 200, { ok: true });
+    }
     if (action === "art.delete") {
       const id = parseInt(b.id, 10);
       const n = await one("select count(*)::int as n from events where icon = $1 and kind <> 'hand'", ["ART:" + id]);
@@ -573,6 +596,7 @@ module.exports = async (req, res) => {
       const given = await one("select count(*)::int as n from stamps s join events e on e.id = s.event_id where e.kind = 'hand' and e.icon = $1", ["ART:" + id]);
       if (given.n > 0) return U.json(res, 400, { error: "Members have this stamp (given by hand), so it can't be deleted. Remove it from them first." });
       await q("delete from events where kind = 'hand' and icon = $1", ["ART:" + id]);
+      await q("update stamp_art set level_at = null, level_to = null where level_to = $1", [id]);
       await q("delete from stamp_art where id = $1", [id]);
       return U.json(res, 200, { ok: true });
     }
