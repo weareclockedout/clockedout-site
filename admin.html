@@ -35,6 +35,7 @@
 
     <nav class="tabs" role="tablist" aria-label="Dashboard sections">
       <button class="tab" role="tab" type="button" data-tab="members" id="tab-members" aria-controls="tracker">Members</button>
+      <button class="tab" role="tab" type="button" data-tab="progress" id="tab-progress" aria-controls="progressPanel">Progress</button>
       <button class="tab" role="tab" type="button" data-tab="events" id="tab-events" aria-controls="eventsPanel">Events</button>
       <button class="tab" role="tab" type="button" data-tab="stamps" id="tab-stamps" aria-controls="stampsPanel">Stamps</button>
       <button class="tab" role="tab" type="button" data-tab="live" id="tab-live" aria-controls="livePanel">Live <span class="tab-dot" id="liveDot" hidden></span></button>
@@ -64,6 +65,32 @@
           </div>
         </div>
       </div>
+    </section>
+
+    <section class="panel" id="progressPanel" data-tab="progress" role="tabpanel" aria-labelledby="tab-progress">
+      <h2>PROGRESS</h2>
+      <div class="stats">
+        <div class="stat"><span class="stat-l">HAVE A STAMP</span><b id="pgHave">0</b></div>
+        <div class="stat"><span class="stat-l">HAVE HELPED</span><b id="pgHelp">0</b></div>
+        <div class="stat close"><span class="stat-l">CLOSE TO GOLD</span><b id="pgClose">0</b><small>8 or 9 of 10 colours</small></div>
+        <div class="stat ready"><span class="stat-l">GOLD GIVEN</span><b id="pgGold">0</b><small>Helping Hand Gold</small></div>
+      </div>
+      <div class="filter-row">
+        <label class="sr-only" for="pgSearch">Search members</label>
+        <input class="input" id="pgSearch" type="search" placeholder="Search a name or number">
+        <label class="sr-only" for="pgSort">Order</label>
+        <select class="input" id="pgSort"><option value="help">Most Helping Hands first</option><option value="stamps">Most stamps first</option><option value="recent">Latest stamp first</option><option value="number">Member number</option></select>
+      </div>
+      <label class="check"><input type="checkbox" id="pgAll"> Show members with no stamps too</label>
+      <ul class="list pg-list" id="pgList"></ul>
+    </section>
+
+    <section class="panel" data-tab="progress">
+      <h2>RECENTLY REMOVED</h2>
+      <p class="hint">Deleted members and removed stamps stay here for 30 days. Restore puts them back exactly as they were.</p>
+      <ul class="list" id="trashList"></ul>
+      <h3 class="sub">BACKUP SHEET</h3>
+      <p class="hint" id="backupLine"></p>
     </section>
 
     <section class="panel" id="tracker" data-tab="members" role="tabpanel" aria-labelledby="tab-members">
@@ -162,6 +189,7 @@
         <div class="chips"><button class="chip" type="button" id="giveAll">Tick everyone shown</button><button class="chip" type="button" id="giveNone">Clear</button></div>
       </div>
       <ul class="list give-list" id="giveList"></ul>
+      <div class="field"><label for="giveNote">WHAT FOR? (OPTIONAL, ONLY YOU SEE THIS)</label><input class="input" id="giveNote" maxlength="140" placeholder="Drove three people home"></div>
       <button class="btn primary" type="button" id="giveBtn" disabled>Pick members to give it to</button>
     </section>
 
@@ -320,6 +348,8 @@
       <h2 id="stampTitle">STAMPS</h2>
       <ul class="list" id="stampList"></ul>
       <form id="stampAddForm" class="manual-row"><select class="input" id="stampEvent" aria-label="Event to stamp"></select><button class="btn" type="submit">Add stamp by hand</button></form>
+      <h3 class="sub">HISTORY</h3>
+      <ul class="list history" id="stampHistory"></ul>
     </section>
 
     <button class="btn" id="logout" type="button">Sign out</button>

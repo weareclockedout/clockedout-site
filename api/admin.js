@@ -6,8 +6,9 @@ const { createMember, touchPass } = require("./_lib/passport");
 const { removeStamp, addStamp, designFor, giveByHand, takeOneBack } = require("./_lib/stamping");
 const { pushMember } = require("./_lib/apns");
 const { appleConfig } = require("./_lib/pass");
-const { LABELS, ART, uploadedId } = require("./_lib/icons");
+const { LABELS, ART, BY_HAND, HELP_COLOURS, uploadedId } = require("./_lib/icons");
 const C = require("./_lib/club");
+const T = require("./_lib/trash");
 const B = require("./_lib/booking");
 const E = require("./_lib/eventinfo");
 const N = require("./_lib/notify");
@@ -42,7 +43,7 @@ const BAD_FLYER = "That flyer didn't work. Try a JPEG or PNG.";
 
 // Built-in stamps for the picker (Lab Rat).
 function builtIns() {
-  return Object.keys(ART).map((k) => ({ key: k, label: LABELS[k], src: "/assets/passport/stamps/" + ART[k] }));
+  return Object.keys(ART).map((k) => ({ key: k, label: LABELS[k], src: "/assets/passport/stamps/" + ART[k], byHand: BY_HAND.includes(k) }));
 }
 
 function memberFields(b) {
@@ -180,12 +181,36 @@ module.exports = async (req, res) => {
       await q("delete from sheet_sync_log where created_at < now() - interval '30 days'", []);
       return U.json(res, 200, { ok: true, results });
     }
+    // Everything the nightly backup sheet needs (apps-script/stamp-backup.gs), with the
+    // sync key. No phone numbers, photos or card links.
+    if (action === "backup.read") {
+      if (!U.sameText(b.key || "", U.syncKey())) return U.json(res, 401, { error: "That sync key didn't work. Copy it again from the dashboard." });
+      await T.purge();
+      const day = (d) => (d ? new Date(d).toISOString() : "");
+      const [ms, st, lg] = await Promise.all([
+        q("select id, number, coalesce(full_name, name) as name, clocked_in from members order by number", []),
+        q("select s.member_id, s.times, s.stamped_at, s.last_at, e.name, e.icon, e.kind from stamps s join events e on e.id = s.event_id order by s.stamped_at, s.id", []),
+        q("select number, member_name, stamp, times, kind, note, by_name, at from stamp_log order by at desc, id desc limit 20000", [])
+      ]);
+      const by = new Map(ms.map((m) => [m.id, m]));
+      await C.setSetting("backup_at", new Date().toISOString());
+      return U.json(res, 200, { ok: true,
+        members: ms.map((m) => {
+          const mine = st.filter((s) => s.member_id === m.id), n = mine.length, t = (k) => (mine.find((s) => s.kind === "hand" && s.icon === k) || { times: 0 }).times;
+          return [U.memberNo(m.number), m.name, C.tierOf(m) === "inner" ? "Inner Circle" : "Member", n, n ? Math.floor((n - 1) / 8) + 1 : 1, n ? ((n - 1) % 8) + 1 : 0, t("HELP"), t("HELPGOLD"),
+            day(mine.reduce((a, s) => Math.max(a, new Date(s.last_at || s.stamped_at).getTime()), 0) || null)];
+        }),
+        stamps: st.map((s) => { const m = by.get(s.member_id); return [U.memberNo(m.number), m.name, s.name, s.times, s.kind === "hand" ? "By hand" : "Event", day(s.stamped_at), day(s.last_at || s.stamped_at)]; }),
+        history: lg.map((l) => [day(l.at), l.number ? U.memberNo(l.number) : "", l.member_name || "", l.stamp, l.kind, l.times, l.note || "", l.by_name || ""])
+      });
+    }
     if (U.session(req, "co_admin") !== "admin") return U.json(res, 401, { error: "signin" });
 
     if (action === "overview") {
       const [members, events, hosts, art, syncLog, lastAddRows, holderRows, handRows] = await Promise.all([
         q("select m.id, m.number, m.code, m.secret, m.name, m.full_name, m.instagram, m.snapchat, m.tiktok, m.favourite, m.whatsapp, m.wants, m.weird_fact, m.card_sent_at, m.card_colour, m.gender, m.city, " +
           "(m.photo is not null) as has_photo, m.clocked_in, m.pass_updated_at, (select count(*)::int from stamps s where s.member_id = m.id) as stamps, " +
+          "(select max(coalesce(s.last_at, s.stamped_at)) from stamps s where s.member_id = m.id) as last_stamp, " +
           "(select count(*)::int from devices d where d.member_id = m.id) as phones from members m order by m.number", []),
         q("select e.*, (select count(*)::int from stamps s where s.event_id = e.id) as stamped, " +
           "(select extract(epoch from f.updated_at)::int from event_flyers f where f.event_id = e.id) as flyer_v, " +
@@ -266,7 +291,7 @@ module.exports = async (req, res) => {
       return U.json(res, 200, {
         members: members.map((m) => Object.assign(m, { ref: U.memberRef(m), no: U.memberNo(m.number), tier: C.tierOf(m) })),
         visas, invites, visaMode: mode, innerCircleLastDay: C.INNER_CIRCLE_LAST_DAY, visasPerQuarter: C.VISAS_PER_QUARTER,
-        events, hosts, icons: LABELS, handHolders, handTimes,
+        events, hosts, icons: LABELS, handHolders, handTimes, helpColours: HELP_COLOURS, backupAt: await C.setting("backup_at", null),
         builtIns: builtIns().map((x) => Object.assign(x, { holders: holders.get(x.key) || 0 })),
         art: art.map((a) => Object.assign(a, { key: "ART:" + a.id, src: "/api/photo?art=" + a.id, holders: holders.get("ART:" + a.id) || 0 })),
         origin: U.origin(req), publicOrigin: PUBLIC_SITE, sheetSync,
@@ -350,8 +375,9 @@ module.exports = async (req, res) => {
     // adding that number again by hand (or by importing the sheet) clears it.
     if (action === "member.delete") {
       const id = parseInt(b.id, 10);
-      const m = await one("select number, full_name, name from members where id = $1", [id]);
+      const m = await one("select id, number, full_name, name from members where id = $1", [id]);
       if (!m) return U.json(res, 404, { error: "That member was already deleted." });
+      await T.keepMember(m); // can be restored for 30 days
       await q("delete from members where id = $1", [id]);
       await q("insert into removed_members (number, full_name) values ($1, $2) on conflict (number) do update set full_name = excluded.full_name, removed_at = now()",
         [m.number, m.full_name || m.name]);
@@ -361,11 +387,17 @@ module.exports = async (req, res) => {
     if (action === "member.stamps") {
       const rows = await q("select e.id as event_id, e.name, e.kind, s.stamped_at, s.times, s.last_at from stamps s join events e on e.id = s.event_id " +
         "where s.member_id = $1 order by s.stamped_at", [parseInt(b.id, 10)]);
-      return U.json(res, 200, { stamps: rows });
+      const history = await q("select stamp, times, kind, note, by_name, at from stamp_log where member_id = $1 order by at desc, id desc limit 200", [parseInt(b.id, 10)]);
+      return U.json(res, 200, { stamps: rows, history });
     }
     if (action === "stamp.remove") {
       await removeStamp(parseInt(b.member_id, 10), parseInt(b.event_id, 10));
       return U.json(res, 200, { ok: true });
+    }
+    if (action === "trash.list") return U.json(res, 200, { items: await T.list() });
+    if (action === "trash.restore" || action === "trash.forget") {
+      const r = await (action === "trash.restore" ? T.restore : T.forget)(parseInt(b.id, 10));
+      return U.json(res, r.error ? 400 : 200, r);
     }
     if (action === "stamp.takeback") {
       return U.json(res, 200, Object.assign({ ok: true }, await takeOneBack(parseInt(b.member_id, 10), parseInt(b.event_id, 10))));
@@ -385,7 +417,7 @@ module.exports = async (req, res) => {
       const levels = [];
       for (const id of ids) {
         if (!await one("select 1 from members where id = $1", [id])) { missing++; continue; }
-        const r = await giveByHand(id, design);
+        const r = await giveByHand(id, design, String(b.note || "").trim().slice(0, 140) || null);
         if (r.added) added++; else already++;
         if (r.level) levels.push({ member_id: id, name: r.level.name, times: r.level.times });
       }

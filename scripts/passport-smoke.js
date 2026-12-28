@@ -127,7 +127,7 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   let ov2 = JSON.parse((await A({ action: "overview" })).body);
   const labEv = ov2.events.find((e) => e.name === "Lab Rat Night");
   ok(labEv.icon === art.key && ov2.art.length === 2 && ov2.art.find((a) => a.key === art.key).used === 1, "overview lists the library and which stamps are in use");
-  ok(ov2.builtIns.length === 1 && ov2.builtIns[0].key === "LABRAT" && ov2.builtIns[0].src, "Lab Rat is the only built-in stamp");
+  ok(ov.builtIns.map((x) => x.key).join() === "LABRAT,HELP,HELPGOLD" && ov.builtIns.filter((x) => !x.byHand).length === 1, "Lab Rat, Helping Hand and its gold are built in; only Lab Rat is for events");
   r = await A({ action: "event.create", name: "Old drawing", icon: "STAR", starts_at: new Date(now).toISOString(), ends_at: new Date(now + 3600e3).toISOString() });
   ok(r.status === 400, "the old line drawings can't be picked any more");
   r = await A({ action: "art.delete", id: art.id });
@@ -814,6 +814,48 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   await A({ action: "stamp.remove", member_id: faisal.id, event_id: (await mine("Helping Hand Gold")).event_id });
   ok((await A({ action: "art.delete", id: gold.id })).status === 200 && (await d1("select level_to from stamp_art where id = $1", [help.id])).level_to === null, "deleting the rare stamp clears the rule");
   await A({ action: "art.delete", id: help.id });
+  }
+
+  {
+  // ---- Helping Hand: 10 colours then gold, history, undo and backup (2026-12-28) ----
+  const J = async (b) => JSON.parse((await A(b)).body);
+  const S = async (n) => (await J({ action: "member.stamps", id: lamaB.id })).stamps.find((s) => s.name === n);
+  const mem = () => d1("select * from members where id = $1", [lamaB.id]);
+  const { passportView: pv } = require("../api/_lib/passport");
+  let g;
+  for (let i = 0; i < 9; i++) g = await J({ action: "stamp.give", icon: "HELP", member_ids: [lamaB.id], note: i === 0 ? "Drove three people home" : "" });
+  let v = await pv(await mem());
+  ok(v.stamps.filter((s) => s.key === "HELP").length === 1 && v.stamps.find((s) => s.key === "HELP").icon === "HELP9" && !g.levels.length, "nine helps: one stamp, in the 9th colour");
+  g = await J({ action: "stamp.give", icon: "HELP", member_ids: [lamaB.id] });
+  v = await pv(await mem());
+  ok(g.levels[0].name === "Helping Hand Gold" && v.stamps.find((s) => s.key === "HELP").icon === "HELP10" && v.stamps.some((s) => s.icon === "HELPGOLD"), "the 10th is Lights Out and brings the gold");
+  r = await call(member, "GET", "/m/x?ref=" + lamaB.ref);
+  ok(/10 of 10 colours collected/.test(r.body) && /help\/gold\.png/.test(r.body), "her page shows all 10 colours and the gold");
+  ok(!/Drove three/.test(r.body), "the note never shows on her page");
+  ok((await call(photo, "GET", "/api/photo?c=" + lamaB.code + "&strip=2")).status === 200, "the card picture draws the colour");
+  let hist = (await J({ action: "member.stamps", id: lamaB.id })).history;
+  ok(hist.filter((h) => /^Helping Hand · /.test(h.stamp)).length === 10 && hist.some((h) => h.note === "Drove three people home" && h.stamp === "Helping Hand · Rug Red"), "the history has a line for each help, with its colour and note");
+  await J({ action: "stamp.remove", member_id: lamaB.id, event_id: (await S("Helping Hand")).event_id });
+  let bin = (await J({ action: "trash.list" })).items;
+  ok(!(await S("Helping Hand")) && /^Helping Hand ×10/.test(bin[0].label), "a removed stamp waits in Recently removed");
+  ok((await A({ action: "trash.restore", id: bin[0].id })).status === 200 && (await S("Helping Hand")).times === 10, "restoring it brings back all 10");
+  const was = await mem(), wasStamps = (await J({ action: "member.stamps", id: lamaB.id })).stamps.length;
+  await A({ action: "member.delete", id: lamaB.id });
+  ok(!(await mem()), "the member is deleted");
+  bin = (await J({ action: "trash.list" })).items;
+  ok((await A({ action: "trash.restore", id: bin[0].id })).status === 200, "a deleted member can be restored");
+  const now2 = await mem();
+  ok(now2.secret === was.secret && now2.photo === was.photo && (await J({ action: "member.stamps", id: lamaB.id })).stamps.length === wasStamps, "with the same card link, photo and stamps");
+  ok(!(await d1("select 1 as x from removed_members where number = $1", [was.number])), "and the sheet sync treats them as a member again");
+  ok((await call(admin, "POST", "/api/admin", { body: { action: "backup.read", key: "wrong" } })).status === 401, "the backup needs the sync key");
+  const bk = JSON.parse((await call(admin, "POST", "/api/admin", { body: { action: "backup.read", key: (await J({ action: "overview" })).sheetSync.key } })).body);
+  const row = bk.members.find((x) => x[0] === "CO-" + String(was.number).padStart(4, "0"));
+  ok(row[6] === 10 && row[7] === 1 && bk.stamps.length > 0 && bk.history.length > 0, "the backup has everyone's progress, stamps and history");
+  ok(!JSON.stringify(bk).includes(was.secret) && !JSON.stringify(bk).includes("+966"), "but no card links or phone numbers");
+  await A({ action: "stamp.remove", member_id: lamaB.id, event_id: (await S("Helping Hand")).event_id });
+  await A({ action: "stamp.remove", member_id: lamaB.id, event_id: (await S("Helping Hand Gold")).event_id });
+  for (const t of (await J({ action: "trash.list" })).items) await A({ action: "trash.forget", id: t.id });
+  ok(!(await J({ action: "trash.list" })).items.length, "delete for good empties Recently removed");
   }
 
   {

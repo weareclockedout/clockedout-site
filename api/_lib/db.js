@@ -169,6 +169,35 @@ alter table stamps add column if not exists last_at timestamptz;
 alter table stamp_art add column if not exists repeats boolean not null default false;
 alter table stamp_art add column if not exists level_at integer;
 alter table stamp_art add column if not exists level_to integer;
+-- The history: one line each time a stamp is given, taken back, removed or restored.
+create table if not exists stamp_log (
+  id serial primary key,
+  member_id integer not null,
+  event_id integer,
+  number integer,
+  member_name text,
+  stamp text not null,
+  times integer not null default 1,
+  kind text not null,
+  note text,
+  by_name text,
+  at timestamptz not null default now()
+);
+create index if not exists stamp_log_member on stamp_log (member_id, event_id);
+-- Stamps from before the history started get their first line from the stamp itself.
+insert into stamp_log (member_id, event_id, number, member_name, stamp, times, kind, by_name, at)
+  select s.member_id, s.event_id, m.number, coalesce(m.full_name, m.name), e.name, s.times, 'given', h.name, s.stamped_at
+  from stamps s join members m on m.id = s.member_id join events e on e.id = s.event_id left join hosts h on h.id = s.host_id
+  where not exists (select 1 from stamp_log l where l.member_id = s.member_id and l.event_id = s.event_id);
+-- Deleted members and removed stamps, kept for 30 days so they can be restored.
+create table if not exists trash (
+  id serial primary key,
+  kind text not null,
+  member_id integer not null,
+  label text not null,
+  data jsonb not null,
+  removed_at timestamptz not null default now()
+);
 create unique index if not exists events_hand_icon on events (icon) where kind = 'hand';
 create table if not exists slots (
   id serial primary key,

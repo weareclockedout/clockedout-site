@@ -2,7 +2,7 @@
 "use strict";
 const { q, one } = require("./db");
 const { PER_PAGE, parseRef, randomId, memberNo, stampDate, rarity } = require("./util");
-const { uploadedId } = require("./icons");
+const { uploadedId, shownIcon } = require("./icons");
 
 async function memberByRef(ref) {
   const p = parseRef(ref);
@@ -19,11 +19,13 @@ async function memberByCode(code) {
 }
 
 async function stampsFor(memberId) {
-  return q(
+  const rows = await q(
     "select s.id, s.stamped_at, s.times, s.last_at, e.id as event_id, e.name, e.place, e.icon, e.starts_at, e.ends_at " +
     "from stamps s join events e on e.id = s.event_id where s.member_id = $1 order by s.stamped_at asc, s.id asc",
     [memberId]
   );
+  // key: the design. icon: the picture to show (the Helping Hand changes colour).
+  return rows.map((s) => Object.assign(s, { key: s.icon, icon: shownIcon(s.icon, s.times) }));
 }
 
 // Everything the card and the member page show, worked out from the records.

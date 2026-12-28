@@ -44,7 +44,8 @@
       $("appleStatus").textContent = j.apple.ready
         ? "Apple Wallet is connected (" + j.apple.passTypeId + "). Members can add their cards."
         : "Apple Wallet isn't connected yet. Everything else works; the Add to Apple Wallet button switches on once the Apple settings are added.";
-      renderPicker(); renderLibrary(); renderGive(); renderEvents(); renderHosts(); renderMembers(); renderSync(); renderVisas(); renderInvites(); renderLiveSelect();
+      renderPicker(); renderLibrary(); renderGive(); renderEvents(); renderHosts(); renderMembers(); renderSync(); renderVisas(); renderInvites(); renderLiveSelect(); renderProgress();
+      if (tab === "progress") loadTrash();
       if (openMember) showStamps(openMember);
     });
   }
@@ -55,6 +56,9 @@
     load().then(function () { flash("Up to date."); }, function () { flash("Couldn't refresh. Check your connection.", true); })
       .then(function () { b.disabled = false; });
   });
+
+  // Helping Hand and its gold are only ever given by hand, never by an event.
+  function eventBuiltIns() { return (data.builtIns || []).filter(function (b) { return !b.byHand; }); }
 
   // ---- stamp picker ----
   function stampInfo(key) {
@@ -99,7 +103,7 @@
       } } }));
       box.appendChild(wrap);
     });
-    (data.builtIns || []).forEach(function (b) { box.appendChild(tile(b)); });
+    eventBuiltIns().forEach(function (b) { box.appendChild(tile(b)); });
     if (!stampInfo(picked)) picked = firstStamp();
     pick(picked);
   }
@@ -216,7 +220,7 @@
     var d = $("swapDialog"), box = $("swapPicker");
     $("swapFor").textContent = "Pick the stamp for " + e.name + "." + (e.stamped ? " The " + e.stamped + (e.stamped === 1 ? " member" : " members") + " who have it will see the new picture." : "");
     box.innerHTML = "";
-    var all = (data.art || []).map(function (a) { return { key: a.key, label: a.name, src: a.src }; }).concat(data.builtIns || []);
+    var all = (data.art || []).map(function (a) { return { key: a.key, label: a.name, src: a.src }; }).concat(eventBuiltIns());
     all.forEach(function (info) {
       box.appendChild(el("button", { class: "tile", type: "button", "aria-pressed": info.key === e.icon ? "true" : "false", "aria-checked": info.key === e.icon ? "true" : "false", title: info.label,
         on: { click: function () {
@@ -766,6 +770,16 @@
         ]));
       });
       if (!(j.stamps || []).length) ul.appendChild(el("li", { text: "No stamps yet." }));
+      var hs = $("stampHistory"); hs.innerHTML = "";
+      (j.history || []).forEach(function (h) {
+        var minus = h.kind === "removed" || h.kind === "taken back";
+        hs.appendChild(el("li", { class: minus ? "minus" : "" }, [
+          el("b", { text: h.stamp + (h.times > 1 ? " ×" + h.times : "") + (h.kind === "given" ? "" : " · " + h.kind) }),
+          el("small", { text: fmt.format(new Date(h.at)) + (h.by_name ? " · " + h.by_name : "") }),
+          h.note ? el("small", { class: "fact", text: h.note }) : null
+        ]));
+      });
+      if (!(j.history || []).length) hs.appendChild(el("li", { text: "Nothing yet. Every stamp they get is listed here with its date." }));
     });
     $("stampPanel").scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -792,7 +806,7 @@
   // Every design: uploads (newest first), then the built-in ones.
   function allDesigns() {
     return (data.art || []).map(function (a) { return { key: a.key, label: a.name, src: a.src, holders: a.holders || 0, used: a.used || 0, art: a }; })
-      .concat((data.builtIns || []).map(function (b) { return { key: b.key, label: b.label, src: b.src, holders: b.holders || 0, used: 0, builtIn: true }; }));
+      .concat((data.builtIns || []).map(function (b) { return { key: b.key, label: b.label, src: b.src, holders: b.holders || 0, used: 0, builtIn: true, byHand: b.byHand }; }));
   }
   function renderLibrary() {
     var grid = $("libGrid"); grid.innerHTML = "";
@@ -801,7 +815,9 @@
     designs.forEach(function (d) {
       var bits = [d.holders ? d.holders + (d.holders === 1 ? " member has it" : " members have it") : "Nobody has it yet"];
       if (d.used) bits.push("on " + d.used + (d.used === 1 ? " event" : " events"));
-      if (d.builtIn) bits.push("built in");
+      if (d.key === "HELP") bits.push("10 colours, the 10th brings the gold");
+      else if (d.key === "HELPGOLD") bits.push("earned with 10 Helping Hands");
+      else if (d.builtIn) bits.push("built in");
       if (d.art && d.art.repeats) {
         var up = (data.art || []).filter(function (a) { return a.id === d.art.level_to; })[0];
         bits.push(up ? "repeats, every " + d.art.level_at + " earns " + up.name : "repeats");
@@ -974,7 +990,7 @@
     $("giveName").textContent = cur ? cur.label : "upload one first";
     renderGiveMembers();
   }
-  function giveRepeats() { return (data.art || []).some(function (a) { return a.key === givePick && a.repeats; }); }
+  function giveRepeats() { return givePick === "HELP" || givePick === "HELPGOLD" || (data.art || []).some(function (a) { return a.key === givePick && a.repeats; }); }
   function giveHave() {
     var have = {};
     if (giveRepeats()) return have; // can be given again
@@ -1025,13 +1041,13 @@
     function next() {
       if (i >= ids.length) return finish();
       btn.textContent = "Giving… " + i + " of " + ids.length;
-      api("stamp.give", { icon: d.key, member_ids: ids.slice(i, i + 20) }).then(function (r) {
+      api("stamp.give", { icon: d.key, member_ids: ids.slice(i, i + 20), note: $("giveNote").value }).then(function (r) {
         if (r.error) { flash(r.error + (added ? " " + added + " got it before that." : ""), true); giveSel = {}; load(); return; }
         added += r.added; already += r.already; levels = levels.concat(r.levels || []); i += 20; next();
       }, function () { flash("Lost the connection after " + added + ". " + (again ? "Check the counts in the list before giving it again, so nobody gets an extra one." : "Give it again to carry on; nobody gets it twice."), true); giveSel = {}; load(); });
     }
     function finish() {
-      giveSel = {};
+      giveSel = {}; $("giveNote").value = "";
       flash(d.label + " given to " + added + (added === 1 ? " member" : " members") + "." + (already ? " " + already + " already had it." : "") + levelText(levels));
       load();
     }
@@ -1122,10 +1138,10 @@
   function deleteMember(m) {
     var who = (m.full_name || m.name) + " (" + m.no + ")";
     var lost = m.stamps ? "\n\nTheir " + m.stamps + (m.stamps === 1 ? " stamp" : " stamps") + ", photo and card will be deleted too." : "\n\nTheir photo and card will be deleted too.";
-    if (!confirm("Delete " + who + "? This can't be undone." + lost + "\n\nThe sign-up sheet won't add them back. To bring them back later, add them by hand with the same number.")) return;
+    if (!confirm("Delete " + who + "?" + lost + "\n\nYou can restore them for 30 days from Progress, under Recently removed. After that they're gone for good.")) return;
     api("member.delete", { id: m.id }).then(function (r) {
       if (r.error) return flash(r.error, true);
-      flash(who + " was deleted.");
+      flash(who + " was deleted. To undo it: Progress, Recently removed.");
       if (editing && editing.id === m.id) resetMemberForm();
       load();
     });
@@ -1144,8 +1160,73 @@
     });
   });
 
+  // ---- progress: where every member is, what was removed, and the backup ----
+  function renderProgress() {
+    var help = (data.handTimes || {}).HELP || {}, gold = (data.handTimes || {}).HELPGOLD || {}, colours = data.helpColours || [];
+    var rows = data.members.map(function (m) {
+      var h = help[m.id] || 0;
+      return { m: m, h: h, g: gold[m.id] || 0, on: h ? (h - 1) % 10 + 1 : 0, p: progress(m.stamps) };
+    });
+    var count = function (f) { return rows.filter(f).length; };
+    $("pgHave").textContent = count(function (r) { return r.m.stamps; });
+    $("pgHelp").textContent = count(function (r) { return r.h; });
+    $("pgClose").textContent = count(function (r) { return r.on === 8 || r.on === 9; });
+    $("pgGold").textContent = rows.reduce(function (n, r) { return n + r.g; }, 0);
+    var qy = $("pgSearch").value.trim().toLowerCase(), sort = $("pgSort").value;
+    var shown = rows.filter(function (r) {
+      if (!qy) return $("pgAll").checked || r.m.stamps;
+      return [r.m.name, r.m.full_name || "", r.m.no, String(r.m.number)].some(function (t) { return t.toLowerCase().indexOf(qy) !== -1; });
+    });
+    var at = function (r) { return r.m.last_stamp ? new Date(r.m.last_stamp).getTime() : 0; };
+    shown.sort(function (a, b) {
+      var d = sort === "help" ? b.h - a.h || b.m.stamps - a.m.stamps : sort === "stamps" ? b.m.stamps - a.m.stamps || b.h - a.h : sort === "recent" ? at(b) - at(a) : 0;
+      return d || a.m.number - b.m.number;
+    });
+    var ul = $("pgList"); ul.innerHTML = "";
+    function bar(label, n, of) {
+      return el("div", {}, [el("small", { text: label }), el("span", { class: "bar", "aria-hidden": "true" }, [el("span", { class: "fill" + (n >= of ? " ready" : n >= of - 2 ? " close" : ""), style: "width:" + Math.round(n / of * 100) + "%" })])]);
+    }
+    shown.forEach(function (r) {
+      var m = r.m;
+      ul.appendChild(el("li", {}, [
+        el("img", { class: "pg-pic" + (r.h ? "" : " off"), alt: r.h ? "Helping Hand, " + colours[r.on - 1] : "", loading: "lazy", src: "/assets/passport/stamps/help/" + ("0" + (r.on || 1)).slice(-2) + ".png" }),
+        el("div", { class: "pg-main" }, [
+          el("div", {}, [el("b", { text: m.full_name || m.name }), r.g ? el("span", { class: "gold-tag", text: "GOLD" + (r.g > 1 ? " ×" + r.g : "") }) : null,
+            el("small", { text: m.no + (m.last_stamp ? " · last stamp " + dayFmt.format(new Date(m.last_stamp)) : " · no stamps yet") })]),
+          el("div", { class: "pg-bars" }, [bar("Page " + r.p.page + ": " + r.p.onPage + "/8", r.p.onPage, 8), bar("Help: " + r.on + "/10", r.on, 10)])
+        ]),
+        el("button", { class: "mini-btn", type: "button", text: "Open", "aria-label": "Open " + (m.full_name || m.name) + "'s stamps", on: { click: function () { openMember = m; showTab("members"); showStamps(m); } } })
+      ]));
+    });
+    if (!shown.length) ul.appendChild(el("li", { text: qy ? "No members match that." : "Nobody has a stamp yet." }));
+    var b = data.backupAt ? new Date(data.backupAt) : null, late = b && Date.now() - b.getTime() > 36 * 3600e3;
+    $("backupLine").textContent = !b ? "Not switched on yet." : "Last copied to Google Sheets " + fmt.format(b) + "." + (late ? " That's more than a day ago, so something is stuck. Ask Claude to check it." : " It updates every night.");
+    $("backupLine").className = late ? "msg error" : "hint";
+  }
+  ["pgSearch", "pgSort", "pgAll"].forEach(function (id) { $(id).addEventListener("input", renderProgress); });
+  function loadTrash() {
+    return api("trash.list").then(function (j) {
+      var ul = $("trashList"); ul.innerHTML = "";
+      (j.items || []).forEach(function (t) {
+        ul.appendChild(el("li", {}, [
+          el("div", {}, [el("b", { text: t.label }), el("small", { text: (t.kind === "member" ? "Member" : "Stamp") + " removed " + dayFmt.format(new Date(t.removed_at)) + " · kept until " + dayFmt.format(new Date(t.gone_at)) })]),
+          el("div", { class: "ev-actions" }, [
+            el("button", { class: "mini-btn strong", type: "button", text: "Restore", on: { click: function () {
+              api("trash.restore", { id: t.id }).then(function (r) { flash(r.error || "Restored: " + t.label + ".", !!r.error); load(); });
+            } } }),
+            el("button", { class: "mini-btn del", type: "button", text: "Delete for good", on: { click: function () {
+              if (!confirm("Delete " + t.label + " for good? This can't be undone.")) return;
+              api("trash.forget", { id: t.id }).then(function (r) { flash(r.error || "Deleted for good.", !!r.error); load(); });
+            } } })
+          ])
+        ]));
+      });
+      if (!(j.items || []).length) ul.appendChild(el("li", { text: "Nothing removed in the last 30 days." }));
+    });
+  }
+
   // ---- tabs ----
-  var TABS = ["members", "events", "stamps", "live", "notify", "visas", "invites", "setup"];
+  var TABS = ["members", "progress", "events", "stamps", "live", "notify", "visas", "invites", "setup"];
   var tab = "members";
   function showTab(name, liveEventId) {
     if (TABS.indexOf(name) < 0) name = "members";
@@ -1157,6 +1238,7 @@
     });
     if (history.replaceState) history.replaceState(null, "", "#" + name);
     if (name === "notify") loadNews();
+    if (name === "progress") loadTrash();
     if (name === "live") { if (liveEventId) $("liveSel").value = String(liveEventId); loadLive(); }
     window.scrollTo(0, 0);
   }
@@ -1253,7 +1335,7 @@
     sel.innerHTML = "";
     sel.appendChild(el("option", { value: "", text: "Same as the event" }));
     (data.art || []).forEach(function (a) { sel.appendChild(el("option", { value: a.key, text: a.name })); });
-    (data.builtIns || []).forEach(function (b) { sel.appendChild(el("option", { value: b.key, text: b.label })); });
+    eventBuiltIns().forEach(function (b) { sel.appendChild(el("option", { value: b.key, text: b.label })); });
     sel.value = current && current !== parentIcon ? current : "";
   }
   function openStations(e) {

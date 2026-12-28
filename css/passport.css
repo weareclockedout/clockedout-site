@@ -199,3 +199,7 @@ button.slot:hover { border-color: var(--night); }
 .wrap > .where { background: var(--card); }
 .news { padding: 14px; border-radius: 12px; background: var(--sticky); gap: 6px; }
 .news p { margin: 0; }
+
+.help-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 4px 0; }
+.help-row img { width: 100%; height: auto; display: block; }
+.help-row img.off { opacity: .15; filter: grayscale(1); }

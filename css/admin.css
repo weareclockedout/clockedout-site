@@ -238,6 +238,17 @@ h3.sub { font: 700 12px "Space Mono", monospace; letter-spacing: 1px; color: var
 
 #repMore { display: flex; flex-direction: column; gap: 12px; }
 
+/* Progress tab and history */
+.pg-list li { align-items: center; flex-wrap: nowrap; }
+.pg-pic { width: 52px; height: 52px; flex-shrink: 0; }
+.pg-pic.off { opacity: .2; filter: grayscale(1); }
+.pg-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.pg-bars { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pg-bars small { white-space: nowrap; }
+.list li .gold-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--night); color: #F3D27A; font: 700 11px/1.5 "Space Mono", monospace; }
+.history li { display: block; padding: 8px 12px; }
+.history li.minus b { color: var(--red); }
+
 /* The Saudi riyal symbol: takes the colour and size of the text around it.
    SAMA's rules: always left of the number, with a space, never stretched. */
 .sar { display: inline-block; width: .86em; height: .96em; margin-right: .36em; vertical-align: -.12em; background: currentColor; -webkit-mask: url(/assets/passport/riyal.svg) center / contain no-repeat; mask: url(/assets/passport/riyal.svg) center / contain no-repeat; }

@@ -3,21 +3,38 @@
 const { q, one } = require("./db");
 const { touchPass } = require("./passport");
 const { pushMember } = require("./apns");
-const { ART, LABELS, uploadedId } = require("./icons");
+const { ART, LABELS, HELP_COLOURS, helpStep, uploadedId } = require("./icons");
 
-async function addStamp(memberId, eventId, hostId) {
+// Writes a line in the history (stamp_log).
+async function logStamp(memberId, eventId, kind, o) {
+  await q("insert into stamp_log (member_id, event_id, number, member_name, stamp, times, kind, note, by_name) " +
+    "select m.id, e.id, m.number, coalesce(m.full_name, m.name), $4, $5, $3, $6, $7 from members m, events e where m.id = $1 and e.id = $2",
+    [memberId, eventId, kind, o.stamp, o.times || 1, o.note || null, o.by || null]);
+}
+const stampName = (name, icon, times) => (icon === "HELP" ? name + " · " + HELP_COLOURS[helpStep(times) - 1] : name);
+
+async function addStamp(memberId, eventId, hostId, o) {
   const row = await one(
     "insert into stamps (member_id, event_id, host_id) values ($1,$2,$3) on conflict (member_id, event_id) do nothing returning id",
     [memberId, eventId, hostId || null]
   );
   if (!row) return { added: false, reason: "already" };
+  const ev = await one("select e.name, (select h.name from hosts h where h.id = $2) as host from events e where e.id = $1", [eventId, hostId || null]);
+  await logStamp(memberId, eventId, "given", { stamp: ev.name, note: o && o.note, by: ev.host || "Dashboard" });
   await touchPass(memberId);
   const push = await pushMember(memberId).catch((e) => ({ error: String(e.message || e) }));
   const total = await one("select count(*)::int as n from stamps where member_id = $1", [memberId]);
   return { added: true, total: total.n, push };
 }
 
+// Removes a stamp and all its repeats. It can be restored for 30 days.
 async function removeStamp(memberId, eventId) {
+  const s = await one("select s.*, e.name, e.icon, coalesce(m.full_name, m.name) as who from stamps s join events e on e.id = s.event_id join members m on m.id = s.member_id " +
+    "where s.member_id = $1 and s.event_id = $2", [memberId, eventId]);
+  if (!s) return null;
+  await q("insert into trash (kind, member_id, label, data) values ('stamp', $1, $2, $3::jsonb)",
+    [memberId, s.name + (s.times > 1 ? " ×" + s.times : "") + " · " + s.who, JSON.stringify({ stamp: s })]);
+  await logStamp(memberId, eventId, "removed", { stamp: s.name, times: s.times, by: "Dashboard" });
   await q("delete from stamps where member_id = $1 and event_id = $2", [memberId, eventId]);
   await touchPass(memberId);
   return pushMember(memberId).catch(() => null);
@@ -51,28 +68,30 @@ async function handEvent(design) {
   return (await one("select id from events where kind = 'hand' and icon = $1", [design.key])).id;
 }
 
-const rulesFor = async (key) => (uploadedId(key) ? one("select repeats, level_at, level_to from stamp_art where id = $1", [uploadedId(key)]) : null);
+const HELP_RULES = { repeats: true, level_at: HELP_COLOURS.length, level_key: "HELPGOLD" };
+const rulesFor = async (key) => (key === "HELP" ? HELP_RULES : key === "HELPGOLD" ? { repeats: true } : uploadedId(key) ? one("select repeats, level_at, 'ART:' || level_to as level_key from stamp_art where id = $1", [uploadedId(key)]) : null);
 
 // Adds one of a design that repeats. Returns the member's new count.
-async function addOne(memberId, design) {
+async function addOne(memberId, design, note) {
   const eventId = await handEvent(design);
   const row = await one(
     "insert into stamps (member_id, event_id) values ($1,$2) on conflict (member_id, event_id) " +
     "do update set times = stamps.times + 1, last_at = clock_timestamp() returning times", [memberId, eventId]);
+  await logStamp(memberId, eventId, "given", { stamp: stampName(design.name, design.key, row.times), times: row.times, note, by: "Dashboard" });
   return row.times;
 }
 
 // Gives a design by hand. One that repeats counts up; reaching its level (every 10,
 // say) also gives the level stamp. The card is pushed once, so the member gets a
 // single notification, about the level stamp when there is one.
-async function giveByHand(memberId, design) {
+async function giveByHand(memberId, design, note) {
   const rules = await rulesFor(design.key);
-  if (!rules || !rules.repeats) return addStamp(memberId, await handEvent(design), null);
-  const times = await addOne(memberId, design);
+  if (!rules || !rules.repeats) return addStamp(memberId, await handEvent(design), null, { note });
+  const times = await addOne(memberId, design, note);
   let level = null;
-  if (rules.level_at && rules.level_to && times % rules.level_at === 0) {
-    const up = await designFor("ART:" + rules.level_to);
-    if (up) level = { name: up.name, times: await addOne(memberId, up) };
+  if (rules.level_at && rules.level_key && times % rules.level_at === 0) {
+    const up = await designFor(rules.level_key);
+    if (up) level = { name: up.name, times: await addOne(memberId, up, "Earned with " + times + " × " + design.name) };
   }
   await touchPass(memberId);
   await pushMember(memberId).catch(() => null);
@@ -89,19 +108,23 @@ async function dropOne(memberId, eventId) {
 
 // Undoes one hand stamp, and the level stamp it brought if it was the one that reached it.
 async function takeOneBack(memberId, eventId) {
-  const s = await one("select s.times, e.icon from stamps s join events e on e.id = s.event_id where s.member_id = $1 and s.event_id = $2 and e.kind = 'hand'", [memberId, eventId]);
+  const s = await one("select s.times, e.icon, e.name from stamps s join events e on e.id = s.event_id where s.member_id = $1 and s.event_id = $2 and e.kind = 'hand'", [memberId, eventId]);
   if (!s) return { left: 0, level: null };
   const rules = await rulesFor(s.icon);
   let level = null;
-  if (rules && rules.repeats && rules.level_at && rules.level_to && s.times % rules.level_at === 0) {
-    const up = await designFor("ART:" + rules.level_to);
+  if (rules && rules.repeats && rules.level_at && rules.level_key && s.times % rules.level_at === 0) {
+    const up = await designFor(rules.level_key);
     const ev = up && await one("select s.event_id from stamps s join events e on e.id = s.event_id where s.member_id = $1 and e.kind = 'hand' and e.icon = $2", [memberId, up.key]);
-    if (ev) level = { name: up.name, left: await dropOne(memberId, ev.event_id) };
+    if (ev) {
+      await logStamp(memberId, ev.event_id, "taken back", { stamp: up.name, by: "Dashboard" });
+      level = { name: up.name, left: await dropOne(memberId, ev.event_id) };
+    }
   }
+  await logStamp(memberId, eventId, "taken back", { stamp: stampName(s.name, s.icon, s.times), times: s.times, by: "Dashboard" });
   const left = await dropOne(memberId, eventId);
   await touchPass(memberId);
   await pushMember(memberId).catch(() => null);
   return { left, level };
 }
 
-module.exports = { addStamp, removeStamp, designFor, handEvent, giveByHand, takeOneBack };
+module.exports = { logStamp, addStamp, removeStamp, designFor, handEvent, giveByHand, takeOneBack };
