@@ -440,6 +440,7 @@
       : "It's a digital ID. We scan it at events to give you your stamps.\n\nOpen your link and save it to your Home Screen:\n";
     return "Hey " + first + ", it's Faisal Nejaim, founder of Clocked Out. " + why + " You're number CO-" + ("000" + m.number).slice(-4) + ".\n\n" +
       wallet + link + "\n\n" +
+      (m.has_photo ? "" : "Add your photo while you're there.\n\n") +
       "The link is personal to you, so please don't forward it.\n\n" +
       "If you'd rather check first, type weareclockedout.com into your browser and you'll see it's the same site. You can also reply here and I'll send you a voice note.\n\n" +
       "Log off. Show face.\nFaisal";
