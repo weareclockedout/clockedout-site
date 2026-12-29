@@ -77,12 +77,12 @@
       '<p class="form-status" id="icStatus" role="status" aria-live="polite"></p></div>' +
     "</form>";
 
-  if (!CO.registrationOpen()) {
-    // Sign-ups have closed for this round.
+  // Sign-ups have closed for this round.
+  function showClosedAfter() {
     mountEl.innerHTML = '<div class="ic-closed" role="status"><strong>' + esc(IC.closedAfterNotice) + '</strong>' + esc(IC.closedAfterSub) + "</div>";
     CO.store.remove(DRAFT_KEY);
-    return;
   }
+  if (!CO.registrationOpen()) { showClosedAfter(); return; }
 
   var closedHTML ='<div class="ic-closed" role="status"><strong>' + esc(IC.closedNotice) + '</strong>' + esc(IC.closedSub) + "</div>";
 
@@ -258,7 +258,9 @@
         CO.store.remove(DRAFT_KEY);
         showSuccess(data && (data.member || data.memberNumber));
       })
-      .catch(function () {
+      .catch(function (err) {
+        // The page was open since before the deadline: the sheet says we're closed.
+        if (err && err.message === "closed") { clearTimeout(saveT); showClosedAfter(); return; }
         statusEl.textContent = E.network;
       })
       .then(function () { sending = false; submitBtn.disabled = false; });

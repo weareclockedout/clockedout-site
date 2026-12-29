@@ -24,6 +24,11 @@ const PRODUCTION = /^(www\.)?weareclockedout\.com$/i;
 const ENDPOINT = process.env.REGISTRATION_ENDPOINT ||
   "https://script.google.com/macros/s/AKfycbz2QDq7_JSNAd7JW1UklbUXU7wzY8RSncKTWFyHa96YUVl7I4p3iIYqArjZO8VgYqA/exec";
 
+// Proves to the sheet's script that a sign-up came through an invite link, so it
+// still gets in after public sign-ups close. Same value as in the script's
+// properties (see showInviteKey in apps-script/inner-circle.gs).
+const INVITE_KEY = (process.env.INVITE_SIGNUP_KEY || "").trim();
+
 async function visa(req, res) {
   const token = String(req.query.token || "");
   const v = /^[a-z0-9]{12,40}$/.test(token) ? await one(
@@ -114,6 +119,7 @@ async function join(req, res) {
             fullName: full, firstName: full, whatsapp: wa, email, city: String(f.city || "").trim().slice(0, 100),
             dayEnds: "", wantToTry: String(f.wantToTry || "").trim().slice(0, 140), comingAlone: String(f.comingAlone || ""),
             format: FORMATS.includes(f.format) ? f.format : "", heardFrom: "Invite link (" + inv.first_name + ")",
+            inviteKey: INVITE_KEY,
             consent: true, consentText: "Agreed on the invite page", submittedAt: now.toISOString(),
             submittedAtJeddah: new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(now),
             page: "https://www.weareclockedout.com/join (invite link)"
@@ -124,7 +130,11 @@ async function join(req, res) {
         } catch (e) {
           console.error("join", e);
           await q("update invites set used_at = null, joined_name = null where id = $1", [inv.id]);
-          err = "That didn’t go through. Check your connection and try again.";
+          // "closed" = the script didn't accept our invite key: INVITE_SIGNUP_KEY is
+          // missing or different in Vercel. The guest can't fix that by retrying.
+          err = e.message === "closed"
+            ? "Something’s wrong on our side, not yours. Tell the person who sent your link. It still works once we fix it."
+            : "That didn’t go through. Check your connection and try again.";
         }
       }
       if (!err) {

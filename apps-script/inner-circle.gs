@@ -2,6 +2,13 @@
 // Each signup from weareclockedout.com becomes one row on the "Signups" tab.
 
 const TAB = "Signups";
+
+// Public sign-ups stop at this moment: 00:00 Jeddah time on 15 Jan 2027, so the
+// last one is 11:59pm on Thu 14 Jan. Keep it the same as REGISTRATION_CLOSES in
+// js/content.js. After it, only one-time invite links (api/visa.js) get through:
+// the website sends the invite key with those, and nobody else knows it.
+const PUBLIC_SIGNUPS_CLOSE = "2027-01-15T00:00:00+03:00";
+const INVITE_KEY_NAME = "INVITE_SIGNUP_KEY"; // the same name in Vercel
 const COLUMNS = [
   ["member", "Member #"],
   ["submittedAtJeddah", "Signed up (Jeddah)"],
@@ -22,6 +29,29 @@ const COLUMNS = [
 // Run this once from the editor: it creates the Signups tab and its headings.
 function setup() {
   getSheet();
+}
+
+// Run this once from the editor: it makes the invite key and shows it in the
+// Execution log. Paste it into Vercel as INVITE_SIGNUP_KEY (Production). Running it
+// again shows the same key. Never put the key in this file: the repo is public.
+function showInviteKey() {
+  const props = PropertiesService.getScriptProperties();
+  let key = props.getProperty(INVITE_KEY_NAME);
+  if (!key) {
+    key = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, "");
+    props.setProperty(INVITE_KEY_NAME, key);
+  }
+  Logger.log("INVITE_SIGNUP_KEY: " + key);
+}
+
+// Uses Google's clock, never the time the sender claims.
+function publicSignupsOpen() {
+  return Date.now() < new Date(PUBLIC_SIGNUPS_CLOSE).getTime();
+}
+
+function fromInviteLink(d) {
+  const key = PropertiesService.getScriptProperties().getProperty(INVITE_KEY_NAME);
+  return Boolean(key) && d.inviteKey === key;
 }
 
 function getSheet() {
@@ -48,6 +78,7 @@ function doPost(e) {
   lock.waitLock(10000);
   try {
     const d = JSON.parse((e && e.postData && e.postData.contents) || "{}");
+    if (!publicSignupsOpen() && !fromInviteLink(d)) return json({ ok: false, error: "closed" });
     d.fullName = d.fullName || d.firstName;
     if (!d.fullName || !d.whatsapp || !d.email || d.consent !== true) {
       return json({ ok: false, error: "missing" });

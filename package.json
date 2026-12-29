@@ -6,7 +6,8 @@
     "node": "22.x"
   },
   "scripts": {
-    "test:passport": "node scripts/passport-smoke.js"
+    "test:passport": "node scripts/passport-smoke.js",
+    "test:signups": "node scripts/signup-close-test.js"
   },
   "dependencies": {
     "@fontsource/anton": "5.2.6",
