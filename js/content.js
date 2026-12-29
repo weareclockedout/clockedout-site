@@ -209,6 +209,30 @@ window.CLOCKED_OUT = {
       memoError: "The memo's stuck in the printer. Try again in a minute." // [DRAFT]
     },
 
+    // The yellow sticky note next to the to-do list: how members use their digital ID.
+    // Tapping it opens the full guide. weareclockedout.com/#digital-id opens it directly.
+    // Public page: never put a member's own link here.
+    digitalId: {
+      kicker: "Members",                                   // [DRAFT]
+      heading: "How to use your digital ID",               // [DRAFT]
+      noteSteps: ["Open your link", "Add it to your phone", "Show it at the door"], // [DRAFT]
+      noteButton: "Show me how",                           // [DRAFT]
+      steps: [                                             // [DRAFT]
+        { title: "Open your link.", text: "We send it to you on WhatsApp. It opens your own card page." },
+        { title: "Add it to your phone.", text: "iPhone: tap “Add to Apple Wallet”, then “Add”. Android: there’s no Wallet card yet, so save the link and use the QR code on your card page. It works the same." },
+        { title: "Make it yours.", text: "On the same page, add your photo, pick a red or white card, and choose what you share." },
+        { title: "Show it at the door.", text: "Our host scans your QR code and your stamp lands on your card. Nothing to print, nothing to fill in." }
+      ],
+      questionsHeading: "Good to know",                    // [DRAFT]
+      questions: [                                         // [DRAFT]
+        { q: "I can’t find my link.", a: "Search your WhatsApp for “weareclockedout”. Still nothing? Message us there and we’ll send it again." },
+        { q: "What do people see when they scan my card?", a: "Your photo, name and member number, plus your stamps and anything you’ve added, like Instagram. You can hide your stamps and socials on your card page." },
+        { q: "Can I send my link to a friend?", a: "Keep that one to yourself: it’s how your card gets edited. To swap details, let them scan your QR code instead." },
+        { q: "Is it an official ID?", a: "No, it only works at Clocked Out. Bring your real one if you need it." }
+      ],
+      close: "Got it"                                      // [DRAFT]
+    },
+
     monitor: {
       wakeLine: "Log off. Show face."
     },

@@ -167,6 +167,30 @@
   });
   memoDialog.addEventListener("click", function (e) { if (e.target === memoDialog) memoDialog.close(); });
 
+  /* ---------- 5b. How to use your digital ID: sticky note + guide ---------- */
+  var guide = copy.digitalId, guideNote = $("#guideNote"), guideDialog = $("#guideDialog");
+  guideNote.innerHTML = '<span class="guide-title">' + esc(guide.heading) + '</span>' +
+    guide.noteSteps.map(function (s, i) { return '<span class="guide-line">' + (i + 1) + ". " + esc(s) + "</span>"; }).join("") +
+    '<span class="guide-cta">' + esc(guide.noteButton) + ' <span aria-hidden="true">→</span></span>';
+  $("#guideSteps").innerHTML = guide.steps.map(function (s) {
+    return "<li><strong>" + esc(s.title) + "</strong> " + esc(s.text) + "</li>";
+  }).join("");
+  $("#guideQuestions").innerHTML = guide.questions.map(function (x) {
+    return "<dt>" + esc(x.q) + "</dt><dd>" + esc(x.a) + "</dd>";
+  }).join("");
+  function openGuide() {
+    if (guideDialog.open || document.documentElement.classList.contains("is-locked")) return;
+    if (typeof guideDialog.showModal === "function") guideDialog.showModal();
+    else guideDialog.setAttribute("open", "");
+    guideDialog.scrollTop = 0;
+  }
+  guideNote.addEventListener("click", openGuide);
+  guideDialog.addEventListener("click", function (e) { if (e.target === guideDialog) guideDialog.close(); });
+  // A link the team can send: weareclockedout.com/#digital-id
+  function guideFromLink() { if (location.hash === "#digital-id") openGuide(); }
+  window.addEventListener("hashchange", guideFromLink);
+  guideFromLink();
+
   /* ---------- 6. Souvenirs (data-driven, 12 named slots) ---------- */
   var slotsEl = $("#souvenirSlots");
   var slotNames = C.souvenirSlots.slice();

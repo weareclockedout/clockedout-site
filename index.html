@@ -510,6 +510,7 @@
           <ul class="todo-list" id="todoList"></ul>
         </div>
         <div class="memo-board" aria-label="Partition">
+          <button class="guide-note" id="guideNote" type="button" aria-haspopup="dialog"></button>
           <div class="memo-spot" id="memoSpot"></div>
         </div>
       </div>
@@ -592,6 +593,18 @@
       <h2 class="memo-title" id="memoTitle"></h2>
       <ol class="memo-list" id="memoList"></ol>
       <form method="dialog"><button class="btn" type="submit">Close</button></form>
+    </div>
+  </dialog>
+
+  <!-- ===================== HOW TO USE YOUR DIGITAL ID ===================== -->
+  <dialog class="memo-dialog guide-dialog" id="guideDialog" aria-labelledby="guideTitle">
+    <div class="memo-paper">
+      <p class="memo-kicker" data-copy="digitalId.kicker">Members</p>
+      <h2 class="memo-title" id="guideTitle" data-copy="digitalId.heading">How to use your digital ID</h2>
+      <ol class="guide-steps" id="guideSteps"></ol>
+      <h3 class="guide-sub" data-copy="digitalId.questionsHeading">Good to know</h3>
+      <dl class="guide-questions" id="guideQuestions"></dl>
+      <form method="dialog"><button class="btn" type="submit" data-copy="digitalId.close">Got it</button></form>
     </div>
   </dialog>
 
