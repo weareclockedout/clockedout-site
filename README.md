@@ -136,6 +136,18 @@ script, use **Deploy → Manage deployments → Edit → New version**: that kee
 same link. A brand-new deployment gives a new link, which then has to go into
 `REGISTRATION_ENDPOINT`.
 
+**Closing date.** Public sign-ups close at 00:00 Jeddah time on 15 Jan 2027 (the last
+one is 11:59pm on Thu 14 Jan). The date is in two places, so change both:
+`REGISTRATION_CLOSES` in `js/content.js` hides the form, and `PUBLIC_SIGNUPS_CLOSE`
+in `apps-script/inner-circle.gs` refuses anything sent straight to the script.
+
+One-time invite links keep working after that because the website sends a private
+key with them. To set it up, run `showInviteKey` in the script editor and save the
+key it logs in Vercel as `INVITE_SIGNUP_KEY` (Production), then redeploy. Without
+it, invite sign-ups are refused from 15 Jan; the guest sees a note and their link
+stays unused. Check all of this with `npm install` then `npm run test:signups`
+(nothing is sent to the real sheet or database).
+
 To stop collecting signups, set `REGISTRATION_ENDPOINT` to `""`: the form goes
 back to "Inner Circle opens soon".
 
@@ -170,6 +182,7 @@ Settings in the Vercel project:
 | `DATABASE_URL` | Set by the Neon database (Storage tab) |
 | `SESSION_SECRET` | Long random text that signs sign-ins |
 | `ADMIN_PASSWORD` | Dashboard password |
+| `INVITE_SIGNUP_KEY` | Lets invite links sign people up after the public closing date. Must match the sheet script's key (run `showInviteKey` there) |
 | `APPLE_PASS_TYPE_ID` | e.g. `pass.com.weareclockedout.passport` |
 | `APPLE_TEAM_ID` | From developer.apple.com, Membership |
 | `APPLE_PASS_CERT` / `APPLE_PASS_KEY` | The Pass Type ID certificate and its private key (PEM, or base64 of the PEM) |
