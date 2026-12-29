@@ -86,9 +86,12 @@ module.exports = async (req, res) => {
       // doesn't fit, without naming their gender.
       let audienceNote = null;
       if (eventId) {
-        const ev = await one("select e.audience, p.audience as event_audience from events e left join events p on p.id = e.parent_id where e.id = $1", [eventId]);
+        const ev = await one("select e.id, e.audience, e.cities, e.picked_only, e.parent_id, p.audience as event_audience, p.cities as p_cities, p.picked_only as p_only from events e left join events p on p.id = e.parent_id where e.id = $1", [eventId]);
+        const main = ev && (ev.parent_id ? { id: ev.parent_id, audience: ev.event_audience, cities: ev.p_cities, picked_only: ev.p_only } : ev);
+        const picked = main ? await C.isPicked(m.id, main.id) : false;
         const aud = ev ? (ev.event_audience !== null && ev.event_audience !== undefined ? C.stationAudience(ev.event_audience, ev.audience) : C.cleanAudience(ev.audience)) : "mixed";
-        if (!C.canJoin(m, { audience: aud })) audienceNote = "Check before stamping: this is " + C.AUDIENCE[aud].toLowerCase() + ".";
+        if (main && C.isLimited(main) && !C.canJoin(m, main, picked)) audienceNote = "Check before stamping: they're not on the list for this event.";
+        else if (!C.stationFits(m, { audience: aud, event_audience: main ? main.audience : "mixed" }, picked)) audienceNote = "Check before stamping: this is " + C.AUDIENCE[aud].toLowerCase() + ".";
       }
       return U.json(res, 200, {
         member: { id: m.id, name: m.name, no: U.memberNo(m.number), tier: C.tierOf(m), photo: m.photo ? "/api/photo?c=" + m.code + "&v=" + new Date(m.pass_updated_at).getTime() : null, total: tot.n },

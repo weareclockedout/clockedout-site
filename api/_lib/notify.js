@@ -15,7 +15,7 @@ async function autoSettings() {
   return { stamps: s !== "off", facts: f !== "off" };
 }
 
-// audience: "all" | "me" | "members" (the ones picked by id) | "coming:ID" | "unanswered:ID" (can join, hasn't said yes or no)
+// audience: "all" | "me" | "members" (the ones picked by id) | "coming:ID" | "unanswered:ID" (can join, hasn't said yes or no) | "invited:ID" (everyone who can see it)
 async function audienceOf(audience, ids) {
   const members = await q("select m.id, m.number, m.name, m.gender, m.city, m.news, m.google_at, (select count(*)::int from devices d where d.member_id = m.id) + (case when m.google_saved then 1 else 0 end) as phones from members m order by m.number", []);
   if (audience === "all") return { label: "Everyone", members };
@@ -25,13 +25,16 @@ async function audienceOf(audience, ids) {
     const some = members.filter((m) => want.has(m.id));
     return { label: some.map((m) => memberNo(m.number) + " " + m.name).join(", "), members: some, missing: want.size - some.length };
   }
-  const p = String(audience || "").match(/^(coming|unanswered):(\d+)$/);
-  const ev = p && await one("select id, name, audience from events e where id = $1 and parent_id is null and kind <> 'hand'", [parseInt(p[2], 10)]);
+  const p = String(audience || "").match(/^(coming|unanswered|invited):(\d+)$/);
+  const ev = p && await one("select id, name, audience, cities, picked_only from events e where id = $1 and parent_id is null and kind <> 'hand'", [parseInt(p[2], 10)]);
   if (!ev) return null;
+  const picked = new Set((await q("select member_id from event_people where event_id = $1", [ev.id])).map((r) => r.member_id));
+  const invited = members.filter((m) => C.canJoin(m, ev, picked.has(m.id)));
+  if (p[1] === "invited") return { label: "Everyone who can see " + ev.name, members: invited };
   const coming = new Set((await q("select x.member_id from events e, lateral " + C.COMING + " x where e.id = $1", [ev.id])).map((r) => r.member_id));
   if (p[1] === "coming") return { label: "Coming to " + ev.name, members: members.filter((m) => coming.has(m.id)) };
   const no = new Set((await q("select member_id from rsvps where event_id = $1 and not going", [ev.id])).map((r) => r.member_id));
-  return { label: "Haven't answered " + ev.name, members: members.filter((m) => !coming.has(m.id) && !no.has(m.id) && C.canJoin(m, ev)) };
+  return { label: "Haven't answered " + ev.name, members: invited.filter((m) => !coming.has(m.id) && !no.has(m.id)) };
 }
 
 // cities: [] means everywhere; otherwise only members based in one of them.

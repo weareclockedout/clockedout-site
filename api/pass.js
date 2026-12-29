@@ -25,7 +25,7 @@ const MSGS = { saved: "Saved. Your card and page update in a few seconds.", in: 
   photo: "Photo sent. It goes on your card once we've checked it.", nophoto: "Photo taken back. You can send another any time." };
 
 // Stations and their slots for an event, with what this member can do in each.
-async function stationsBlock(m, e, action) {
+async function stationsBlock(m, e, action, picked) {
   const stations = await B.stationsOf(e.id);
   const mine = await B.memberBookings(m.id, e.id);
   const now = Date.now();
@@ -43,7 +43,7 @@ async function stationsBlock(m, e, action) {
   }
   for (const st of stations) {
     if (!st.slots.length) continue;
-    if (!C.canJoin(m, st)) continue; // a women-only or men-only station for the other gender
+    if (!C.stationFits(m, st, picked)) continue; // a women-only or men-only station for the other gender
     html += '<div class="station"><h4>' + U.esc(st.name.toUpperCase()) + "</h4>" +
       (st.audience !== C.cleanAudience(e.audience) ? '<p class="aud aud-' + st.audience + '">' + C.AUDIENCE[st.audience].toUpperCase() + "</p>" : "") +
       (st.price ? '<span class="label st-price">PAY ON THE DAY · ' + U.priceHtml(st.price.toUpperCase()) + "</span>" : "") +
@@ -109,8 +109,9 @@ function slotLines(seats) {
 
 // "Coming up": each upcoming event with I'm in / Can't make it, and visas where they're on.
 async function comingUp(m, origin) {
-  // Women-only / men-only events don't show to members of the other gender.
-  const events = (await C.upcomingEvents()).filter((e) => (e.rsvp_open || e.visas_on || e.stations) && C.canJoin(m, e));
+  // Only the events this member can join: right gender, right city, or picked by hand.
+  const picks = await C.picksOf(m.id);
+  const events = (await C.upcomingEvents()).filter((e) => (e.rsvp_open || e.visas_on || e.stations) && C.canJoin(m, e, picks.has(e.id)));
   if (!events.length) return "";
   const mine = new Map((await q("select event_id, going from rsvps where member_id = $1", [m.id])).map((r) => [r.event_id, r.going]));
   const visas = await q("select v.*, e.ends_at from visas v join events e on e.id = v.event_id where v.sponsor_id = $1 and e.ends_at > now() order by v.created_at", [m.id]);
@@ -124,7 +125,8 @@ async function comingUp(m, origin) {
     html += '<div class="ev-card" id="ev' + e.id + '">' +
       '<div class="row-between"><h3>' + U.esc(e.name.toUpperCase()) + '</h3><span class="label">' + e.going + " GOING</span></div>" + E.flyerImg(e) +
       '<p class="label">' + U.esc(when(e).toUpperCase()) + "</p>" +
-      '<p class="aud aud-' + C.cleanAudience(e.audience) + '">' + C.AUDIENCE[C.cleanAudience(e.audience)].toUpperCase() + "</p>";
+      (e.picked_only ? '<p class="aud aud-mixed">INVITE ONLY</p>'
+        : '<p class="aud aud-' + C.cleanAudience(e.audience) + '">' + C.AUDIENCE[C.cleanAudience(e.audience)].toUpperCase() + "</p>");
     // The location is only for people who are coming.
     if (!coming) {
       const how = e.rsvp_open && !started ? (e.stations ? "Tap I’m in or book a station" : "Tap I’m in") : e.stations ? "Book a station" : "";
@@ -141,7 +143,7 @@ async function comingUp(m, origin) {
         "</form>";
     }
     if (coming) html += E.whereBox(e, action + "/calendar/" + e.id, slotLines(seats));
-    if (e.stations) html += await stationsBlock(m, e, action);
+    if (e.stations) html += await stationsBlock(m, e, action, picks.has(e.id));
     if (e.visas_on && !started) {
       const a = await C.visaAllowance(m, e.starts_at);
       const forEv = visas.filter((v) => v.event_id === e.id);
@@ -294,7 +296,7 @@ module.exports = async (req, res) => {
 
     if (req.query.event) {
       const e = await one("select * from events where id = $1 and parent_id is null and kind <> 'hand'", [parseInt(req.query.event, 10) || 0]);
-      if (!e || !await E.isComing(m.id, e.id)) return send(res, 404, page("Clocked Out", topbar() + "<h1>Tap I’m in first.</h1><p>Then you can add the event to your calendar.</p><a class=\"btn\" href=\"/pass/" + U.esc(m.secret) + "\">Back to your card</a>"));
+      if (!e || !await E.isComing(m.id, e.id) || !C.canJoin(m, e, await C.isPicked(m.id, e.id))) return send(res, 404, page("Clocked Out", topbar() + "<h1>Tap I’m in first.</h1><p>Then you can add the event to your calendar.</p><a class=\"btn\" href=\"/pass/" + U.esc(m.secret) + "\">Back to your card</a>"));
       return E.sendCalendar(res, e, slotLines((await B.memberBookings(m.id, e.id)).filter((b) => b.status === "booked")));
     }
 

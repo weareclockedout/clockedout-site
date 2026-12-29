@@ -45,7 +45,7 @@
         ? "Apple Wallet is connected (" + j.apple.passTypeId + "). Members can add their cards."
         : "Apple Wallet isn't connected yet. Everything else works; the Add to Apple Wallet button switches on once the Apple settings are added.";
       renderGoogle();
-      renderPicker(); renderLibrary(); renderGive(); renderEvents(); renderHosts(); renderMembers(); renderSync(); renderVisas(); renderInvites(); renderLiveSelect(); renderProgress(); renderPhotos();
+      renderWho("ev"); renderPicker(); renderLibrary(); renderGive(); renderEvents(); renderHosts(); renderMembers(); renderSync(); renderVisas(); renderInvites(); renderLiveSelect(); renderProgress(); renderPhotos();
       if (tab === "progress") loadTrash();
       if (openMember) showStamps(openMember);
     });
@@ -265,6 +265,72 @@
   $("swapCancel").addEventListener("click", closeSwap);
 
   var AUD = { mixed: "Mixed", women: "Women only", men: "Men only" };
+  // "Women only · Jeddah · + 2 picked", for an event's label.
+  function whoText(e) {
+    if (e.picked_only) return "Only " + e.can_see + (e.can_see === 1 ? " person" : " people") + " you picked";
+    return [AUD[e.audience || "mixed"]].concat((e.city_list || []).length ? e.city_list.join(", ") : [], (e.people || []).length ? "+ " + e.people.length + " picked" : []).join(" · ");
+  }
+  // ---- who an event is for: gender, city and people picked by hand (k: "ev" the new event form, "es" settings) ----
+  var who = { ev: { cities: [], people: [] }, es: { cities: [], people: [] } };
+  function setWho(k, e) {
+    $(k + "Aud").value = e ? (e.picked_only ? "picked" : e.audience || "mixed") : "mixed";
+    who[k] = { cities: e ? (e.city_list || []).slice() : [], people: e ? (e.people || []).slice() : [] };
+    $(k + "Find").value = ""; renderWho(k);
+  }
+  function whoBody(k) { return { audience: $(k + "Aud").value, cities: who[k].cities, people: who[k].people }; }
+  function whoSees(k) {
+    var aud = $(k + "Aud").value, w = who[k];
+    return data.members.filter(function (m) {
+      if (w.people.indexOf(m.id) >= 0) return true;
+      if (aud === "picked" || (aud === "women" && m.gender === "male") || (aud === "men" && m.gender === "female")) return false;
+      return !w.cities.length || m.cities.some(function (c) { return w.cities.indexOf(c) >= 0; });
+    });
+  }
+  function renderWho(k) {
+    if (!data) return;
+    var only = $(k + "Aud").value === "picked", w = who[k], box = $(k + "Cities"), n = {}, none = 0;
+    $(k + "CityBox").hidden = only; box.innerHTML = "";
+    $(k + "FindL").textContent = only ? "WHO’S INVITED" : "ALSO ADD PEOPLE BY HAND (OPTIONAL)";
+    data.members.forEach(function (m) { if (!m.cities.length) none++; m.cities.forEach(function (c) { n[c] = (n[c] || 0) + 1; }); });
+    w.cities.forEach(function (c) { n[c] = n[c] || 0; });
+    function chip(label, on, fn) { box.appendChild(el("button", { class: "chip", type: "button", "aria-pressed": on ? "true" : "false", text: label, on: { click: function () { fn(); renderWho(k); } } })); }
+    chip("All cities", !w.cities.length, function () { w.cities = []; });
+    Object.keys(n).sort(function (a, b) { return n[b] - n[a] || a.localeCompare(b); }).forEach(function (c) {
+      var i = w.cities.indexOf(c);
+      chip(c + " · " + n[c], i >= 0, function () { if (i >= 0) w.cities.splice(i, 1); else w.cities.push(c); });
+    });
+    var found = $(k + "Found"), chosen = $(k + "People"), q = $(k + "Find").value.trim().toLowerCase();
+    found.innerHTML = ""; chosen.innerHTML = "";
+    if (q) {
+      var hits = data.members.filter(function (m) {
+        return w.people.indexOf(m.id) < 0 && [m.name, m.full_name || "", m.no, String(m.number)].some(function (t) { return t.toLowerCase().indexOf(q) !== -1; });
+      }).sort(function (a, b) { return (String(b.number) === q) - (String(a.number) === q); });
+      hits.slice(0, 6).forEach(function (m) {
+        found.appendChild(el("li", {}, [el("div", {}, [el("b", { text: m.full_name || m.name }), el("small", { text: m.no + (m.city ? " · " + m.city : "") })]),
+          el("button", { class: "mini-btn", type: "button", text: "Pick", "aria-label": "Pick " + (m.full_name || m.name), on: { click: function () { w.people.push(m.id); $(k + "Find").value = ""; renderWho(k); $(k + "Find").focus(); } } })]));
+      });
+      if (!hits.length) found.appendChild(el("li", { text: "No other members match that." }));
+      else if (hits.length > 6) found.appendChild(el("li", { text: (hits.length - 6) + " more. Keep typing to narrow it down." }));
+    }
+    data.members.filter(function (m) { return w.people.indexOf(m.id) >= 0; }).forEach(function (m) {
+      chosen.appendChild(el("li", {}, [el("div", {}, [el("b", { text: m.full_name || m.name }), el("small", { text: m.no })]),
+        el("button", { class: "mini-btn", type: "button", text: "Remove", "aria-label": "Remove " + (m.full_name || m.name), on: { click: function () { w.people = w.people.filter(function (x) { return x !== m.id; }); renderWho(k); } } })]));
+    });
+    var s = whoSees(k).length;
+    $(k + "Reach").textContent = only && !s ? "Search and pick who’s invited. Nobody else will see this event."
+      : s + " of " + data.members.length + " members will see this event." + (only ? " Nobody else will." : w.cities.length && none ? " " + none + (none === 1 ? " has" : " have") + " no city saved, so add them by hand if they should see it." : "");
+  }
+  ["ev", "es"].forEach(function (k) {
+    $(k + "Aud").addEventListener("change", function () { renderWho(k); });
+    $(k + "Find").addEventListener("input", function () { renderWho(k); });
+    // Enter picks the first match; it never saves the form.
+    $(k + "Find").addEventListener("keydown", function (ev) {
+      if (ev.key !== "Enter") return;
+      ev.preventDefault(); var b = $(k + "Found").querySelector("button"); if (b) b.click();
+    });
+  });
+  // Who a message about this event goes to by default. A limited event never defaults to everyone.
+  function newsFor(e) { return e.going ? "coming:" + e.id : e.limited ? "invited:" + e.id : "all"; }
   // "9 women · 7 men · 2 not set" for a head count (members only).
   function genderSplit(total, women, men) {
     var unset = Math.max(total - women - men, 0);
@@ -308,6 +374,8 @@
       }
       var aud = e.audience || "mixed";
       function genderNote(r) {
+        if (r.off_list) return " · \u26A0 not on the list";
+        if (r.picked) return " · picked by you";
         if (aud === "women" && r.gender === "male") return " · \u26A0 marked male";
         if (aud === "men" && r.gender === "female") return " · \u26A0 marked female";
         if (!r.gender) return " · gender not set";
@@ -316,6 +384,10 @@
       if (aud !== "mixed") body.appendChild(el("p", { class: "msg", text: AUD[aud] + " event. Members marked as the other gender can’t see it or tap I’m in; anyone with no gender set is flagged below." }));
       list("MEMBERS COMING", going, function (r) {
         return el("li", {}, [el("div", {}, [el("b", { text: (r.full_name || r.name) }), el("small", { text: r.no + " · " + (r.tier === "inner" ? "\u2605 Inner Circle" : "Member") + genderNote(r) + (r.came ? " · came \u2713" : "") })]),
+          r.whatsapp ? el("a", { class: "mini-btn", href: waLink(r.whatsapp), target: "_blank", rel: "noopener", text: "WhatsApp" }) : null]);
+      });
+      if (j.limited) list("NO ANSWER YET", j.silent || [], function (r) {
+        return el("li", {}, [el("div", {}, [el("b", { text: r.full_name || r.name }), el("small", { text: r.no + genderNote(r) })]),
           r.whatsapp ? el("a", { class: "mini-btn", href: waLink(r.whatsapp), target: "_blank", rel: "noopener", text: "WhatsApp" }) : null]);
       });
       list("VISA GUESTS", j.visas || [], function (v) {
@@ -356,7 +428,7 @@
     var J = function (d) { return new Date(new Date(d).getTime() + 3 * 3600e3).toISOString(); }; // Jeddah time
     $("esDate").value = J(e.starts_at).slice(0, 10); $("esStart").value = J(e.starts_at).slice(11, 16); $("esEnd").value = J(e.ends_at).slice(11, 16);
     esWhen = $("esDate").value + $("esStart").value + $("esEnd").value;
-    $("esId").value = e.id; $("esCap").value = e.capacity || ""; $("esRsvp").checked = !!e.rsvp_open; $("esVisas").checked = !!e.visas_on; $("esAud").value = e.audience || "mixed";
+    $("esId").value = e.id; $("esCap").value = e.capacity || ""; $("esRsvp").checked = !!e.rsvp_open; $("esVisas").checked = !!e.visas_on; setWho("es", e);
     $("evSetTitle").textContent = "SETTINGS · " + e.name.toUpperCase();
     var d = $("evSetDialog"); if (d.showModal) d.showModal(); else d.setAttribute("open", "");
   }
@@ -364,8 +436,9 @@
   $("esCancel").addEventListener("click", closeEvSettings);
   $("evSetForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
-    var body = { id: $("esId").value, capacity: $("esCap").value, audience: $("esAud").value, rsvp_open: $("esRsvp").checked, visas_on: $("esVisas").checked,
+    var body = { id: $("esId").value, capacity: $("esCap").value, rsvp_open: $("esRsvp").checked, visas_on: $("esVisas").checked,
       place: $("esPlace").value, map_url: $("esMap").value };
+    Object.assign(body, whoBody("es"));
     if (flyers.es) body.flyer = flyers.es;
     if ($("esDate").value + $("esStart").value + $("esEnd").value !== esWhen) {
       body.starts_at = $("esDate").value + "T" + $("esStart").value + ":00+03:00";
@@ -379,7 +452,7 @@
       if (body.flyer && body.flyer !== "remove") bits.push("there's a new flyer");
       closeEvSettings(); flash("Event settings saved. Members haven't been notified."); load();
       if (bits.length && confirm("Saved. Members haven't been notified.\n\nWrite them a notification about this change? You can edit it before it's sent.")) {
-        draftNews(was.going ? "coming:" + was.id : "all", was.name + ": " + bits.join(", ") + ". Open your card page for the details.");
+        draftNews(was.going ? "coming:" + was.id : body.audience === "picked" || body.cities.length ? "invited:" + was.id : "all", was.name + ": " + bits.join(", ") + ". Open your card page for the details.");
       }
     });
   });
@@ -398,7 +471,8 @@
       ul.appendChild(el("li", { class: "ev-li" }, [
         el("div", { class: "ev" }, [thumb(stampInfo(e.icon), "ev-thumb", 13),
           el("div", {}, [el("b", { text: e.name }), el("small", { text: fmt.format(new Date(e.starts_at)) + (e.place ? " · " + e.place : "") + " · " + e.stamped + " stamped" + share(e) }),
-            el("span", { class: "aud-tag aud-" + (e.audience || "mixed"), text: AUD[e.audience || "mixed"] }),
+            el("span", { class: "aud-tag aud-" + (e.audience || "mixed"), text: whoText(e) }),
+            e.limited && !e.picked_only ? el("small", { text: e.can_see + " members can see it" }) : null,
             stampInfo(e.icon) ? null : el("small", { class: "warn", text: "No stamp picture: members see a plain red ring. Tap Change stamp." })])]),
         headCount(e), e.stations ? stationLine(e) : null,
         el("div", { class: "ev-actions" }, [
@@ -406,7 +480,7 @@
           e.stations ? el("button", { class: "mini-btn", type: "button", text: "Live", on: { click: function () { showTab("live", e.id); } } }) : null,
           el("button", { class: "mini-btn", type: "button", text: "Who’s coming", on: { click: function () { openGuests(e); } } }),
           el("button", { class: "mini-btn", type: "button", text: "Settings", on: { click: function () { openEvSettings(e); } } }),
-          new Date(e.ends_at) > new Date() ? el("button", { class: "mini-btn", type: "button", text: "Notify", on: { click: function () { draftNews(e.going ? "coming:" + e.id : "all", e.name + ": "); } } }) : null,
+          new Date(e.ends_at) > new Date() ? el("button", { class: "mini-btn", type: "button", text: "Notify", on: { click: function () { draftNews(newsFor(e), e.name + ": "); } } }) : null,
           el("button", { class: "mini-btn", type: "button", text: "Change stamp", on: { click: function () { openSwap(e); } } }),
           e.stamped ? null : el("button", { class: "mini-btn", type: "button", text: "Delete", on: { click: function () {
             if (!confirm("Delete " + e.name + "?")) return;
@@ -1104,15 +1178,17 @@
 
   $("eventForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
-    var d = $("evDate").value;
+    var d = $("evDate").value, nm = $("evName").value.trim(), sent = whoBody("ev");
     var start = d + "T" + $("evStart").value + ":00+03:00";
     var endDay = $("evEnd").value <= $("evStart").value ? nextDay(d) : d; // ends after midnight
     api("event.create", { name: $("evName").value, place: $("evPlace").value, map_url: $("evMap").value, flyer: flyers.ev, icon: $("evIcon").value,
-      capacity: $("evCap").value, audience: $("evAud").value, rsvp_open: $("evRsvp").checked, visas_on: $("evVisas").checked,
+      capacity: $("evCap").value, audience: whoBody("ev").audience, cities: who.ev.cities, people: who.ev.people, rsvp_open: $("evRsvp").checked, visas_on: $("evVisas").checked,
       starts_at: start, ends_at: endDay + "T" + $("evEnd").value + ":00+03:00" }).then(function (r) {
       if (r.error) return flash(r.error, true);
       $("eventForm").reset(); flyers.ev = null; showFlyer("ev", ""); $("evStart").value = "19:00"; $("evEnd").value = "22:00"; $("evRsvp").checked = true; pick(firstStamp());
-      flash("Event added."); load();
+      var limited = sent.audience === "picked" || sent.cities.length;
+      setWho("ev"); flash("Event added. Nobody has been notified."); load();
+      if (limited && confirm("Event added. Only the people it's for can see it, and nobody has been notified.\n\nWrite them a notification now? You can edit it before it's sent.")) draftNews("invited:" + r.id, nm + ": you're invited. Open your card page and tap I'm in.");
     });
   });
   function nextDay(d) { var t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); }

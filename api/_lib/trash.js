@@ -9,7 +9,7 @@ const U = require("./util");
 
 const DAYS = 30;
 // What goes with a member, in the order it has to come back.
-const PARTS = ["members", "stamps", "devices", "rsvps", "visas", "bookings", "member_photos"];
+const PARTS = ["members", "stamps", "devices", "rsvps", "visas", "bookings", "member_photos", "event_people"];
 const OWNER = { members: "id", visas: "sponsor_id" };
 
 async function purge() {
@@ -45,7 +45,7 @@ async function restore(id) {
     if (taken) return { error: U.memberNo(m.number) + " now belongs to " + taken.who + ". Change their number first, then restore." };
     await put("members", m);
     // Events or slots deleted in the meantime can't come back, so their rows are left out.
-    for (const p of ["stamps", "rsvps", "visas"]) for (const r of d[p] || []) await put(p, r, "where exists (select 1 from events e where e.id = r.event_id)");
+    for (const p of ["stamps", "rsvps", "visas", "event_people"]) for (const r of d[p] || []) await put(p, r, "where exists (select 1 from events e where e.id = r.event_id)");
     for (const p of ["devices", "member_photos"]) for (const r of d[p] || []) await put(p, r);
     for (const r of d.bookings || []) await put("bookings", r, "where exists (select 1 from slots s where s.id = r.slot_id)");
     await q("delete from removed_members where number = $1", [m.number]);

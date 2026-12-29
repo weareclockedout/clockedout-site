@@ -56,7 +56,7 @@ async function memberBookings(memberId, eventId) {
 }
 
 async function slotInfo(slotId) {
-  return one("select s.*, st.name as station_name, st.parent_id, p.name as event_name, p.book_from, " +
+  return one("select s.*, st.name as station_name, st.parent_id, p.name as event_name, p.book_from, p.audience as event_audience, p.cities, p.picked_only, " +
     "case when p.audience in ('women','men') then p.audience when st.audience in ('women','men') then st.audience else 'mixed' end as audience " +
     "from slots s join events st on st.id = s.station_id join events p on p.id = st.parent_id where s.id = $1", [slotId]);
 }
@@ -70,9 +70,12 @@ async function log(eventId, memberId, kind, text) {
 // clash with this time; they stay on the waitlist. Returns who moved up, or null.
 async function moveUp(s) {
   if (new Date(s.starts_at).getTime() <= Date.now()) return null;
-  const waiters = await q("select b.id, b.member_id, m.name, m.whatsapp from bookings b join members m on m.id = b.member_id " +
+  const waiters = await q("select b.id, b.member_id, m.name, m.whatsapp, m.gender, m.city from bookings b join members m on m.id = b.member_id " +
     "where b.slot_id = $1 and b.status = 'waitlist' order by b.created_at, b.id", [s.id]);
   for (const w of waiters) {
+    // Who the event is for may have changed since they joined the waitlist.
+    const picked = await C.isPicked(w.member_id, s.parent_id);
+    if (!C.canJoin(w, Object.assign({}, s, { audience: s.event_audience }), picked) || !C.stationFits(w, s, picked)) continue;
     const theirs = (await memberBookings(w.member_id)).filter((x) => x.status === "booked" && x.slot_id !== s.id);
     if (theirs.some((x) => overlaps(x, s))) continue;
     const up = await one("update bookings set status = 'booked', moved_up_at = now(), updated_at = now() where id = $1 and status = 'waitlist' returning id", [w.id]);
@@ -98,7 +101,8 @@ async function book(m, slotId, opts) {
   const s = await slotInfo(slotId);
   if (!s) return { error: "That time doesn't exist any more." };
   if (new Date(s.starts_at).getTime() <= Date.now()) return { error: "That time has already started." };
-  if (!C.canJoin(m, s)) return { error: C.notForYou(s) };
+  const picked = await C.isPicked(m.id, s.parent_id);
+  if (!C.canJoin(m, Object.assign({}, s, { audience: s.event_audience }), picked) || !C.stationFits(m, s, picked)) return { error: C.notForYou(s) };
   const opens = opensFor(s, C.tierOf(m));
   if (opens && opens.getTime() > Date.now()) return { error: "Booking opens for you on " + dayTime(opens) + "." };
   const mine = await memberBookings(m.id);

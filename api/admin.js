@@ -100,6 +100,34 @@ const PUBLIC_SITE = (process.env.PUBLIC_SITE || "https://www.weareclockedout.com
 // never on the public site.
 const PUBLIC_HOST = /^(www\.)?weareclockedout\.com$/i;
 
+// Who an event is for, from the dashboard's form. audience "picked": only the people
+// in b.people. Otherwise everyone who fits the audience and cities, plus b.people.
+async function whoFrom(b) {
+  const only = b.audience === "picked";
+  const cities = only ? null : C.citiesOf([].concat(b.cities || []).join(", ")).join(", ").slice(0, 400) || null;
+  const people = [...new Set([].concat(b.people || []).map((x) => parseInt(x, 10)).filter((x) => x > 0))];
+  if (only && !people.length) return { error: "Pick at least one person for this event." };
+  if (people.length) {
+    const have = new Set((await q("select id from members", [])).map((m) => m.id));
+    if (people.some((x) => !have.has(x))) return { error: "Someone you picked isn't in the dashboard any more. Reload and pick again. Nothing was saved." };
+  }
+  if ((only || cities) && !await C.limitsReady()) {
+    return { error: "Not saved: events for certain people or cities work once this update is on the live site. Until then other members could see them." };
+  }
+  return { audience: C.cleanAudience(b.audience), picked_only: only, cities, people };
+}
+async function savePeople(eventId, people) {
+  await q("delete from event_people where event_id = $1 and not (member_id = any($2::int[]))", [eventId, people]);
+  await q("insert into event_people (event_id, member_id) select $1, x from unnest($2::int[]) x on conflict do nothing", [eventId, people]);
+}
+// Quietly updates every card in a Wallet, so NEXT never keeps an event that's no longer for them.
+async function refreshCards() {
+  const rows = await q("select member_id from devices union select id from members where google_at is not null", []);
+  for (let i = 0; i < rows.length; i += 10) {
+    await Promise.all(rows.slice(i, i + 10).map(async (r) => { await touchPass(r.member_id); await pushMember(r.member_id).catch(() => null); }));
+  }
+}
+
 module.exports = async (req, res) => {
   try {
     // The founder's daily booking summary, sent by Vercel's scheduled job (vercel.json
@@ -241,6 +269,12 @@ module.exports = async (req, res) => {
         // Who already has each design given by hand, and how many (more than one only for designs that repeat).
         q("select e.icon, s.member_id, s.times from stamps s join events e on e.id = s.event_id where e.kind = 'hand'", [])
       ]);
+      // Who each event is for: the people picked by hand, and how many members can see it.
+      const peopleRows = await q("select event_id, member_id from event_people", []);
+      for (const e of events) {
+        const ids = new Set(peopleRows.filter((r) => r.event_id === e.id).map((r) => r.member_id));
+        Object.assign(e, { people: [...ids], limited: C.isLimited(e), city_list: C.citiesOf(e.cities), can_see: members.filter((m) => C.canJoin(m, e, ids.has(m.id))).length });
+      }
       const holders = new Map(holderRows.map((r) => [r.icon, r.n]));
       const handHolders = {}, handTimes = {};
       handRows.forEach((r) => { (handHolders[r.icon] = handHolders[r.icon] || []).push(r.member_id); (handTimes[r.icon] = handTimes[r.icon] || {})[r.member_id] = r.times; });
@@ -287,7 +321,7 @@ module.exports = async (req, res) => {
       }
       const invites = inviteRows.map((i) => Object.assign(i, { state: C.inviteState(i, now), link: PUBLIC_SITE + "/join/" + i.token }));
       return U.json(res, 200, {
-        members: members.map((m) => Object.assign(m, { ref: U.memberRef(m), no: U.memberNo(m.number), tier: C.tierOf(m) })),
+        members: members.map((m) => Object.assign(m, { cities: C.citiesOf(m.city), ref: U.memberRef(m), no: U.memberNo(m.number), tier: C.tierOf(m) })),
         photos: await P.waiting(), visas, invites, visaMode: mode, innerCircleLastDay: C.INNER_CIRCLE_LAST_DAY, visasPerQuarter: C.VISAS_PER_QUARTER,
         events, hosts, icons: LABELS, handHolders, handTimes, helpColours: HELP_COLOURS, backupAt: await C.setting("backup_at", null),
         builtIns: builtIns().map((x) => Object.assign(x, { holders: holders.get(x.key) || 0 })),
@@ -462,11 +496,14 @@ module.exports = async (req, res) => {
       const map = E.cleanMapUrl(b.map_url), flyer = b.flyer ? flyerFrom(b.flyer) : null;
       if (String(b.map_url || "").trim() && !map) return U.json(res, 400, { error: BAD_MAP });
       if (b.flyer && !flyer) return U.json(res, 400, { error: BAD_FLYER });
-      const made = await one("insert into events (name, place, icon, starts_at, ends_at, capacity, visas_on, rsvp_open, audience, map_url) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id",
+      const who = await whoFrom(b);
+      if (who.error) return U.json(res, 400, who);
+      const made = await one("insert into events (name, place, icon, starts_at, ends_at, capacity, visas_on, rsvp_open, audience, map_url, cities, picked_only) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id",
         [name, String(b.place || "").trim().slice(0, 80) || null, icon, starts.toISOString(), ends.toISOString(),
-          cap > 0 ? cap : null, Boolean(b.visas_on), b.rsvp_open !== false, C.cleanAudience(b.audience), map]);
+          cap > 0 ? cap : null, Boolean(b.visas_on), b.rsvp_open !== false, who.audience, map, who.cities, who.picked_only]);
+      await savePeople(made.id, who.people);
       if (flyer) await saveFlyer(made.id, flyer);
-      return U.json(res, 200, { ok: true });
+      return U.json(res, 200, { ok: true, id: made.id });
     }
     // Head count, visas and RSVPs for one event, changed after it was made.
     if (action === "event.settings") {
@@ -479,30 +516,39 @@ module.exports = async (req, res) => {
       if (b.flyer && b.flyer !== "remove" && !flyer) return U.json(res, 400, { error: BAD_FLYER });
       const from = b.starts_at === undefined ? null : new Date(b.starts_at), to = b.ends_at === undefined ? null : new Date(b.ends_at);
       if ((from || to) && !(from && to && from.getTime() < to.getTime())) return U.json(res, 400, { error: "Check the date and times: the event needs to end after it starts." });
+      const who = b.audience === undefined ? null : await whoFrom(b);
+      if (who && who.error) return U.json(res, 400, who);
+      const was = await one("select audience, cities, picked_only, array(select member_id from event_people where event_id = $1 order by 1) as people from events where id = $1 and parent_id is null", [id]);
+      // A dashboard tab opened before this existed doesn't send the list: never let it open the event to everyone.
+      if (who && was && C.isLimited(was) && b.people === undefined) return U.json(res, 409, { error: "The dashboard has been updated. Reload this page, then save again." });
       const row = b.audience === undefined
         ? await one("update events set capacity = $2, visas_on = $3, rsvp_open = $4 where id = $1 returning id", [id, cap, Boolean(b.visas_on), b.rsvp_open !== false])
-        : await one("update events set capacity = $2, visas_on = $3, rsvp_open = $4, audience = $5 where id = $1 returning id", [id, cap, Boolean(b.visas_on), b.rsvp_open !== false, C.cleanAudience(b.audience)]);
+        : await one("update events set capacity = $2, visas_on = $3, rsvp_open = $4, audience = $5, cities = $6, picked_only = $7 where id = $1 returning id", [id, cap, Boolean(b.visas_on), b.rsvp_open !== false, who.audience, who.cities, who.picked_only]);
       if (!row) return U.json(res, 404, { error: "That event doesn't exist any more." });
+      if (who) await savePeople(id, who.people);
+      const whoKey = (w) => JSON.stringify([w.audience, w.cities, w.picked_only, [].concat(w.people).map(Number).sort((x, y) => x - y)]);
+      const whoChanged = Boolean(who && was && whoKey(who) !== whoKey(was));
       // Stations keep their event's place and hours (their own slots don't move).
       if (b.place !== undefined) await q("update events set place = $2 where id = $1 or parent_id = $1", [id, String(b.place || "").trim().slice(0, 80) || null]);
       if (b.map_url !== undefined) await q("update events set map_url = $2 where id = $1", [id, map]);
       if (from) await q("update events set starts_at = $2, ends_at = $3 where id = $1 or parent_id = $1", [id, from.toISOString(), to.toISOString()]);
       if (flyer) await saveFlyer(id, flyer);
       else if (b.flyer === "remove") await q("delete from event_flyers where event_id = $1", [id]);
+      if (whoChanged) await refreshCards();
       return U.json(res, 200, { ok: true });
     }
     // Who's coming: members who tapped I'm in (or can't make it), and visa guests.
     if (action === "event.guests") {
       const id = parseInt(b.id, 10);
       const [rsvps, visas] = await Promise.all([
-        q("select r.going, r.updated_at, m.id, m.number, m.name, m.full_name, m.clocked_in, m.whatsapp, m.gender, " +
+        q("select r.going, r.updated_at, m.id, m.number, m.name, m.full_name, m.clocked_in, m.whatsapp, m.gender, m.city, " +
           "exists(select 1 from stamps s where s.member_id = m.id and s.event_id = r.event_id) as came " +
           "from rsvps r join members m on m.id = r.member_id where r.event_id = $1 order by r.going desc, r.updated_at asc", [id]),
         q("select v.code, v.guest_name, v.status, v.used_at, v.decided_at, e.ends_at, m.number, m.name as sponsor_name " +
           "from visas v join members m on m.id = v.sponsor_id join events e on e.id = v.event_id where v.event_id = $1 and v.status <> 'rejected' order by v.created_at", [id])
       ]);
       // Someone who booked a station is coming too, even if they never tapped I'm in.
-      const booked = await q("select distinct m.id, m.number, m.name, m.full_name, m.clocked_in, m.whatsapp, m.gender, " +
+      const booked = await q("select distinct m.id, m.number, m.name, m.full_name, m.clocked_in, m.whatsapp, m.gender, m.city, " +
         "exists(select 1 from stamps s where s.member_id = m.id and s.event_id = $1) as came " +
         "from bookings b join slots s on s.id = b.slot_id join events c on c.id = s.station_id join members m on m.id = b.member_id " +
         "where c.parent_id = $1 and b.status = 'booked' order by m.number", [id]);
@@ -510,8 +556,16 @@ module.exports = async (req, res) => {
         const r = rsvps.find((x) => x.id === m.id);
         if (r) r.going = true; else rsvps.push(Object.assign(m, { going: true }));
       }
+      // Limited events: flag anyone who's coming but no longer on the list, and show who hasn't answered.
+      const ev = await one("select id, audience, cities, picked_only from events where id = $1", [id]);
+      const picked = new Set((await q("select member_id from event_people where event_id = $1", [id])).map((r) => r.member_id));
+      const limited = Boolean(ev && (C.isLimited(ev) || picked.size));
+      const silent = !limited ? [] : (await q("select id, number, name, full_name, clocked_in, whatsapp, gender, city from members order by number", []))
+        .filter((m) => C.canJoin(m, ev, picked.has(m.id)) && !rsvps.some((r) => r.id === m.id));
+      const out = (r) => Object.assign(r, { no: U.memberNo(r.number), tier: C.tierOf(r), picked: picked.has(r.id), off_list: limited && !C.canJoin(r, ev, picked.has(r.id)) });
       return U.json(res, 200, {
-        rsvps: rsvps.map((r) => Object.assign(r, { no: U.memberNo(r.number), tier: C.tierOf(r) })),
+        limited, silent: silent.map(out),
+        rsvps: rsvps.map(out),
         visas: visas.map((v) => Object.assign(v, { state: C.visaState(v), sponsor_no: U.memberNo(v.number) }))
       });
     }
@@ -537,8 +591,9 @@ module.exports = async (req, res) => {
     // The founder tapped "Send card on WhatsApp" for this member.
     // ---- Notify: messages the founder sends to members' lock screens ----
     if (action === "news.info") {
-      const evs = (await C.upcomingEvents()).map((e) => ({ id: e.id, name: e.name }));
-      const keys = ["me", "all"].concat(...evs.map((e) => ["coming:" + e.id, "unanswered:" + e.id]));
+      const evs = (await C.upcomingEvents())
+        .map((e) => ({ id: e.id, name: e.name, limited: C.isLimited(e) }));
+      const keys = ["me", "all"].concat(...evs.map((e) => (e.limited ? ["invited:" + e.id] : []).concat("coming:" + e.id, "unanswered:" + e.id)));
       const groups = [];
       for (const k of keys) {
         const a = await N.audienceOf(k);

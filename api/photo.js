@@ -17,8 +17,9 @@ module.exports = async (req, res) => {
     }
     if (req.query.flyer) {
       const id = parseInt(req.query.flyer, 10);
-      const f = Number.isInteger(id) && id > 0 ? await one("select image, image_type from event_flyers where event_id = $1", [id]) : null;
-      if (!f) { res.statusCode = 404; return res.end(); }
+      const f = Number.isInteger(id) && id > 0 ? await one("select f.image, f.image_type, extract(epoch from f.updated_at)::int as v, (e.picked_only or e.cities is not null) as limited from event_flyers f join events e on e.id = f.event_id where f.event_id = $1", [id]) : null;
+      // An event for certain people: guessing its number isn't enough to see the flyer.
+      if (!f || (f.limited && String(f.v) !== String(req.query.v || ""))) { res.statusCode = 404; return res.end(); }
       res.setHeader("Content-Type", f.image_type);
       res.setHeader("Cache-Control", req.query.v ? "public, max-age=31536000, immutable" : "no-cache");
       return res.end(Buffer.from(f.image, "base64"));

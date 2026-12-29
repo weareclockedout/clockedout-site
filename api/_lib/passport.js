@@ -1,6 +1,7 @@
 // Reading members, their stamps and their passport page from the database.
 "use strict";
 const { q, one } = require("./db");
+const C = require("./club");
 const { PER_PAGE, parseRef, randomId, memberNo, stampDate, rarity } = require("./util");
 const { uploadedId, shownIcon } = require("./icons");
 
@@ -52,7 +53,11 @@ async function passportView(m) {
     s.rarity = s.open ? null : rarity(s.holders, members);
     if (s.rarity && (!rarest || s.holders < rarest.holders)) rarest = s;
   }
-  const next = await one("select name, starts_at from events where starts_at > now() and parent_id is null and kind <> 'hand' order by starts_at asc limit 1", []);
+  // The card's NEXT line: the soonest event this member can join. Never one that isn't for them.
+  await C.noteLimitsLive().catch(() => null);
+  const picks = await C.picksOf(m.id);
+  const next = (await q("select id, name, starts_at, audience, cities, picked_only from events where starts_at > now() and parent_id is null and kind <> 'hand' order by starts_at asc", []))
+    .find((e) => C.canJoin(m, e, picks.has(e.id))) || null;
   const art = {};
   const ids = [...new Set(onPage.map((s) => uploadedId(s.icon)).filter(Boolean))];
   for (const id of ids) {

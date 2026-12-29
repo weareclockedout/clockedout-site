@@ -715,6 +715,64 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   ok((await A({ action: "event.settings", id: mNight.id, capacity: "", rsvp_open: true, visas_on: false, audience: "mixed" })).status === 200, "who an event is for can be changed later");
   ok(/>MEN NIGHT</.test(await G(lamaG)), "after switching it to mixed, women see it too");
 
+  // ---- events for certain cities or hand-picked people (2026-12-29) ----
+  {
+    const nextOf = async (m) => { const v = await require("../api/_lib/passport").passportView(await d1("select * from members where id = $1", [m.id])); return v.next && v.next.name; };
+    const J = async (b) => { const x = await A(b); return Object.assign(JSON.parse(x.body), { _s: x.status }); };
+    const was = [await d1("select city from members where id = $1", [fzG.id]), await d1("select city from members where id = $1", [lamaG.id]), await d1("select city from members where id = $1", [nourG.id])];
+    await dbq2("update members set city = 'Riyadh' where id = $1", [fzG.id]);
+    await dbq2("update members set city = 'jeddah / riyadh' where id = $1", [lamaG.id]);
+    await dbq2("update members set city = null where id = $1", [nourG.id]);
+    const mk = (o) => J(Object.assign({ action: "event.create", icon: "LABRAT", starts_at: soonH(0.5), ends_at: soonH(4) }, o));
+    ok((await mk({ name: "Nobody", audience: "picked", people: [] }))._s === 400, "a picked-only event needs at least one person");
+    ok((await mk({ name: "Ghost", audience: "picked", people: [999999] }))._s === 400, "and refuses someone who isn't a member");
+    process.env.VERCEL_ENV = "preview";
+    ok((await mk({ name: "Too Soon", audience: "picked", people: [fzG.id] }))._s === 400 && (await mk({ name: "Too Soon", cities: ["Jeddah"] }))._s === 400, "the test site won't save one until the live site knows the rules");
+    ok(!(await d1("select 1 as y from events where name = 'Too Soon'", [])), "and nothing was saved");
+    process.env.VERCEL_ENV = "production"; await nextOf(fzG); process.env.VERCEL_ENV = "preview";
+    const sec = await mk({ name: "Secret Table", audience: "picked", people: [fzG.id], visas_on: true, place: "Hidden Roof",
+      flyer: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" });
+    delete process.env.VERCEL_ENV;
+    ok(sec._s === 200, "once the live site has run the update, it saves");
+    ok(/>SECRET TABLE</.test(await G(fzG)) && /INVITE ONLY/.test(await G(fzG)), "the picked member sees it, marked invite only");
+    ok(!/secret table/i.test(await G(lamaG)) && !/secret table/i.test(await G(nourG)), "nobody else sees it on their card page");
+    ok(await nextOf(fzG) === "Secret Table" && await nextOf(lamaG) !== "Secret Table", "NEXT on the ID card shows it to the picked member only");
+    const pub = (await call(member, "GET", "/m/x?ref=" + fzG.ref)).body;
+    ok(!/secret table/i.test(pub), "it isn't on the picked member's public page");
+    ok(/e=/.test((await P(lamaG, { do: "rsvp", event_id: String(sec.id), going: "1" })).headers.location) && /e=/.test((await P(lamaG, { do: "visa", event_id: String(sec.id), guest_name: "Omar", guest_whatsapp: "+966500000556" })).headers.location), "nobody else can tap I'm in or ask for a visa");
+    ok(/m=in/.test((await P(fzG, { do: "rsvp", event_id: String(sec.id), going: "1" })).headers.location), "the picked member can tap I'm in");
+    if (await d1("select 1 as y from event_flyers where event_id = $1", [sec.id])) {
+      const fv = (await d1("select extract(epoch from updated_at)::int as v from event_flyers where event_id = $1", [sec.id])).v;
+      ok((await call(photo, "GET", "/api/photo?flyer=" + sec.id)).status === 404 && (await call(photo, "GET", "/api/photo?flyer=" + sec.id + "&v=" + fv)).status === 200, "guessing the flyer's address doesn't show it");
+    } else throw new Error("FAIL: flyer wasn't saved");
+    const st = (await J({ action: "station.save", event_id: sec.id, name: "Darts" })).id;
+    await J({ action: "slot.add", station_id: st, starts_at: soonH(1), minutes: 30, capacity: 4 });
+    const slot = (await d1("select id from slots where station_id = $1", [st])).id;
+    ok(/e=/.test((await P(lamaG, { do: "book", slot_id: String(slot) })).headers.location) && /m=booked/.test((await P(fzG, { do: "book", slot_id: String(slot) })).headers.location), "only picked members can book its stations");
+    ok(/not on the list/.test(JSON.parse((await H({ action: "lookup", ref: lamaG.ref, event_id: sec.id })).body).audience_note) && /not on the list/.test(JSON.parse((await H({ action: "lookup", ref: lamaG.ref, event_id: st })).body).audience_note)
+      && JSON.parse((await H({ action: "lookup", ref: fzG.ref, event_id: sec.id })).body).audience_note === null, "the scanner warns for anyone not on the list, at stations too");
+    let gr = (await J({ action: "news.info" })).groups.find((g) => g.key === "invited:" + sec.id);
+    ok(gr && gr.members === 1, "Notify has a group with just the invited people");
+    let ov = (await J({ action: "overview" })).events.find((e) => e.id === sec.id);
+    ok(ov.can_see === 1 && ov.limited && ov.people[0] === fzG.id, "the dashboard shows who it's for");
+    ok((await J({ action: "event.settings", id: sec.id, rsvp_open: true, audience: "mixed" }))._s === 409, "an old dashboard tab can't open it to everyone by mistake");
+    ok((await J({ action: "event.settings", id: sec.id, rsvp_open: true, visas_on: true }))._s === 200 && !/secret table/i.test(await G(lamaG)), "other changes keep the list");
+    await J({ action: "event.settings", id: sec.id, rsvp_open: true, audience: "picked", cities: [], people: [lamaG.id] });
+    ok(/>SECRET TABLE</.test(await G(lamaG)) && !/>SECRET TABLE</.test(await G(fzG)), "the list can be changed later");
+    const gl = await J({ action: "event.guests", id: sec.id });
+    ok(gl.rsvps.find((x) => x.id === fzG.id).off_list && gl.silent.some((x) => x.id === lamaG.id), "Who's coming flags someone taken off the list, and shows who hasn't answered");
+    ok((await call(pass, "GET", "/pass/x?secret=" + fzG.secret + "&event=" + sec.id)).status === 404, "someone taken off can't open its location any more");
+
+    const jed = await mk({ name: "Jeddah Ladies", audience: "women", cities: ["Jeddah"], people: [] });
+    ok(/>JEDDAH LADIES</.test(await G(lamaG)) && !/>JEDDAH LADIES</.test(await G(fzG)) && !/>JEDDAH LADIES</.test(await G(nourG)), "women in Jeddah see it (two cities count in both); other cities and no city don't");
+    await J({ action: "event.settings", id: jed.id, rsvp_open: true, audience: "women", cities: ["Jeddah"], people: [nourG.id] });
+    ok(/>JEDDAH LADIES</.test(await G(nourG)), "someone added by hand sees it even without a matching city");
+    await J({ action: "event.delete", id: jed.id }); await J({ action: "event.delete", id: sec.id });
+    ok(!(await d1("select 1 as y from event_people", [])), "deleting an event clears its list");
+    const ids = [fzG.id, lamaG.id, nourG.id];
+    for (let i = 0; i < 3; i++) await dbq2("update members set city = $2 where id = $1", [ids[i], was[i].city]);
+  }
+
   // ---- WhatsApp numbers from other countries (2026-12-21) ----
   const Cx = require("../api/_lib/club");
   const ph = [["966", "053 193 4016", "+966531934016"], ["971", "050 123 4567", "+971501234567"], ["961", "03 123 456", "+9613123456"],

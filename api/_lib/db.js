@@ -131,6 +131,15 @@ alter table members add column if not exists whatsapp_public text;
 alter table members add column if not exists gender text;
 -- Who an event is for: 'mixed' | 'women' | 'men'. Stations follow their event.
 alter table events add column if not exists audience text not null default 'mixed';
+-- Narrower still (founder, 2026-12-29). cities: only members based there ("Jeddah, Riyadh").
+-- picked_only: only the people in event_people. People in event_people always see the event.
+alter table events add column if not exists cities text;
+alter table events add column if not exists picked_only boolean not null default false;
+create table if not exists event_people (
+  event_id integer not null references events(id) on delete cascade,
+  member_id integer not null references members(id) on delete cascade,
+  primary key (event_id, member_id)
+);
 alter table events add column if not exists parent_id integer references events(id) on delete cascade;
 alter table events add column if not exists host_name text;
 alter table events add column if not exists price text;

@@ -134,7 +134,9 @@
           <div class="field"><label for="evStart">STARTS</label><input class="input" id="evStart" type="time" required value="19:00"></div>
           <div class="field"><label for="evEnd">ENDS</label><input class="input" id="evEnd" type="time" required value="22:00"></div>
           <div class="field"><label for="evCap">CAPACITY (OPTIONAL)</label><input class="input" id="evCap" type="number" min="1" max="5000" inputmode="numeric" placeholder="e.g. 40"></div>
-          <div class="field"><label for="evAud">WHO IT’S FOR</label><select class="input" id="evAud"><option value="mixed">Mixed</option><option value="women">Women only</option><option value="men">Men only</option></select></div>
+          <div class="field span2"><label for="evAud">WHO IT’S FOR</label><select class="input" id="evAud"><option value="mixed">Mixed</option><option value="women">Women only</option><option value="men">Men only</option><option value="picked">Only people I pick</option></select></div>
+          <div class="field span2" id="evCityBox"><span class="pick-label" id="evCityL">WHICH CITY</span><div class="chips" id="evCities" role="group" aria-labelledby="evCityL"></div></div>
+          <div class="field span2"><label for="evFind" id="evFindL">ALSO ADD PEOPLE BY HAND (OPTIONAL)</label><input class="input" id="evFind" type="search" autocomplete="off" placeholder="Name or number"><ul class="list" id="evFound"></ul><ul class="list" id="evPeople" aria-label="People you picked"></ul><small class="hint" id="evReach" role="status"></small></div>
           <div class="field span2 checks">
             <label class="check"><input type="checkbox" id="evRsvp" checked> Members can tap “I’m in” on their card page</label>
             <label class="check"><input type="checkbox" id="evVisas"> Visas allowed (members can bring a guest)</label>
@@ -300,7 +302,9 @@
       <div class="field"><label for="esEnd">ENDS</label><input class="input" id="esEnd" type="time" required></div>
       <div class="field"><label for="esFlyer">FLYER (OPTIONAL, PORTRAIT LOOKS BEST)</label><input class="input" id="esFlyer" type="file" accept="image/jpeg,image/png,image/webp"><img id="esFlyerPrev" class="flyer-prev" alt="Flyer preview" hidden><button class="mini-btn del" type="button" id="esFlyerDel" hidden>Remove flyer</button></div>
       <div class="field"><label for="esCap">CAPACITY (LEAVE EMPTY FOR NO LIMIT)</label><input class="input" id="esCap" type="number" min="1" max="5000" inputmode="numeric"></div>
-      <div class="field"><label for="esAud">WHO IT’S FOR</label><select class="input" id="esAud"><option value="mixed">Mixed</option><option value="women">Women only</option><option value="men">Men only</option></select></div>
+      <div class="field"><label for="esAud">WHO IT’S FOR</label><select class="input" id="esAud"><option value="mixed">Mixed</option><option value="women">Women only</option><option value="men">Men only</option><option value="picked">Only people I pick</option></select></div>
+          <div class="field" id="esCityBox"><span class="pick-label" id="esCityL">WHICH CITY</span><div class="chips" id="esCities" role="group" aria-labelledby="esCityL"></div></div>
+          <div class="field"><label for="esFind" id="esFindL">ALSO ADD PEOPLE BY HAND (OPTIONAL)</label><input class="input" id="esFind" type="search" autocomplete="off" placeholder="Name or number"><ul class="list" id="esFound"></ul><ul class="list" id="esPeople" aria-label="People you picked"></ul><small class="hint" id="esReach" role="status"></small></div>
       <label class="check"><input type="checkbox" id="esRsvp"> Members can tap “I’m in”</label>
       <label class="check"><input type="checkbox" id="esVisas"> Visas allowed</label>
       <div class="actions"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" id="esCancel">Cancel</button></div>

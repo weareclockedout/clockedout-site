@@ -91,7 +91,7 @@ async function requestVisa(m, eventId, guestName, guestWhatsapp) {
   const ev = await one("select * from events where id = $1", [eventId]);
   if (!ev || !ev.visas_on) return { error: "Visas aren't open for this event." };
   if (new Date(ev.starts_at).getTime() < Date.now()) return { error: "This event has already started." };
-  if (!canJoin(m, ev)) return { error: notForYou(ev) };
+  if (!canJoin(m, ev, await isPicked(m.id, ev.id))) return { error: notForYou(ev) };
   const name = String(guestName || "").trim().replace(/\s+/g, " ").slice(0, 40);
   if (!name) return { error: "Add your guest's first name." };
   const wa = cleanPhone(guestWhatsapp);
@@ -138,12 +138,48 @@ function cleanGender(g) {
   if (/^(m|male|man|men|boy|guy|ذكر|ولد)$/.test(s)) return "male";
   return null;
 }
-// A member with no gender filled in can join anything (the founder sees them flagged).
-function canJoin(m, ev) {
-  const a = cleanAudience(ev && ev.audience);
+// A member with no gender filled in fits any audience (the founder sees them flagged).
+function genderFits(m, audience) {
+  const a = cleanAudience(audience);
   if (a === "women") return !m || m.gender !== "male";
   if (a === "men") return !m || m.gender !== "female";
   return true;
+}
+// Can this member see and join the event? picked: the founder added them by hand
+// (isPicked / picksOf), which always lets them in. Someone with no city on file
+// doesn't see an event for certain cities.
+function canJoin(m, ev, picked) {
+  if (picked) return true;
+  if (ev.picked_only) return false;
+  if (!genderFits(m, ev.audience)) return false;
+  const cities = citiesOf(ev.cities);
+  return !cities.length || citiesOf(m && m.city).some((c) => cities.includes(c));
+}
+// Limited to some cities or to picked people (so not open to everyone, or to all women or men).
+function isLimited(ev) { return Boolean(ev.picked_only || ev.cities); }
+async function isPicked(memberId, eventId) {
+  return Boolean(await one("select 1 as y from event_people where member_id = $1 and event_id = $2", [memberId, eventId]));
+}
+// The ids of every event this member was picked for.
+async function picksOf(memberId) {
+  return new Set((await q("select event_id from event_people where member_id = $1", [memberId])).map((r) => r.event_id));
+}
+// Inside an event they can join: does a station fit them? Being picked also lifts the
+// event's own women-only / men-only rule, but not one set on a single station.
+function stationFits(m, st, picked) {
+  return (picked && cleanAudience(st.event_audience) !== "mixed") || genderFits(m, st.audience);
+}
+// The test and live sites share one database, and an older live site would show a
+// limited event to everyone. The live site notes here that it knows these rules;
+// until then the test dashboard won't save one.
+let noted = false;
+async function noteLimitsLive() {
+  if (noted || process.env.VERCEL_ENV !== "production") return;
+  await setSetting("event_limits_live", "on");
+  noted = true;
+}
+async function limitsReady() {
+  return process.env.VERCEL_ENV !== "preview" || (await setting("event_limits_live", "off")) === "on";
 }
 // A station follows its event when the event is women or men only; at a mixed
 // event each station can be mixed, women only or men only.
@@ -152,6 +188,7 @@ function stationAudience(eventAudience, ownAudience) {
   return e !== "mixed" ? e : cleanAudience(ownAudience);
 }
 function notForYou(ev) {
+  if (isLimited(ev)) return "This event isn't open for your card.";
   return "This event is " + AUDIENCE[cleanAudience(ev.audience)].toLowerCase() + ".";
 }
 
@@ -191,9 +228,9 @@ async function upcomingEvents() {
 
 async function setRsvp(m, eventId, going) {
   const memberId = m.id;
-  const ev = await one("select id, ends_at, audience from events where id = $1", [eventId]);
+  const ev = await one("select id, ends_at, audience, cities, picked_only from events where id = $1 and parent_id is null and kind <> 'hand'", [eventId]);
   if (!ev || new Date(ev.ends_at).getTime() < Date.now()) return { error: "This event has ended." };
-  if (going && !canJoin(m, ev)) return { error: notForYou(ev) };
+  if (going && !canJoin(m, ev, await isPicked(memberId, ev.id))) return { error: notForYou(ev) };
   await q("insert into rsvps (member_id, event_id, going) values ($1,$2,$3) " +
     "on conflict (member_id, event_id) do update set going = excluded.going, updated_at = now()", [memberId, eventId, Boolean(going)]);
   return { ok: true };
@@ -281,6 +318,6 @@ module.exports = {
   dayOf, tierOf, tierLabel, quarterOf, setting, setSetting, visaMode,
   visaState, visaAllowance, guestVisitCount, requestVisa, decideVisa,
   upcomingEvents, setRsvp, createInvite, inviteState, cleanPhone, memberNo,
-  AUDIENCE, cleanAudience, cleanGender, canJoin, notForYou, stationAudience,
+  AUDIENCE, cleanAudience, cleanGender, canJoin, isLimited, isPicked, picksOf, stationFits, noteLimitsLive, limitsReady, notForYou, stationAudience,
   PHONE_CODES, phoneFromForm, phoneInput
 };
