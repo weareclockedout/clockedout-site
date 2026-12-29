@@ -91,8 +91,8 @@ Sticky notes and the to-do list read the same data:
 ## Event dates
 
 `events` in `js/content.js` lists the days we actually meet (the first one is
-6 Jan 2027). The next upcoming event is the date in the ending line ("See you on
-6 Jan") and in the form's thank-you message, and each event sits on the to-do
+16 Jan 2027). The next upcoming event is the date in the ending line ("See you on
+16 Jan") and in the form's thank-you message, and each event sits on the to-do
 list and ticks off on its date. Add a new `{ date, name, todo }` entry for each
 event. With no upcoming event, the ending falls back to the next chapter date.
 

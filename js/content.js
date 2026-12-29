@@ -88,12 +88,20 @@ window.CLOCKED_OUT = {
 
   /* -------------------------------------------------------------------
      EVENTS · the days we actually meet. The next upcoming event is the
-     date on the ending ("See you on 6 Jan") and in the form's thank-you.
+     date on the ending ("See you on 16 Jan") and in the form's thank-you.
      Each one also sits on the to-do list and ticks off on its date.
      ------------------------------------------------------------------- */
   events: [
-    // Add the event here once its date is set, e.g.
-    // { date: "2027-01-20", name: "The event", todo: "The event", onTodo: false }
+    // The first event, Saturday 16 January 2027.
+    // Only the date is public for now. Keep other details out of this file: visitors can read it.
+    {
+      date: "2027-01-16",
+      name: "Our first event",
+      todo: "Our first event"
+    }
+    // Add the next one after a comma, e.g.
+    // { date: "2027-02-20", name: "The event", todo: "The event" }
+    // onTodo: false keeps an event off the to-do list.
   ],
 
   /* -------------------------------------------------------------------
