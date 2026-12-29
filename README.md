@@ -183,6 +183,12 @@ Settings in the Vercel project:
 
 Until the Apple settings are added, everything works except the Add to Apple Wallet button.
 
+**Google Wallet (Android).** `api/_lib/gwallet.js` makes the same card for Android. It needs one setting in Vercel:
+`GOOGLE_WALLET_KEY`, the whole JSON key file of the service account `clockedout-wallet`. `/pass/SECRET/google` makes the
+member's card at Google and opens Google Wallet. The dashboard's switch keeps the button on the founder's own card
+(CO-0000) until Google approves publishing access; then "Turn on for everyone". Until then Android phones see
+their QR code first. Google allows 3 notifications per card in 24 hours; more arrive without one.
+
 **Nejaim's weird fact:** a short note (up to 140 characters) in each member's dashboard form. It shows on their
 public page, on their own card page, and on the back of their Wallet card. Writing or changing it sends the
 member a notification ("Nejaim wrote something about you. Flip your card."). The tracker's "No weird fact yet"

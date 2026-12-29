@@ -1,11 +1,11 @@
-// Tells a member's iPhones that their card changed. Apple then asks our
+// Tells a member's phones that their card changed. For iPhones: Apple then asks our
 // /api/wallet service for the new card. Uses the card's own certificate.
 "use strict";
 const http2 = require("http2");
 const { q } = require("./db");
 const { appleConfig } = require("./pass");
 
-async function pushMember(memberId) {
+async function pushApple(memberId) {
   const cfg = appleConfig();
   if (!cfg.ready) return { sent: 0, skipped: "apple-not-ready" };
   const devices = await q("select device_id, push_token from devices where member_id = $1", [memberId]);
@@ -44,6 +44,17 @@ async function pushMember(memberId) {
     client.close();
   }
   return failed ? { sent, devices: devices.length, error: String(failed.code || failed.message) } : { sent, devices: devices.length };
+}
+
+// Every phone that holds the member's card: iPhones through Apple, Android through
+// Google. One failing never holds back the other.
+async function pushMember(memberId) {
+  const problem = (e) => ({ sent: 0, error: String(e.message || e) });
+  const [a, g] = await Promise.all([
+    pushApple(memberId).catch(problem),
+    require("./gwallet").pushGoogle(memberId).catch((e) => { console.error("google wallet", e.message); return problem(e); })
+  ]);
+  return Object.assign({}, a, { sent: (a.sent || 0) + (g.sent || 0), google: g });
 }
 
 module.exports = { pushMember };

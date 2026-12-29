@@ -15,7 +15,7 @@ async function autoSettings() {
 
 // audience: "all" | "me" | "coming:ID" | "unanswered:ID" (can join, hasn't said yes or no)
 async function audienceOf(audience) {
-  const members = await q("select m.id, m.number, m.gender, m.city, m.news, (select count(*)::int from devices d where d.member_id = m.id) as phones from members m order by m.number", []);
+  const members = await q("select m.id, m.number, m.gender, m.city, m.news, m.google_at, (select count(*)::int from devices d where d.member_id = m.id) + (case when m.google_saved then 1 else 0 end) as phones from members m order by m.number", []);
   if (audience === "all") return { label: "Everyone", members };
   if (audience === "me") return { label: "Just me (test)", members: members.filter((m) => m.number === 0) };
   const p = String(audience || "").match(/^(coming|unanswered):(\d+)$/);
@@ -51,7 +51,7 @@ async function sendNews(audience, text, cities) {
     await Promise.all(a.members.slice(i, i + 10).map(async (m) => {
       await q("update members set news = $2, news_at = now() where id = $1", [m.id, t]);
       await touchPass(m.id);
-      if (m.phones) phones += (await pushMember(m.id).catch(() => ({ sent: 0 }))).sent || 0;
+      if (m.phones || m.google_at) phones += (await pushMember(m.id).catch(() => ({ sent: 0 }))).sent || 0;
     }));
   }
   const reach = a.members.filter((m) => m.phones).length;

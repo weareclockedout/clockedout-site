@@ -44,11 +44,40 @@
       $("appleStatus").textContent = j.apple.ready
         ? "Apple Wallet is connected (" + j.apple.passTypeId + "). Members can add their cards."
         : "Apple Wallet isn't connected yet. Everything else works; the Add to Apple Wallet button switches on once the Apple settings are added.";
+      renderGoogle();
       renderPicker(); renderLibrary(); renderGive(); renderEvents(); renderHosts(); renderMembers(); renderSync(); renderVisas(); renderInvites(); renderLiveSelect(); renderProgress(); renderPhotos();
       if (tab === "progress") loadTrash();
       if (openMember) showStamps(openMember);
     });
   }
+
+  // Google Wallet (Android): tested on the founder's own card until Google approves it for everyone.
+  function renderGoogle() {
+    var g = data.google || {}, on = g.mode === "on", b = $("googleSwitch");
+    $("googleText").textContent = g.problem ? g.problem
+      : !g.ready ? "Google Wallet (Android) isn't connected yet. Android members show the QR code on their card page."
+      : on ? "Google Wallet (Android) is on for everyone."
+      : "Google Wallet (Android) is connected, in testing: only your own card (CO-0000) shows the button. Other Android members show their QR code.";
+    b.hidden = !g.ready;
+    b.textContent = on ? "Back to testing" : "Turn on for everyone";
+    // Ask Google which cards have been added since last time.
+    if (g.ready && data.members.some(function (m) { return m.google_opened && !m.android; })) {
+      api("google.check").then(function (r) {
+        if (!r.saved || !r.saved.length) return;
+        data.members.forEach(function (m) { if (r.saved.indexOf(m.id) !== -1) m.android = true; });
+        renderMembers();
+      });
+    }
+  }
+  $("googleSwitch").addEventListener("click", function () {
+    var on = data.google.mode === "on";
+    if (!on && !window.confirm("Has Google emailed you that publishing access is approved? Until then, members who tap the button get an error.")) return;
+    api("google.mode", { mode: on ? "test" : "on" }).then(function (r) {
+      if (r.error) { flash(r.error, true); return; }
+      flash(on ? "Google Wallet is back in testing." : "Google Wallet is on for everyone.");
+      load();
+    });
+  });
 
   // The Home Screen app has no browser reload button, so the page has its own.
   $("refreshAll").addEventListener("click", function () {
@@ -435,11 +464,14 @@
   function cardMessage(m, link) {
     var first = String(m.full_name || m.name || "").trim().split(/\s+/)[0] || "there";
     var why = m.tier === "inner" ? "You signed up for our Inner Circle, so I've made your member card." : "You're a Clocked Out member, so I've made your member card.";
-    var wallet = data.apple && data.apple.ready
-      ? "It's a digital ID that sits in your Apple Wallet. We scan it at events to give you your stamps.\n\nTo add it, open your link on your iPhone and tap \u201cAdd to Apple Wallet\u201d:\n"
-      : "It's a digital ID. We scan it at events to give you your stamps.\n\nOpen your link and save it to your Home Screen:\n";
+    var apple = data.apple && data.apple.ready, google = data.google && data.google.ready && data.google.mode === "on";
+    var home = "save the page to your Home Screen and show the QR code at the door.";
+    // One message for both phones: the page shows each phone its own button.
+    var how = "iPhone: " + (apple ? "tap \u201cAdd to Apple Wallet\u201d." : home) + "\n" +
+      "Android: " + (google ? "tap \u201cAdd to Google Wallet\u201d." : home);
     return "Hey " + first + ", it's Faisal Nejaim, founder of Clocked Out. " + why + " You're number CO-" + ("000" + m.number).slice(-4) + ".\n\n" +
-      wallet + link + "\n\n" +
+      "It's a digital ID that lives on your phone. We scan it at events to give you your stamps.\n\n" +
+      "Open your link on your phone:\n" + link + "\n\n" + how + "\n\n" +
       (m.has_photo ? "" : "Add your photo while you're there.\n\n") +
       "The link is personal to you, so please don't forward it.\n\n" +
       "If you'd rather check first, type weareclockedout.com into your browser and you'll see it's the same site. You can also reply here and I'll send you a voice note.\n\n" +
@@ -517,7 +549,7 @@
         el("td", { class: "mono" }, [m.no, el("span", { class: "tier " + (m.tier === "inner" ? "inner" : "member"), text: m.tier === "inner" ? "\u2605 IC" : "MEMBER" })]),
         el("td", {}, [
           el("b", { text: m.full_name || m.name }),
-          el("small", { text: "Card: " + m.name + (m.phones ? " · on " + m.phones + (m.phones === 1 ? " iPhone" : " iPhones") : "") + (m.city ? " · " + m.city : "") + " · " + (m.gender === "female" ? "Female" : m.gender === "male" ? "Male" : "Gender not set") }),
+          el("small", { text: "Card: " + m.name + (m.phones ? " · on " + m.phones + (m.phones === 1 ? " iPhone" : " iPhones") : "") + (m.android ? " · on Android" : "") + (m.city ? " · " + m.city : "") + " · " + (m.gender === "female" ? "Female" : m.gender === "male" ? "Male" : "Gender not set") }),
           m.whatsapp ? el("a", { class: "wa", href: waLink(m.whatsapp), target: "_blank", rel: "noopener", text: "WhatsApp " + m.whatsapp }) : null,
           m.weird_fact ? el("small", { class: "fact", text: "Weird fact: " + m.weird_fact }) : null
         ]),

@@ -989,5 +989,101 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
     if (t) { await A({ action: "trash.restore", id: t.id }); ok(await mine(), "restoring them brings it back"); }
   }
 
+
+  // ---- Google Wallet (Android). Google itself is played by a stand-in here. ----
+  {
+    const G = require("../api/_lib/gwallet"), crypto = require("crypto");
+    const dq = async (t, p) => (await pg.query(t, p)).rows;
+    const J = async (b) => { const x = await A(b); return Object.assign(JSON.parse(x.body), { _s: x.status }); };
+    const UA = { android: "Mozilla/5.0 (Linux; Android 15) Chrome/130 Mobile", iphone: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) Safari" };
+    await J({ action: "member.create", name: "Droid D.", number: 900 });
+    let zero = (await dq("select * from members where number = 0"))[0];
+    if (!zero) { await dq("insert into members (number, code, secret, auth_token, name) values (0, 'zerocode', 'zerosecretzerosecret', 'zerotoken', 'Founder')"); zero = (await dq("select * from members where number = 0"))[0]; }
+    const droid = (await dq("select * from members where number = 900"))[0];
+    const see = async (m, ua, extra) => call(pass, "GET", "/pass/x?secret=" + m.secret + (extra || ""), { headers: { "user-agent": ua || "" } });
+
+    let b = (await see(droid, UA.android)).body;
+    ok(!/Apple Wallet/.test(b) && /Add to Home screen/.test(b) && b.indexOf('id="qr"') < b.indexOf("YOUR CARD COLOUR") && b.split('id="qr"').length === 2, "Android before Google: QR code first, no Apple button");
+    b = (await see(droid, UA.iphone)).body;
+    ok(/Add to Apple Wallet/.test(b) && !/google-wallet/.test(b), "iPhone: only the Apple button");
+    ok((await see(droid, UA.android, "&google=1")).status === 503, "no key yet: a kind page, not an error");
+    ok((await J({ action: "google.mode", mode: "on" }))._s === 400, "can't be switched on without the key");
+    process.env.GOOGLE_WALLET_KEY = "{broken";
+    ok(!G.googleConfig().ready && G.googleConfig().problem, "a badly pasted key is explained");
+
+    const kp = crypto.generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
+    process.env.GOOGLE_WALLET_KEY = JSON.stringify({ client_email: "test@test.iam.gserviceaccount.com", private_key: kp.privateKey });
+    const store = new Map(), calls = []; let users = false, quota = false, down = false;
+    const realFetch = global.fetch;
+    global.fetch = async (url, o) => {
+      const reply = (status, j) => ({ status, ok: status < 300, json: async () => j });
+      if (down) throw new Error("offline");
+      if (/oauth2/.test(url)) return reply(200, { access_token: "t", expires_in: 3600 });
+      const [kind, id, verb] = url.split("/walletobjects/v1/")[1].split("/");
+      const body = o.body ? JSON.parse(o.body) : null;
+      calls.push({ m: o.method, kind, id, verb, body });
+      if (verb === "addMessage") {
+        if (quota && body.message.messageType === "TEXT_AND_NOTIFY") return reply(429, {});
+        store.get(id).messages = (store.get(id).messages || []).concat(body.message);
+        return reply(200, {});
+      }
+      if (o.method === "POST") { store.set(body.id, body); return reply(200, Object.assign({}, body, { hasUsers: users })); }
+      if (!store.has(id)) return reply(404, {});
+      if (o.method === "PATCH") store.set(id, Object.assign({}, store.get(id), body));
+      return reply(200, Object.assign({}, store.get(id), { hasUsers: users }));
+    };
+    try {
+      b = (await see(droid, UA.android)).body;
+      ok(!/google-wallet/.test(b) && /Add to Home screen/.test(b), "in testing, other members don't see the Google button");
+      ok(/google-wallet/.test((await see(zero, UA.iphone)).body), "in testing, the founder's own card does");
+      ok((await J({ action: "google.mode", mode: "on" })).ok, "switched on for everyone");
+      b = (await see(droid, UA.android)).body;
+      ok(/google-wallet\.svg/.test(b) && !/Apple Wallet/.test(b) && !/Add to Home screen/.test(b), "Android gets the Google button");
+      ok(!/google-wallet/.test((await see(droid, UA.iphone)).body), "iPhone still gets only Apple");
+
+      let x = await see(droid, UA.android, "&google=1");
+      ok(x.status === 303 && x.headers.location.startsWith("https://pay.google.com/gp/v/save/") && x.headers.location.length < 1800, "the button opens Google Wallet, with a short enough link");
+      const jwt = x.headers.location.split("/save/")[1].split(".");
+      ok(crypto.verify("RSA-SHA256", Buffer.from(jwt[0] + "." + jwt[1]), kp.publicKey, Buffer.from(jwt[2], "base64url")), "the link is signed with our key");
+      const oid = JSON.parse(Buffer.from(jwt[1], "base64url")).payload.genericObjects[0].id;
+      let o = store.get(oid);
+      const row = (id) => store.get(oid).textModulesData.find((t) => t.id === id).body;
+      ok(o.header.defaultValue.value === "Droid D." && o.hexBackgroundColor === "#B4281E" && o.barcode.value.endsWith("/m/CO-0900-" + droid.code) && row("number") === "CO-0900", "right name, colour, number and the same QR code");
+      ok(!/gender|whatsapp|city/i.test(JSON.stringify(o)), "nothing private on it");
+      ok([...store.keys()].some((k) => k.endsWith(".clockedout_member")), "the card design was made once");
+      x = await see(droid, UA.android, "&google=1");
+      ok(x.status === 303, "tapping it again works");
+
+      const ev = (await dq("select id from events where kind = 'event' and parent_id is null order by id limit 1"))[0];
+      await A({ action: "stamp.add", member_id: droid.id, event_id: ev.id });
+      ok(row("page") === "1 / 8" && !(store.get(oid).messages || []).length, "a stamp updates the card; not on a phone yet, so no message");
+      users = true;
+      ok((await J({ action: "google.check" })).saved.includes(droid.id), "the dashboard learns it's on a phone");
+      ok(JSON.parse((await A({ action: "overview" })).body).members.find((m) => m.id === droid.id).android === true, "and shows it");
+      await A({ action: "news.send", audience: "all", text: "Doors at 7." });
+      let msgs = store.get(oid).messages;
+      ok(msgs.length === 1 && msgs[0].body === "Doors at 7." && msgs[0].messageType === "TEXT_AND_NOTIFY" && row("news") === "Doors at 7.", "a dashboard message notifies the Android phone");
+      await call(pass, "POST", "/pass/x?secret=" + droid.secret, { body: { do: "colour", colour: "white" } });
+      ok(store.get(oid).hexBackgroundColor === "#FBF9F4" && store.get(oid).messages.length === 1, "a colour change updates quietly");
+      quota = true;
+      await A({ action: "news.send", audience: "all", text: "Doors at 8." });
+      msgs = store.get(oid).messages;
+      ok(msgs.length === 2 && msgs[1].messageType === "TEXT", "past Google's daily limit, it's added without a notification");
+      quota = false; down = true;
+      const ev2 = (await dq("select id from events where kind = 'event' and parent_id is null and id <> $1 order by id limit 1", [ev.id]))[0];
+      ok((await A({ action: "stamp.add", member_id: droid.id, event_id: ev2.id })).status === 200, "Google being down never blocks a stamp");
+      ok((await see(droid, UA.android, "&google=1")).status === 502, "and the button says to try again");
+      down = false;
+      await J({ action: "cards.refresh" });
+      msgs = store.get(oid).messages;
+      ok(row("page") === "2 / 8" && /You collected the/.test(msgs[msgs.length - 1].body), "the next update catches up, stamp message included");
+      await A({ action: "member.delete", id: droid.id });
+      ok(store.get(oid).state === "INACTIVE", "a deleted member's card is retired");
+      const t = (await dq("select id from trash where kind = 'member' and member_id = $1", [droid.id]))[0];
+      await A({ action: "trash.restore", id: t.id });
+      ok(store.get(oid).state === "ACTIVE", "and comes back when they're restored");
+    } finally { global.fetch = realFetch; delete process.env.GOOGLE_WALLET_KEY; }
+  }
+
   console.log("\nAll passport checks passed.");
 })().catch((e) => { console.error(e); process.exit(1); });

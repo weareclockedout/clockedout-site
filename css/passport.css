@@ -63,6 +63,8 @@ p { margin: 0; line-height: 1.45; }
 .btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px; border-radius: 10px; border: 1.5px solid var(--night); background: transparent; color: var(--night); font: 700 15px Archivo, Arial, sans-serif; text-decoration: none; cursor: pointer; }
 .btn.primary { background: var(--red); border-color: var(--red); color: var(--card); }
 .btn.dark { background: #000; border-color: #000; color: #fff; }
+.gw-btn { display: flex; justify-content: center; padding: 8px; }
+.gw-btn img { display: block; width: 217px; height: 60px; }
 .btn.danger { border-color: var(--red); color: var(--red); margin-left: auto; }
 .btn.danger:hover { background: var(--red); color: var(--card); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }

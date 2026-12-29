@@ -125,6 +125,10 @@
       "destination": "/api/pass?secret=:secret&file=1"
     },
     {
+      "source": "/pass/:secret/google",
+      "destination": "/api/pass?secret=:secret&google=1"
+    },
+    {
       "source": "/pass/:secret",
       "destination": "/api/pass?secret=:secret"
     },

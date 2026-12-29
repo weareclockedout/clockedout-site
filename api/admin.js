@@ -6,6 +6,7 @@ const { createMember, touchPass } = require("./_lib/passport");
 const { removeStamp, addStamp, designFor, giveByHand, takeOneBack } = require("./_lib/stamping");
 const { pushMember } = require("./_lib/apns");
 const { appleConfig } = require("./_lib/pass");
+const G = require("./_lib/gwallet");
 const { LABELS, ART, BY_HAND, HELP_COLOURS, uploadedId } = require("./_lib/icons");
 const C = require("./_lib/club");
 const T = require("./_lib/trash");
@@ -208,7 +209,7 @@ module.exports = async (req, res) => {
         q("select m.id, m.number, m.code, m.secret, m.name, m.full_name, m.instagram, m.snapchat, m.tiktok, m.favourite, m.whatsapp, m.wants, m.weird_fact, m.card_sent_at, m.card_colour, m.gender, m.city, " +
           "(m.photo is not null) as has_photo, m.clocked_in, m.pass_updated_at, (select count(*)::int from stamps s where s.member_id = m.id) as stamps, " +
           "(select max(coalesce(s.last_at, s.stamped_at)) from stamps s where s.member_id = m.id) as last_stamp, " +
-          "(select count(*)::int from devices d where d.member_id = m.id) as phones from members m order by m.number", []),
+          "(select count(*)::int from devices d where d.member_id = m.id) as phones, (m.google_saved is true) as android, (m.google_at is not null) as google_opened from members m order by m.number", []),
         q("select e.*, (select count(*)::int from stamps s where s.event_id = e.id) as stamped, " +
           "(select extract(epoch from f.updated_at)::int from event_flyers f where f.event_id = e.id) as flyer_v, " +
           "(select count(*)::int from " + C.COMING + " x) as going, " +
@@ -292,7 +293,8 @@ module.exports = async (req, res) => {
         builtIns: builtIns().map((x) => Object.assign(x, { holders: holders.get(x.key) || 0 })),
         art: art.map((a) => Object.assign(a, { key: "ART:" + a.id, src: "/api/photo?art=" + a.id, holders: holders.get("ART:" + a.id) || 0 })),
         origin: U.origin(req), publicOrigin: PUBLIC_SITE, sheetSync,
-        apple: { ready: cfg.ready, passTypeId: cfg.passTypeId || null, teamId: cfg.teamId || null }
+        apple: { ready: cfg.ready, passTypeId: cfg.passTypeId || null, teamId: cfg.teamId || null },
+        google: { ready: G.googleConfig().ready, problem: G.googleConfig().problem || null, mode: await G.mode() }
       });
     }
 
@@ -397,9 +399,11 @@ module.exports = async (req, res) => {
       const m = await one("select id, number, full_name, name from members where id = $1", [id]);
       if (!m) return U.json(res, 404, { error: "That member was already deleted." });
       await T.keepMember(m); // can be restored for 30 days
+      const card = await one("select code, google_at from members where id = $1", [id]);
       await q("delete from members where id = $1", [id]);
       await q("insert into removed_members (number, full_name) values ($1, $2) on conflict (number) do update set full_name = excluded.full_name, removed_at = now()",
         [m.number, m.full_name || m.name]);
+      await G.expireGoogle(card).catch(() => null);
       return U.json(res, 200, { ok: true });
     }
 
@@ -564,7 +568,7 @@ module.exports = async (req, res) => {
     // After a design change: every card already in a Wallet fetches the new look.
     // No field changes, so phones update without a notification.
     if (action === "cards.refresh") {
-      const rows = await q("select distinct member_id from devices", []);
+      const rows = await q("select member_id from devices union select id from members where google_at is not null", []);
       let sent = 0;
       for (const r of rows) {
         await touchPass(r.member_id);
@@ -572,6 +576,13 @@ module.exports = async (req, res) => {
       }
       return U.json(res, 200, { ok: true, members: rows.length, phones: sent });
     }
+    // Google Wallet: "test" shows the button on the founder's own card only.
+    if (action === "google.mode") {
+      if (b.mode === "on" && !G.googleConfig().ready) return U.json(res, 400, { error: "Google Wallet isn't connected yet." });
+      await C.setSetting("google_wallet", b.mode === "on" ? "on" : "test");
+      return U.json(res, 200, { ok: true });
+    }
+    if (action === "google.check") return U.json(res, 200, { ok: true, saved: await G.checkSaved().catch(() => []) });
     if (action === "member.sent") {
       const row = await one("update members set card_sent_at = now() where id = $1 returning card_sent_at", [parseInt(b.id, 10)]);
       if (!row) return U.json(res, 404, { error: "That member doesn't exist any more." });

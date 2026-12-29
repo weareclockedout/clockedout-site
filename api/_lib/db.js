@@ -144,6 +144,12 @@ alter table members add column if not exists city text;
 -- The last message the founder sent this member (the card's LATEST NEWS line).
 alter table members add column if not exists news text;
 alter table members add column if not exists news_at timestamptz;
+-- Google Wallet (Android): when their card was first made at Google, whether it's on
+-- a phone, and what the last notification was about. Left empty, not false, so a
+-- member deleted before these existed can still be restored.
+alter table members add column if not exists google_at timestamptz;
+alter table members add column if not exists google_saved boolean;
+alter table members add column if not exists google_state text;
 create table if not exists news_log (
   id serial primary key,
   audience text not null,

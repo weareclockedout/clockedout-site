@@ -1,11 +1,13 @@
 // A member's private card page (/pass/SECRET): add the card to Apple Wallet,
-// and choose what their public page shares. /pass/SECRET/card.pkpass is the card.
+// or Google Wallet, and choose what their public page shares. /pass/SECRET/card.pkpass
+// is the iPhone card; /pass/SECRET/google makes the Android one and opens Google Wallet.
 "use strict";
 const { q, one } = require("./_lib/db");
 const U = require("./_lib/util");
 const { memberBySecret, passportView, touchPass } = require("./_lib/passport");
 const { buildPass, appleConfig } = require("./_lib/pass");
 const { pushMember } = require("./_lib/apns");
+const G = require("./_lib/gwallet");
 const { page, topbar, send } = require("./_lib/page");
 const C = require("./_lib/club");
 const B = require("./_lib/booking");
@@ -193,6 +195,21 @@ function photoBox(m, p) {
   return '<div class="section ph-box" id="photo"><h2 style="font-size:24px">' + title + "</h2>" + intro + back + form + "</div>";
 }
 
+// The phone's own Wallet button. Computers, and phones we don't recognise, get both.
+function phoneOf(req) {
+  const ua = String(req.headers["user-agent"] || "");
+  return /Android/i.test(ua) ? "android" : /iPhone|iPad|iPod/i.test(ua) ? "iphone" : "other";
+}
+function walletButtons(m, phone, apple, google, testing) {
+  const base = "/pass/" + U.esc(m.secret);
+  const a = apple ? '<a class="btn dark" href="' + base + '/card.pkpass">Add to Apple Wallet</a>'
+    : '<button class="btn dark" type="button" disabled>Apple Wallet card coming soon</button>';
+  const g = google ? '<a class="gw-btn" href="' + base + '/google" rel="nofollow"><img src="/assets/passport/add-to-google-wallet.svg" width="199" height="55" alt="Add to Google Wallet"></a>' : "";
+  if (phone === "android") return g;
+  if (phone === "iphone") return a + (testing ? g : "");
+  return '<p class="note">Open this page on your phone to add your card.</p>' + a + g;
+}
+
 // Red (the default) or white card. The tier mark stays at the top either way.
 function colourPicker(m) {
   const cur = m.card_colour === "white" ? "white" : "red";
@@ -294,7 +311,22 @@ module.exports = async (req, res) => {
       return res.end(buf);
     }
 
-    const ready = appleConfig().ready;
+    if (req.query.google) {
+      if (!G.googleConfig().ready) return send(res, 503, page("Clocked Out", topbar() + '<h1>Almost ready.</h1><p>The Google Wallet card is being set up. Your QR code works at the door in the meantime.</p><a class="btn" href="/pass/' + U.esc(m.secret) + '#qr">See your QR code</a>'));
+      let link;
+      try { link = await G.saveLink(m.id); } catch (e) {
+        console.error("google wallet", e.message);
+        return send(res, 502, page("Clocked Out", topbar() + '<h1>Google Wallet didn’t answer.</h1><p>Try again in a minute. Your QR code works at the door in the meantime.</p><a class="btn primary" href="/pass/' + U.esc(m.secret) + '/google">Try again</a><a class="btn" href="/pass/' + U.esc(m.secret) + '#qr">See your QR code</a>'));
+      }
+      res.statusCode = 303;
+      res.setHeader("Location", link);
+      res.setHeader("Cache-Control", "no-store");
+      return res.end();
+    }
+
+    const phone = phoneOf(req);
+    const google = await G.availableTo(m);
+    const testing = google && (await G.mode()) !== "on";
     const qrSvg = await require("qrcode").toString(U.origin(req) + "/m/" + U.memberRef(m), { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#16120F", light: "#FFFFFF" } });
     const first = U.esc(m.name.split(" ")[0]);
     const chk = (on) => (on ? " checked" : "");
@@ -303,15 +335,23 @@ module.exports = async (req, res) => {
     const photoFirst = !m.photo || sent; // a missing or undecided photo comes before the rest
     const msg = req.query.e ? '<p class="msg error" role="alert">' + U.esc(String(req.query.e).slice(0, 200)) + "</p>"
       : MSGS[req.query.m] || req.query.saved ? '<p class="msg" role="status">' + (MSGS[req.query.m] || MSGS.saved) + "</p>" : "";
+    // Android without a Wallet card yet: the QR code is their card, so it comes first.
+    const qrFirst = phone === "android" && !google;
+    const qrBox = '<div class="section qr-box" id="qr"><p class="label strong">YOUR QR CODE · ' + U.esc(v.number) + "</p>" +
+      '<div class="qr" role="img" aria-label="Your member QR code. Show it at the door to get your stamp.">' + qrSvg + "</div>" +
+      (qrFirst
+        ? "<p>Show this at the door and our host adds your stamp.</p>" +
+          '<p class="note"><b>Keep it handy:</b> in Chrome, tap ⋮ at the top right, then <b>Add to Home screen</b>. If you opened this inside WhatsApp, open it in Chrome first.</p>'
+        : '<p class="note">Show this at the door if your card isn’t in your phone’s wallet yet. It’s the same code as on your card.</p>') + "</div>";
     const html = topbar("YOUR PASSPORT") + msg +
       '<p class="tier-pill ' + tier + '">' + (tier === "inner" ? "★ INNER CIRCLE" : "MEMBER") + "</p>" +
       "<h1 style=\"font-size:34px\">HI " + first.toUpperCase() + ".</h1>" +
       "<p>This is your Clocked Out member passport. Show it at the door and our host adds your stamp.</p>" +
       '<div class="card-preview' + (m.card_colour === "white" ? "" : " red") + '"><div class="head"><span class="brand"><img src="/assets/passport/logo' + (m.card_colour === "white" ? "" : "-cream") + '@2x.png" alt="">CLOCKED OUT</span>' +
       '<span class="label">' + (tier === "inner" ? "★ INNER CIRCLE" : "MEMBER") + " · PAGE " + v.page + '</span></div><img class="strip" src="/api/photo?c=' + U.esc(m.code) + '&strip=2" alt="Your stamp page: your photo in the Clocked Out ring and this page’s stamps"></div>' +
-      (ready
-        ? '<a class="btn dark" href="/pass/' + U.esc(m.secret) + '/card.pkpass">Add to Apple Wallet</a>'
-        : '<button class="btn dark" type="button" disabled>Apple Wallet card coming soon</button>') +
+      walletButtons(m, phone, appleConfig().ready, google, testing) +
+      (testing ? '<p class="note">Google Wallet is in testing: only you see that button.</p>' : "") +
+      (qrFirst ? qrBox : "") +
       '<a class="btn" href="/m/' + U.esc(U.memberRef(m)) + '">See your public page</a>' +
       (photoFirst ? photoBox(m, sent) : "") +
       (m.news && Date.now() - new Date(m.news_at).getTime() < 14 * 864e5
@@ -320,9 +360,7 @@ module.exports = async (req, res) => {
       '<div class="section fact"><p class="label strong">NEJAIM’S WEIRD FACT ABOUT YOU</p>' +
       (m.weird_fact ? '<p class="marker">' + U.esc(m.weird_fact) + "</p>" : "<p>Nejaim hasn’t written yours yet. Give him time.</p>") +
       '<p class="note">It shows on your card and your page. Want it changed or hidden? Tell us on WhatsApp.</p></div>' +
-      '<div class="section qr-box"><p class="label strong">YOUR QR CODE · ' + U.esc(v.number) + '</p>' +
-      '<div class="qr" role="img" aria-label="Your member QR code. Show it at the door to get your stamp.">' + qrSvg + '</div>' +
-      "<p class=\"note\">Show this at the door if your card isn’t in Apple Wallet yet. It’s the same code as on your card.</p></div>" +
+      (qrFirst ? "" : qrBox) +
       (photoFirst ? "" : photoBox(m, sent)) +
       colourPicker(m) +
       '<form class="section" id="share" method="post" action="/pass/' + U.esc(m.secret) + '">' +
