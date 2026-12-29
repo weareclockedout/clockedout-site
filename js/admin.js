@@ -571,6 +571,7 @@
             : el("small", { class: "muted", text: "No WhatsApp number: copy the card link" }),
           m.card_sent_at ? el("small", { class: "sent-note", text: sentText(m) }) : null,
           el("div", { class: "text-links" }, [
+            el("button", { class: "linkish", type: "button", text: "Notify", "aria-label": "Notify " + (m.full_name || m.name), on: { click: function () { notifyMember(m); } } }),
             el("button", { class: "linkish", type: "button", text: "Copy card link", on: { click: function () { copy(cardLink, "Card link"); } } }),
             el("a", { class: "linkish", href: pageLink, target: "_blank", rel: "noopener", text: "Public page" }),
             onTestSite() ? el("a", { class: "linkish", href: data.origin + "/pass/" + m.secret, target: "_blank", rel: "noopener", text: "Card page (test site)" }) : null
@@ -1371,13 +1372,14 @@
   });
 
   // ---- notify: messages to members' lock screens ----
-  var news = null, newsTo = "me", newsCities = []; // [] = every city
+  var news = null, newsTo = "me", newsCities = [], newsPick = []; // no cities = every city; newsPick = member ids
   function loadNews() {
     return api("news.info").then(function (j) {
       if (j.error) return flash(j.error, true);
       news = j;
       var s = $("nTo"); s.innerHTML = "";
       j.groups.forEach(function (g) { s.appendChild(el("option", { value: g.key, text: g.label + " (" + g.members + ")" })); });
+      s.insertBefore(el("option", { value: "members", text: "One member, or a few" }), s.children[1] || null);
       s.value = newsTo; if (!s.value) { newsTo = "me"; s.value = "me"; }
       $("nStamps").checked = j.auto.stamps; $("nFacts").checked = j.auto.facts;
       var ul = $("nLog"); ul.innerHTML = "";
@@ -1388,9 +1390,46 @@
       newsHints();
     });
   }
+  function onPhone(m) { return m.phones > 0 || !!m.android; }
+  function pickedMembers() { return ((data && data.members) || []).filter(function (m) { return newsPick.indexOf(m.id) >= 0; }); }
+  function renderPick() {
+    var on = $("nTo").value === "members", found = $("nFound"), chosen = $("nPicked");
+    $("nPickBox").hidden = !on; found.innerHTML = ""; chosen.innerHTML = "";
+    if (!on || !data) return;
+    var q = $("nFind").value.trim().toLowerCase();
+    if (q) {
+      var hits = data.members.filter(function (m) {
+        return newsPick.indexOf(m.id) < 0 && [m.name, m.full_name || "", m.no, String(m.number)].some(function (t) { return t.toLowerCase().indexOf(q) !== -1; });
+      });
+      // An exact number comes first: "7" is CO-0007 before CO-0017.
+      hits.sort(function (a, b) { return (String(b.number) === q) - (String(a.number) === q); });
+      hits.slice(0, 6).forEach(function (m) {
+        found.appendChild(el("li", {}, [
+          el("div", {}, [el("b", { text: m.full_name || m.name }), el("small", { text: m.no + " · " + (onPhone(m) ? "Card in Wallet" : "Card not in Wallet") })]),
+          el("button", { class: "mini-btn", type: "button", text: "Pick", "aria-label": "Pick " + (m.full_name || m.name), on: { click: function () { newsPick.push(m.id); $("nFind").value = ""; newsHints(); $("nText").focus(); } } })
+        ]));
+      });
+      if (!hits.length) found.appendChild(el("li", { text: "No other members match that." }));
+      else if (hits.length > 6) found.appendChild(el("li", { text: (hits.length - 6) + " more. Keep typing to narrow it down." }));
+    }
+    var t = $("nText").value.trim();
+    pickedMembers().forEach(function (m) {
+      chosen.appendChild(el("li", {}, [
+        el("div", {}, [el("b", { text: m.full_name || m.name }), el("small", onPhone(m) ? { text: m.no + " · Card in Wallet" } : { class: "warn", text: m.no + " · Card not in Wallet: no notification" })]),
+        el("div", { class: "row-btns" }, [
+          !onPhone(m) && m.whatsapp ? el("a", { class: "mini-btn send", href: waLink(m.whatsapp, t), target: "_blank", rel: "noopener", text: "WhatsApp instead" }) : null,
+          el("button", { class: "mini-btn", type: "button", text: "Remove", "aria-label": "Remove " + (m.full_name || m.name), on: { click: function () { newsPick = newsPick.filter(function (x) { return x !== m.id; }); newsHints(); } } })
+        ])
+      ]));
+    });
+  }
   function newsGroup() { return news && news.groups.filter(function (g) { return g.key === $("nTo").value; })[0]; }
   // The chosen group, narrowed to the chosen cities.
   function newsReach() {
+    if (news && $("nTo").value === "members") {
+      var ms = pickedMembers();
+      return { key: "members", label: ms.map(function (m) { return m.no + " " + (m.full_name || m.name); }).join(", "), members: ms.length, inWallet: ms.filter(onPhone).length };
+    }
     var g = newsGroup(); if (!g) return null;
     var p = g.key === "me" || !newsCities.length ? g.people : g.people.filter(function (x) { return x.c.some(function (c) { return newsCities.indexOf(c) >= 0; }); });
     return { key: g.key, label: g.label + (g.key !== "me" && newsCities.length ? " in " + newsCities.join(" or ") : ""), members: p.length, inWallet: p.filter(function (x) { return x.w; }).length };
@@ -1410,23 +1449,31 @@
     if (none) box.appendChild(el("small", { class: "hint", text: none + " with no city: only \u201cAll cities\u201d reaches them." }));
   }
   function newsHints() {
-    renderCities();
+    renderCities(); renderPick();
     var g = newsReach(), t = $("nText").value;
-    $("nReach").textContent = g ? g.inWallet + " of " + g.members + " will get it on their lock screen. " + (g.members - g.inWallet ? "The rest don't have the card in Wallet yet: they see it on their card page." : "") : "";
+    $("nReach").textContent = g && g.key === "members" && !g.members ? "Search below and pick who gets it." : g ? g.inWallet + " of " + g.members + " will get it on their lock screen. " + (g.members - g.inWallet ? "The rest don't have the card in Wallet yet: they see it on their card page." : "") : "";
     $("nLeft").textContent = (160 - t.length) + " characters left";
     $("nPrev").textContent = t || "Your message shows here.";
   }
   $("nTo").addEventListener("change", function () { newsTo = $("nTo").value; newsHints(); });
   $("nText").addEventListener("input", newsHints);
+  $("nFind").addEventListener("input", renderPick);
+  // Enter in the search picks the first match; it never sends.
+  $("nFind").addEventListener("keydown", function (ev) {
+    if (ev.key !== "Enter") return;
+    ev.preventDefault(); var b = $("nFound").querySelector("button"); if (b) b.click();
+  });
   $("newsForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
     var g = newsReach(); if (!g) return;
+    if (g.key === "members" && !g.members) { flash("Pick at least one member.", true); $("nFind").focus(); return; }
     if (g.key !== "me" && !confirm("Send this to: " + g.label + " (" + g.members + (g.members === 1 ? " member" : " members") + ")? It can't be taken back.\n\n" + $("nText").value)) return;
     $("nSend").disabled = true;
-    api("news.send", { audience: g.key, text: $("nText").value, cities: g.key === "me" ? [] : newsCities }).then(function (r) {
+    api("news.send", { audience: g.key, text: $("nText").value, cities: g.key === "me" || g.key === "members" ? [] : newsCities, members: g.key === "members" ? newsPick : [] }).then(function (r) {
       $("nSend").disabled = false;
       if (r.error) return flash(r.error, true);
       flash("Sent to " + r.members + (r.members === 1 ? " member" : " members") + ", " + r.phones + (r.phones === 1 ? " phone." : " phones."));
+      if (g.key === "members") newsPick = []; // so the next message never goes to them by mistake
       if (g.key !== "me") $("nText").value = ""; // a test stays, ready to send to everyone
       loadNews();
     }, function () { $("nSend").disabled = false; flash("Didn't send. Check your connection, then look under Already sent before trying again.", true); });
@@ -1437,6 +1484,7 @@
     });
   });
   // Opens Notify with a message ready to edit. Nothing is sent until Send.
+  function notifyMember(m) { newsPick = [m.id]; $("nFind").value = ""; draftNews("members", ""); }
   function draftNews(to, text) { newsTo = to; newsCities = []; $("nText").value = text.slice(0, 160); showTab("notify"); }
 
   // ---- stations & slots ----

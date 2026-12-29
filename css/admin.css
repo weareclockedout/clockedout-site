@@ -256,6 +256,9 @@ h3.sub { font: 700 12px "Space Mono", monospace; letter-spacing: 1px; color: var
 
 .flyer-prev { display: block; width: 140px; height: auto; margin-top: 8px; border-radius: 8px; }
 
+#nFound, #nPicked { margin: 8px 0; }
+#nPicked li { background: var(--sticky); }
+#nPicked .row-btns { display: flex; flex-wrap: wrap; gap: 6px; }
 .n-prev { display: flex; gap: 12px; align-items: flex-start; margin: 14px 0; padding: 12px 14px; border-radius: 18px; background: #E4E0D8; max-width: 420px; }
 .n-prev img { width: 38px; height: 38px; border-radius: 9px; background: #fff; }
 .n-prev b { display: block; font-size: 14px; }

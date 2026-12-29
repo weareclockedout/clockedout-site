@@ -949,6 +949,21 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
     ok(/Everyone · Jeddah/.test((await A({ action: "news.info" })).body), "the history says which city");
   }
 
+  // ---- notify one member ----
+  {
+    const ms = await dbq2("select id, name from members where number > 0 order by number limit 3", []);
+    const got = async (t) => (await dbq2("select id from members where news = $1 order by number", [t])).map((x) => x.id).join();
+    const send = (members, text, more) => A(Object.assign({ action: "news.send", audience: "members", members, text }, more));
+    r = await send([ms[1].id], "Your lighter is ready.", { cities: ["Tokyo"] });
+    ok(r.status === 200 && JSON.parse(r.body).members === 1 && await got("Your lighter is ready.") === String(ms[1].id), "a message to one member reaches only them");
+    await send([ms[0].id, String(ms[2].id), ms[0].id], "See you both.");
+    ok(await got("See you both.") === [ms[0].id, ms[2].id].join(), "a few members can be picked");
+    ok((await send([], "Hi")).status === 400 && (await send(undefined, "Hi")).status === 400 && (await send("all", "Hi")).status === 400, "nobody picked sends nothing");
+    ok((await send([ms[0].id, 999999], "Gone")).status === 400 && await got("Gone") === "", "someone who no longer exists stops the send");
+    ok(JSON.parse((await A({ action: "news.info" })).body).log.some((l) => l.text === "Your lighter is ready." && /^CO-\d{4} /.test(l.audience) && l.audience.includes(ms[1].name)), "the history says who got it");
+    ok((await call(admin, "POST", "/api/admin", { body: { action: "news.send", audience: "members", members: [ms[0].id], text: "No" } })).status === 401, "only the founder can send");
+  }
+
   // ---- photos members send ----
   {
     const J = async (b) => { const x = await A(b); return Object.assign(JSON.parse(x.body), { _s: x.status }); };

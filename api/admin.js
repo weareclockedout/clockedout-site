@@ -548,7 +548,7 @@ module.exports = async (req, res) => {
       return U.json(res, 200, { groups, auto: await N.autoSettings(), log: await q("select audience, text, members, in_wallet, phones, sent_at from news_log order by id desc limit 20", []) });
     }
     if (action === "news.send") {
-      const r = await N.sendNews(b.audience, b.text, b.cities);
+      const r = await N.sendNews(b.audience, b.text, b.cities, b.members);
       return U.json(res, r.error ? 400 : 200, r);
     }
     // Fills in where members are based, from the sign-up sheet. Never replaces a city already there.

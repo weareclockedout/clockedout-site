@@ -6,6 +6,8 @@ const { q, one } = require("./db");
 const C = require("./club");
 const { touchPass } = require("./passport");
 const { pushMember } = require("./apns");
+const { memberNo } = require("./util");
+const MAX_PICKED = 20;
 
 // Stamps and weird facts notify by themselves unless switched off here.
 async function autoSettings() {
@@ -13,11 +15,16 @@ async function autoSettings() {
   return { stamps: s !== "off", facts: f !== "off" };
 }
 
-// audience: "all" | "me" | "coming:ID" | "unanswered:ID" (can join, hasn't said yes or no)
-async function audienceOf(audience) {
-  const members = await q("select m.id, m.number, m.gender, m.city, m.news, m.google_at, (select count(*)::int from devices d where d.member_id = m.id) + (case when m.google_saved then 1 else 0 end) as phones from members m order by m.number", []);
+// audience: "all" | "me" | "members" (the ones picked by id) | "coming:ID" | "unanswered:ID" (can join, hasn't said yes or no)
+async function audienceOf(audience, ids) {
+  const members = await q("select m.id, m.number, m.name, m.gender, m.city, m.news, m.google_at, (select count(*)::int from devices d where d.member_id = m.id) + (case when m.google_saved then 1 else 0 end) as phones from members m order by m.number", []);
   if (audience === "all") return { label: "Everyone", members };
   if (audience === "me") return { label: "Just me (test)", members: members.filter((m) => m.number === 0) };
+  if (audience === "members") {
+    const want = new Set((Array.isArray(ids) ? ids : []).map((x) => parseInt(x, 10)));
+    const some = members.filter((m) => want.has(m.id));
+    return { label: some.map((m) => memberNo(m.number) + " " + m.name).join(", "), members: some, missing: want.size - some.length };
+  }
   const p = String(audience || "").match(/^(coming|unanswered):(\d+)$/);
   const ev = p && await one("select id, name, audience from events e where id = $1 and parent_id is null and kind <> 'hand'", [parseInt(p[2], 10)]);
   if (!ev) return null;
@@ -33,13 +40,17 @@ function inCities(members, cities) {
   return want.length ? members.filter((m) => C.citiesOf(m.city).some((c) => want.includes(c))) : members;
 }
 
-async function sendNews(audience, text, cities) {
+async function sendNews(audience, text, cities, ids) {
   const t = String(text || "").trim().replace(/\s+/g, " ");
   if (!t) return { error: "Write the message first." };
   if (t.length > 160) return { error: "Keep it to 160 characters so it fits on the lock screen." };
-  const a = await audienceOf(audience);
+  const a = await audienceOf(audience, ids);
   if (!a) return { error: "Pick who gets it." };
-  if (audience !== "me" && Array.isArray(cities) && cities.length) {
+  if (audience === "members") {
+    if (!a.members.length && !a.missing) return { error: "Pick at least one member." };
+    if (a.missing) return { error: "Someone you picked isn't in the dashboard any more. Reload and pick again. Nothing was sent." };
+    if (a.members.length > MAX_PICKED) return { error: "Pick up to " + MAX_PICKED + " members. For more, choose a group." };
+  } else if (audience !== "me" && Array.isArray(cities) && cities.length) {
     a.members = inCities(a.members, cities);
     a.label += " · " + cities.map(String).join(", ").slice(0, 200);
   }
