@@ -596,6 +596,7 @@ a { color: inherit; }
   font-family: var(--f-head); font-weight: 400; text-transform: uppercase;
   font-size: clamp(32px, min(6.4vw, 9svh), 84px); line-height: 1;
 }
+#nextDate { white-space: nowrap; } /* keeps "16 Jan" together on phones */
 .footer { padding: 26px 16px 40px; text-align: center; font-family: var(--f-mono); font-size: 13px; letter-spacing: .03em; border-top: 3px solid var(--night); background: var(--receipt); }
 .footer p { margin: 0; }
 .footer a { text-underline-offset: 3px; }
