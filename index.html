@@ -480,7 +480,7 @@
             <svg viewBox="0 0 160 200" filter="url(#inkSoft)"><rect x="6" y="14" width="148" height="180" fill="#F1EBDF" stroke="#16120F" stroke-width="4"/><rect x="6" y="6" width="148" height="20" fill="#16120F"/><g stroke="#C9BBA0" stroke-width="2"><line x1="16" y1="54" x2="144" y2="54"/><line x1="16" y1="74" x2="144" y2="74"/><line x1="16" y1="94" x2="144" y2="94"/><line x1="16" y1="114" x2="144" y2="114"/><line x1="16" y1="134" x2="144" y2="134"/><line x1="16" y1="154" x2="144" y2="154"/><line x1="16" y1="174" x2="144" y2="174"/></g></svg>
           </div>
 
-          <ul class="notes" id="notes" aria-label="Chapter dates"></ul>
+          <ul class="notes" id="notes" aria-label="Sticky notes on your desk"></ul>
           <div class="slots" id="souvenirSlots"></div>
         </div>
       </div>
@@ -592,6 +592,18 @@
       <h2 class="memo-title" id="memoTitle"></h2>
       <ol class="memo-list" id="memoList"></ol>
       <form method="dialog"><button class="btn" type="submit">Close</button></form>
+    </div>
+  </dialog>
+
+  <!-- ===================== HOW TO USE YOUR DIGITAL ID ===================== -->
+  <dialog class="memo-dialog guide-dialog" id="guideDialog" aria-labelledby="guideTitle">
+    <div class="memo-paper">
+      <p class="memo-kicker" data-copy="digitalId.kicker">Members</p>
+      <h2 class="memo-title" id="guideTitle" data-copy="digitalId.heading">How to use your digital ID</h2>
+      <ol class="guide-steps" id="guideSteps"></ol>
+      <h3 class="guide-sub" data-copy="digitalId.questionsHeading">Good to know</h3>
+      <dl class="guide-questions" id="guideQuestions"></dl>
+      <form method="dialog"><button class="btn" type="submit" data-copy="digitalId.close">Got it</button></form>
     </div>
   </dialog>
 

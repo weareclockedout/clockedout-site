@@ -448,6 +448,17 @@ a { color: inherit; }
 .memo.is-new { animation: pinMemo .6s cubic-bezier(.3, 1.4, .5, 1) both; }
 @keyframes pinMemo { from { transform: translateY(-30px) rotate(-6deg); opacity: 0; } to { transform: rotate(2.5deg); opacity: 1; } }
 
+/* The digital ID guide, opened from its sticky note on the desk */
+.guide-dialog .memo-kicker { text-transform: uppercase; }
+.guide-steps { margin: 0 0 24px; padding-left: 1.3em; }
+.guide-steps, .guide-questions { font-family: var(--f-body); font-size: 17px; line-height: 1.45; }
+.guide-steps li { margin-bottom: 12px; }
+.guide-steps strong { display: block; }
+.guide-sub { margin: 0 0 12px; font-family: var(--f-head); font-weight: 400; font-size: 22px; line-height: 1; text-transform: uppercase; }
+.guide-questions { margin: 0 0 24px; }
+.guide-questions dt { font-weight: 700; }
+.guide-questions dd { margin: 0 0 12px; }
+
 .memo-dialog {
   border: none; padding: 0; background: transparent; max-width: min(92vw, 560px); width: 100%;
 }

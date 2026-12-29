@@ -72,10 +72,17 @@
   /* ---------- 3. Sticky notes (date-driven) ---------- */
   var states = CO.chapterStates();
   var TICK_SVG = '<svg class="tick" viewBox="0 0 60 50" aria-hidden="true"><path d="M6 26 L22 42 L54 6"/></svg>';
+  // What a chapter opens: the digital ID guide, its text from the server, or nothing.
+  function opener(ch) {
+    if (ch.opens === "digitalId") return { attr: 'data-open-guide aria-haspopup="dialog"', label: copy.digitalId.noteButton };
+    if (ch.hasContent) return { attr: 'data-open-chapter="' + ch.number + '"', label: copy.todo.memoButton };
+    return null;
+  }
   var ROT = ["-3deg", "2deg", "-1.5deg", "3deg"];
   var notes = $("#notes");
   notes.innerHTML = states.map(function (ch, i) {
-    var cls = "note note--" + ch.state;
+    var cls = "note note--" + ch.state + (ch.opens ? " note--guide" : "");
+    var op = opener(ch);
     var inner;
     if (ch.state === "upcoming") {
       inner =
@@ -88,10 +95,10 @@
       var body =
         (namedYet ? '<span class="note-ch">Chapter ' + ch.number + '</span>' : "") +
         '<span class="note-title">' + esc(ch.title) + '</span>' +
-        '<span class="note-date">' + esc(ch.label) + '</span>';
-      if (ch.hasContent) {
-        inner = '<button class="note-link" type="button" data-open-chapter="' + ch.number + '">' + body +
-          '<span class="go">' + esc(copy.todo.memoButton) + '</span></button>';
+        (ch.opens ? "" : '<span class="note-date">' + esc(ch.label) + '</span>');
+      if (op) {
+        inner = '<button class="note-link" type="button" ' + op.attr + '>' + body +
+          '<span class="go">' + esc(op.label) + '</span></button>';
       } else {
         inner = '<div class="note-link">' + body + '</div>';
       }
@@ -109,10 +116,10 @@
   var todoItems = states.concat(eventItems).sort(CO.byDate);
   todoList.innerHTML = todoItems.map(function (ch) {
     var done = ch.state !== "upcoming" && !ch.tba;
-    var text = esc(ch.todo), sub = "";
-    if (done && ch.hasContent) {
-      text = '<button class="todo-open" type="button" data-open-chapter="' + ch.number + '">' + text + '</button>';
-      sub = '<span class="todo-sub" aria-hidden="true">' + esc(copy.todo.memoButton) + ' →</span>';
+    var text = esc(ch.todo), sub = "", op = opener(ch);
+    if (done && op) {
+      text = '<button class="todo-open" type="button" ' + op.attr + '>' + text + '</button>';
+      sub = '<span class="todo-sub" aria-hidden="true">' + esc(op.label) + ' →</span>';
     }
     return '<li class="todo-item' + (done ? " is-done" : "") + '">' +
       '<span class="box" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M6 22 L16 32 L36 4"/></svg></span>' +
@@ -122,14 +129,14 @@
 
   /* ---------- 5. House Rules memo, pinned from its date ---------- */
   var memoSpot = $("#memoSpot");
-  var memoCh = states.filter(function (c) { return c.hasContent && c.state !== "upcoming"; });
+  var memoCh = states.filter(function (c) { return opener(c) && c.state !== "upcoming"; });
   if (memoCh.length) {
-    var mc = memoCh[memoCh.length - 1];
-    memoSpot.innerHTML = '<button class="memo" type="button" data-open-chapter="' + mc.number + '">' +
+    var mc = memoCh[memoCh.length - 1], mo = opener(mc);
+    memoSpot.innerHTML = '<button class="memo' + (mc.opens ? " memo--guide" : "") + '" type="button" ' + mo.attr + '>' +
       '<span class="memo-pin" aria-hidden="true"></span>' +
       '<span class="memo-kicker">MEMO · CHAPTER ' + mc.number + '</span>' +
       '<span class="memo-head">' + esc(mc.title) + '</span>' +
-      '<span class="memo-cta">' + esc(copy.todo.memoButton) + '</span></button>';
+      '<span class="memo-cta">' + esc(mo.label) + '</span></button>';
   }
 
   var memoDialog = $("#memoDialog");
@@ -166,6 +173,29 @@
     if (b) { e.preventDefault(); openChapter(b.getAttribute("data-open-chapter"), b); }
   });
   memoDialog.addEventListener("click", function (e) { if (e.target === memoDialog) memoDialog.close(); });
+
+  /* ---------- 5b. How to use your digital ID: the guide Chapter 1 opens ---------- */
+  var guide = copy.digitalId, guideDialog = $("#guideDialog");
+  $("#guideSteps").innerHTML = guide.steps.map(function (s) {
+    return "<li><strong>" + esc(s.title) + "</strong> " + esc(s.text) + "</li>";
+  }).join("");
+  $("#guideQuestions").innerHTML = guide.questions.map(function (x) {
+    return "<dt>" + esc(x.q) + "</dt><dd>" + esc(x.a) + "</dd>";
+  }).join("");
+  function openGuide() {
+    if (guideDialog.open || document.documentElement.classList.contains("is-locked")) return;
+    if (typeof guideDialog.showModal === "function") guideDialog.showModal();
+    else guideDialog.setAttribute("open", "");
+    guideDialog.scrollTop = 0;
+  }
+  document.addEventListener("click", function (e) {
+    if (e.target.closest && e.target.closest('[data-open-guide]')) openGuide();
+  });
+  guideDialog.addEventListener("click", function (e) { if (e.target === guideDialog) guideDialog.close(); });
+  // A link the team can send: weareclockedout.com/#digital-id
+  function guideFromLink() { if (location.hash === "#digital-id") openGuide(); }
+  window.addEventListener("hashchange", guideFromLink);
+  guideFromLink();
 
   /* ---------- 6. Souvenirs (data-driven, 12 named slots) ---------- */
   var slotsEl = $("#souvenirSlots");

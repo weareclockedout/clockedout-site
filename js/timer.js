@@ -76,8 +76,10 @@
     if (PER_DAY) CO.store.set(LOCK_KEY, CO.todayYMD());
 
     // Close anything open, freeze everything else.
-    var dlg = document.getElementById("memoDialog");
-    if (dlg && dlg.open && dlg.close) try { dlg.close(); } catch (e) {}
+    ["memoDialog", "guideDialog"].forEach(function (id) {
+      var dlg = $(id);
+      if (dlg && dlg.open && dlg.close) try { dlg.close(); } catch (e) {}
+    });
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     ["main", "hud"].forEach(function (id) {
       var el = $(id);

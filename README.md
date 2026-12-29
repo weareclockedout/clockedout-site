@@ -88,6 +88,11 @@ Sticky notes and the to-do list read the same data:
 - **Live:** the title, with a link to the content
 - **Past:** a tick and a peeled corner
 
+## Digital ID guide
+
+Chapter 1 (`opens: "digitalId"`) opens a guide to the member card. The guide's words are in `copy.digitalId` in `js/content.js`. Send members
+`https://www.weareclockedout.com/#digital-id` to open the guide straight away.
+
 ## Event dates
 
 `events` in `js/content.js` lists the days we actually meet (the first one is
