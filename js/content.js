@@ -92,12 +92,12 @@ window.CLOCKED_OUT = {
      Each one also sits on the to-do list and ticks off on its date.
      ------------------------------------------------------------------- */
   events: [
-    // The first event, Saturday 16 January 2027. The date is confirmed.
-    // [TBA] times, venue, stations and guest visas: not shown on the site yet.
+    // The first event, Saturday 16 January 2027, 11am to 3pm, members only.
+    // Confirmed 29 Dec 2026. [TBA] venue, stations and guest visas.
     {
       date: "2027-01-16",
-      name: "The first Clocked Out event", // [PROPOSED] no official name yet
-      todo: "Our first event"              // [PROPOSED] the line on the to-do list
+      name: "Our first event",
+      todo: "Our first event: members only, 11am to 3pm"
     }
     // Add the next one after a comma, e.g.
     // { date: "2027-02-20", name: "The event", todo: "The event" }
