@@ -448,21 +448,7 @@ a { color: inherit; }
 .memo.is-new { animation: pinMemo .6s cubic-bezier(.3, 1.4, .5, 1) both; }
 @keyframes pinMemo { from { transform: translateY(-30px) rotate(-6deg); opacity: 0; } to { transform: rotate(2.5deg); opacity: 1; } }
 
-/* The sticky note with the digital ID steps; it overlaps the empty top of the memo photo. */
-.guide-note {
-  all: unset; box-sizing: border-box; cursor: pointer; position: relative; z-index: 1;
-  display: flex; flex-direction: column; gap: 4px; width: min(74vw, 270px); padding: 26px 22px 18px;
-  margin-bottom: -64px; justify-self: start;
-  background: linear-gradient(170deg, #F7D560 0%, var(--sticky) 55%, #E5B93A 100%); color: var(--night);
-  font-family: var(--f-hand); font-size: 18px; line-height: 1.25; transform: rotate(-3deg);
-  box-shadow: 0 2px 3px rgba(22, 18, 15, .25), 0 16px 26px -8px rgba(22, 18, 15, .5);
-  transition: transform .2s ease;
-}
-.guide-note::before { content: ""; position: absolute; inset: 0 0 auto; height: 18px; background: linear-gradient(rgba(22, 18, 15, .1), rgba(22, 18, 15, 0)); }
-.guide-note:hover { transform: rotate(-1.5deg) translateY(-3px); }
-.guide-note:focus-visible { box-shadow: var(--focus); }
-.guide-title { font-size: 25px; line-height: 1.1; margin-bottom: 6px; }
-.guide-cta { font-family: var(--f-mono); font-weight: 700; font-size: 14px; margin-top: 8px; text-decoration: underline; text-underline-offset: 3px; }
+/* The digital ID guide, opened from its sticky note on the desk */
 .guide-dialog .memo-kicker { text-transform: uppercase; }
 .guide-steps { margin: 0 0 24px; padding-left: 1.3em; }
 .guide-steps, .guide-questions { font-family: var(--f-body); font-size: 17px; line-height: 1.45; }

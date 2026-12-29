@@ -168,10 +168,12 @@
   memoDialog.addEventListener("click", function (e) { if (e.target === memoDialog) memoDialog.close(); });
 
   /* ---------- 5b. How to use your digital ID: sticky note + guide ---------- */
-  var guide = copy.digitalId, guideNote = $("#guideNote"), guideDialog = $("#guideDialog");
-  guideNote.innerHTML = '<span class="guide-title">' + esc(guide.heading) + '</span>' +
-    guide.noteSteps.map(function (s, i) { return '<span class="guide-line">' + (i + 1) + ". " + esc(s) + "</span>"; }).join("") +
-    '<span class="guide-cta">' + esc(guide.noteButton) + ' <span aria-hidden="true">→</span></span>';
+  // The note joins the chapter notes on the desk.
+  var guide = copy.digitalId, guideDialog = $("#guideDialog");
+  notes.insertAdjacentHTML("beforeend", '<li class="note note--guide" style="--r:-2deg">' +
+    '<button class="note-link" id="guideNote" type="button" aria-haspopup="dialog">' +
+    '<span class="note-title">' + esc(guide.heading) + '</span><span class="go">' + esc(guide.noteButton) + '</span></button></li>');
+  var guideNote = $("#guideNote");
   $("#guideSteps").innerHTML = guide.steps.map(function (s) {
     return "<li><strong>" + esc(s.title) + "</strong> " + esc(s.text) + "</li>";
   }).join("");

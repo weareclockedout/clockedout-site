@@ -209,13 +209,12 @@ window.CLOCKED_OUT = {
       memoError: "The memo's stuck in the printer. Try again in a minute." // [DRAFT]
     },
 
-    // The yellow sticky note next to the to-do list: how members use their digital ID.
+    // The sticky note on the desk, with the chapter notes: how members use their digital ID.
     // Tapping it opens the full guide. weareclockedout.com/#digital-id opens it directly.
     // Public page: never put a member's own link here.
     digitalId: {
       kicker: "Members",                                   // [DRAFT]
       heading: "How to use your digital ID",               // [DRAFT]
-      noteSteps: ["Open your link", "Add it to your phone", "Show it at the door"], // [DRAFT]
       noteButton: "Show me how",                           // [DRAFT]
       steps: [                                             // [DRAFT]
         { title: "Open your link.", text: "We send it to you on WhatsApp. It opens your own card page." },
