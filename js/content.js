@@ -54,6 +54,7 @@ window.CLOCKED_OUT = {
      A chapter is "upcoming" before its date, "live" from its date until
      the next chapter's date, and "past" after that.
      tba: true keeps its to-do line unticked with "TBA" after the date.
+     opens: "digitalId" makes the note, the to-do line and the memo open that guide.
      date: null means no date yet: the note and the to-do line say "TBA".
      The full text of a chapter is NOT kept here (it would be visible in
      the page source before its date). It lives in api/_chapters.js and
@@ -62,11 +63,11 @@ window.CLOCKED_OUT = {
   chapters: [
     {
       number: 1,
-      date: "2026-12-06",
-      title: "Meet Clocked Out",
-      teaser: "Meet us. Join in.",   // [PROPOSED] shown on the sticky note before the date
-      todo: "Chapter 1: Get to know Clocked Out and join the Inner Circle",
-      hasContent: true            // text in api/_chapters.js
+      date: "2026-12-29",
+      title: "How to use your digital ID",
+      teaser: "How to use your digital ID.", // shown on the sticky note before the date
+      todo: "Chapter 1: How to use your digital ID",
+      opens: "digitalId"          // opens the digital ID guide: its words are in copy.digitalId below
     },
     {
       number: 2,
@@ -78,10 +79,10 @@ window.CLOCKED_OUT = {
     },
     {
       number: 3,
-      date: null,                  // still TBA: add the date here once it's set
-      title: "Chapter 3",
-      teaser: "Coming soon.",      // [PROPOSED]
-      todo: "Chapter 3",
+      date: "2027-01-16",
+      title: "Launch Event",
+      teaser: "Our launch event.",
+      todo: "Chapter 3: Our launch event",
       hasContent: false
     }
   ],
@@ -97,7 +98,8 @@ window.CLOCKED_OUT = {
     {
       date: "2027-01-16",
       name: "Our first event",
-      todo: "Our first event"
+      todo: "Our first event",
+      onTodo: false                // it's already on the list as Chapter 3
     }
     // Add the next one after a comma, e.g.
     // { date: "2027-02-20", name: "The event", todo: "The event" }
@@ -209,8 +211,8 @@ window.CLOCKED_OUT = {
       memoError: "The memo's stuck in the printer. Try again in a minute." // [DRAFT]
     },
 
-    // The sticky note on the desk, with the chapter notes: how members use their digital ID.
-    // Tapping it opens the full guide. weareclockedout.com/#digital-id opens it directly.
+    // The guide Chapter 1 opens: how members use their digital ID.
+    // weareclockedout.com/#digital-id opens it directly.
     // Public page: never put a member's own link here.
     digitalId: {
       kicker: "Members",                                   // [DRAFT]
@@ -220,7 +222,9 @@ window.CLOCKED_OUT = {
         { title: "Open your link.", text: "We send it to you on WhatsApp. It opens your own card page." },
         { title: "Add it to your phone.", text: "iPhone: tap “Add to Apple Wallet”, then “Add”. Android: there’s no Wallet card yet, so save the link and use the QR code on your card page. It works the same." },
         { title: "Make it yours.", text: "On the same page, add your photo, pick a red or white card, and choose what you share." },
-        { title: "Show it at the door.", text: "Our host scans your QR code and your stamp lands on your card. Nothing to print, nothing to fill in." }
+        { title: "Show it at the door.", text: "Our host scans your QR code and your stamp lands on your card. Nothing to print, nothing to fill in." },
+        { title: "Collect stamps, get rewards.", text: "Eight stamps fill a page, and every 8th stamp earns you a reward. Then a new page starts." },
+        { title: "See how rare yours are.", text: "Once an event ends, tap its stamp on your page to see what share of members have it. 15% or less is Rare. 5% or less is Ultra rare." }
       ],
       questionsHeading: "Good to know",                    // [DRAFT]
       questions: [                                         // [DRAFT]

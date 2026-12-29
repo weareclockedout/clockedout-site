@@ -90,8 +90,7 @@ Sticky notes and the to-do list read the same data:
 
 ## Digital ID guide
 
-A sticky note on the desk, with the chapter notes, explains the member card. Its words, and
-the full guide it opens, are in `copy.digitalId` in `js/content.js`. Send members
+Chapter 1 (`opens: "digitalId"`) opens a guide to the member card. The guide's words are in `copy.digitalId` in `js/content.js`. Send members
 `https://www.weareclockedout.com/#digital-id` to open the guide straight away.
 
 ## Event dates

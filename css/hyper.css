@@ -63,13 +63,15 @@
 .hyper .note:nth-child(2) { left: 27%; top: 47.5%; }
 .hyper .note:nth-child(3) { left: 62.5%; top: 29.5%; }
 .hyper .note:nth-child(4) { left: 64%; top: 47.5%; }
-/* the digital ID note: above the monitor, left of the seam */
-.hyper .note--guide:nth-child(n) { left: 36.6%; top: 29.5%; width: 10.2%; }
-.hyper .note--guide .go { font-size: 1cqw; margin-top: .6cqw; }
+/* the digital ID guide stays open to members after its chapter is ticked off */
+.note--guide.note--past .go { display: inline; }
+.note--guide .go { white-space: nowrap; }
+.note--guide.note--past .note-link { padding-bottom: 14%; padding-right: 10%; }
 .hyper .note-date { font-size: 2.2cqw; white-space: nowrap; }
 .hyper .note-ch { font-size: .95cqw; }
 .hyper .note-teaser { font-size: .72cqw; }
 .hyper .note-title { font-size: 1.35cqw; }
+.hyper .note--guide .note-title { font-size: 1.2cqw; }
 .hyper .note-link .note-date { font-size: .85cqw; }
 .hyper .note { filter: saturate(.85) brightness(.92); }
 .hyper .desk-label { color: #CFE3DF; }
@@ -106,6 +108,10 @@
 .hyper .memo .memo-kicker { font-size: 10px; letter-spacing: .1em; }
 .hyper .memo .memo-head { font-size: clamp(16px, 2vw, 22px); margin: 6px 0 8px; }
 .hyper .memo .memo-cta { font-size: 11px; }
+/* a longer title: centred on the paper in the photo, so all of it fits */
+.hyper .memo--guide { padding-top: 53%; padding-bottom: 39%; }
+.hyper .memo--guide .memo-kicker { font-size: 9px; letter-spacing: .04em; white-space: nowrap; }
+.hyper .memo--guide .memo-head { font-size: 17px; margin: 3px 0 4px; }
 
 /* ---------- 5 · The monitor wakes up ---------- */
 .hyper .scene-wake { background: var(--teal-night); }
@@ -158,12 +164,11 @@
   .photo-screen { left: 25%; top: 40.7%; width: 49.2%; height: 22.6%; padding: 4.5cqw 5cqw; }
   .photo-screen .boot { font-size: 3.8cqw; }
   .hyper .notes { left: 21%; top: 4.5%; width: 58%; height: auto; display: grid; grid-template-columns: repeat(2, 1fr); gap: 4cqw 6cqw; }
-  .hyper .note:nth-child(n), .hyper .note--guide:nth-child(n) { position: relative; left: auto; top: auto; width: auto; }
+  .hyper .note, .hyper .note:nth-child(n) { position: relative; left: auto; top: auto; width: auto; }
   .hyper .note-date { font-size: 6.4cqw; }
   .hyper .note-ch { font-size: 2.9cqw; }
   .hyper .note-teaser { font-size: 2.3cqw; }
-  .hyper .note-title { font-size: 3.6cqw; }
+  .hyper .note-title, .hyper .note--guide .note-title { font-size: 3.6cqw; }
   .hyper .note-link .note-date { font-size: 2.5cqw; }
   .hyper .note-link .go { font-size: 2.2cqw; }
-  .hyper .note--guide .go { font-size: 2.6cqw; }
 }
