@@ -920,7 +920,7 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   // ---- flyer, location only for people coming, calendar ----
   const px = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
   ok((await A({ action: "event.create", name: "Pin Night", icon: "LABRAT", place: "Secret Roof", map_url: "not a link", starts_at: at(3000), ends_at: at(3200) })).status === 400, "a bad map link is refused");
-  ok((await A({ action: "event.create", name: "Pin Night", icon: "LABRAT", place: "Secret Roof", map_url: "Meet here https://maps.app.goo.gl/abc123", flyer: px, visas_on: true, starts_at: at(3000), ends_at: at(3200) })).status === 200, "event made with a flyer and a pasted map link");
+  ok((await A({ action: "event.create", name: "Pin Night", about: "Make <pins>.\r\nBring a jacket.", icon: "LABRAT", place: "Secret Roof", map_url: "Meet here https://maps.app.goo.gl/abc123", flyer: px, visas_on: true, starts_at: at(3000), ends_at: at(3200) })).status === 200, "event made with a flyer and a pasted map link");
   const evOf = async (n) => JSON.parse((await A({ action: "overview" })).body).events.find((e) => e.name === n);
   let pin = await evOf("Pin Night");
   ok(pin.map_url === "https://maps.app.goo.gl/abc123" && pin.flyer_v > 0 && !("image" in pin), "map link kept, flyer saved apart");
@@ -950,6 +950,9 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   const quickG = () => call(pass, "GET", "/pass/x?secret=" + lamaP.secret + "&next=1");
   page = (await quickG()).body;
   ok(/ARE YOU IN/.test(page) && /PIN NIGHT/.test(page) && /name="going" value="1"/.test(page) && !/Secret Roof|WHAT YOUR PAGE SHARES|YOUR CARD COLOUR/.test(page), "the card's button opens a short page with I'm in, and nothing else in the way");
+  ok(/Make &lt;pins&gt;\.\nBring a jacket\./.test(page) && pin.about === "Make <pins>.\nBring a jacket.", "it says what the event is, before I'm in");
+  const gq = JSON.parse((await A({ action: "event.guests", id: pin.id })).body);
+  ok(!gq.limited && gq.silent.length > 0 && !gq.silent.some((x) => x.id === lamaP.id), "Who's coming lists who hasn't answered an open event, to invite them");
   r = await call(pass, "POST", "/pass/x?secret=" + lamaP.secret + "&next=1", { body: { do: "rsvp", event_id: String(pin.id), going: "1" } });
   ok(r.status === 303 && r.headers.location === "/pass/" + lamaP.secret + "?next=1&m=in#ev" + pin.id, "after I'm in they stay on the short page");
   page = (await quickG()).body;
@@ -958,6 +961,7 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   // Settings: place, map, times and flyer can change; what isn't sent stays.
   await A({ action: "event.settings", id: pin.id, capacity: "", rsvp_open: true, visas_on: true, place: "TBA", map_url: "", flyer: "remove", starts_at: at(4000), ends_at: at(4100) });
   pin = await evOf("Pin Night");
+  ok(pin.about, "settings sent without a description keep the old one");
   ok(!pin.map_url && !pin.flyer_v && new Date(pin.starts_at).toISOString() === at(4000), "place, map, time and flyer changed in Settings");
   await P(lamaP, { do: "rsvp", event_id: String(pin.id), going: "1" });
   page = await G(lamaP);

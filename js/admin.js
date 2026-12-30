@@ -358,6 +358,14 @@
       el("small", { class: "hc-flags", text: (e.rsvp_open ? "RSVPs on" : "RSVPs off") + " · " + (e.visas_on ? "Visas on" : "Visas off") })
     ]);
   }
+  // A personal invite: the link opens this event on their own page, ready for I'm in.
+  function inviteLink(e, r) {
+    var m = data.members.filter(function (x) { return x.id === r.id; })[0];
+    if (!m || !r.whatsapp) return null;
+    var link = (data.publicOrigin || data.origin) + "/pass/" + m.secret + "?next=1#ev" + e.id;
+    return waLink(r.whatsapp, "Hey " + r.name.split(" ")[0] + ", it's Faisal from Clocked Out. " + e.name + " is on " + fmt.format(new Date(e.starts_at)) +
+      ". Here's what it is, and where to say if you're in:\n\n" + link + "\n\nThis link is just for you, so please don't forward it.");
+  }
   function openGuests(e) {
     var body = $("guestBody"); body.innerHTML = "Loading…";
     $("guestTitle").textContent = "WHO’S COMING · " + e.name.toUpperCase();
@@ -386,7 +394,11 @@
         return el("li", {}, [el("div", {}, [el("b", { text: (r.full_name || r.name) }), el("small", { text: r.no + " · " + (r.tier === "inner" ? "\u2605 Inner Circle" : "Member") + genderNote(r) + (r.came ? " · came \u2713" : "") })]),
           r.whatsapp ? el("a", { class: "mini-btn", href: waLink(r.whatsapp), target: "_blank", rel: "noopener", text: "WhatsApp" }) : null]);
       });
-      if (j.limited) list("NO ANSWER YET", j.silent || [], function (r) {
+      var asking = e.rsvp_open && new Date(e.starts_at) > new Date();
+      if (j.limited || asking) list("NO ANSWER YET", j.silent || [], function (r) {
+        var inv = asking ? inviteLink(e, r) : null;
+        if (inv) return el("li", {}, [el("div", {}, [el("b", { text: r.full_name || r.name }), el("small", { text: r.no + genderNote(r) })]),
+          el("a", { class: "mini-btn send", href: inv, target: "_blank", rel: "noopener", text: "Invite on WhatsApp", "aria-label": "Invite " + (r.full_name || r.name) + " on WhatsApp", on: { click: function () { this.textContent = "Opened \u2713"; } } })]);
         return el("li", {}, [el("div", {}, [el("b", { text: r.full_name || r.name }), el("small", { text: r.no + genderNote(r) })]),
           r.whatsapp ? el("a", { class: "mini-btn", href: waLink(r.whatsapp), target: "_blank", rel: "noopener", text: "WhatsApp" }) : null]);
       });
@@ -424,7 +436,7 @@
   var esWhen = "", esWas = {};
   function openEvSettings(e) {
     esWas = e; flyers.es = null; $("esFlyer").value = ""; showFlyer("es", e.flyer_v ? "/api/photo?flyer=" + e.id + "&v=" + e.flyer_v : "");
-    $("esPlace").value = e.place || ""; $("esMap").value = e.map_url || "";
+    $("esAbout").value = e.about || ""; $("esPlace").value = e.place || ""; $("esMap").value = e.map_url || "";
     var J = function (d) { return new Date(new Date(d).getTime() + 3 * 3600e3).toISOString(); }; // Jeddah time
     $("esDate").value = J(e.starts_at).slice(0, 10); $("esStart").value = J(e.starts_at).slice(11, 16); $("esEnd").value = J(e.ends_at).slice(11, 16);
     esWhen = $("esDate").value + $("esStart").value + $("esEnd").value;
@@ -437,7 +449,7 @@
   $("evSetForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
     var body = { id: $("esId").value, capacity: $("esCap").value, rsvp_open: $("esRsvp").checked, visas_on: $("esVisas").checked,
-      place: $("esPlace").value, map_url: $("esMap").value };
+      about: $("esAbout").value, place: $("esPlace").value, map_url: $("esMap").value };
     Object.assign(body, whoBody("es"));
     if (flyers.es) body.flyer = flyers.es;
     if ($("esDate").value + $("esStart").value + $("esEnd").value !== esWhen) {
@@ -1181,7 +1193,7 @@
     var d = $("evDate").value, nm = $("evName").value.trim(), sent = whoBody("ev");
     var start = d + "T" + $("evStart").value + ":00+03:00";
     var endDay = $("evEnd").value <= $("evStart").value ? nextDay(d) : d; // ends after midnight
-    api("event.create", { name: $("evName").value, place: $("evPlace").value, map_url: $("evMap").value, flyer: flyers.ev, icon: $("evIcon").value,
+    api("event.create", { name: $("evName").value, about: $("evAbout").value, place: $("evPlace").value, map_url: $("evMap").value, flyer: flyers.ev, icon: $("evIcon").value,
       capacity: $("evCap").value, audience: whoBody("ev").audience, cities: who.ev.cities, people: who.ev.people, rsvp_open: $("evRsvp").checked, visas_on: $("evVisas").checked,
       starts_at: start, ends_at: endDay + "T" + $("evEnd").value + ":00+03:00" }).then(function (r) {
       if (r.error) return flash(r.error, true);

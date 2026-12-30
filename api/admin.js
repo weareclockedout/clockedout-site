@@ -116,6 +116,8 @@ async function whoFrom(b) {
   }
   return { audience: C.cleanAudience(b.audience), picked_only: only, cities, people };
 }
+// What an event is, in the founder's words. Everyone who can see the event reads it, before I'm in too.
+function aboutText(t) { return String(t || "").replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 500) || null; }
 async function savePeople(eventId, people) {
   await q("delete from event_people where event_id = $1 and not (member_id = any($2::int[]))", [eventId, people]);
   await q("insert into event_people (event_id, member_id) select $1, x from unnest($2::int[]) x on conflict do nothing", [eventId, people]);
@@ -498,9 +500,9 @@ module.exports = async (req, res) => {
       if (b.flyer && !flyer) return U.json(res, 400, { error: BAD_FLYER });
       const who = await whoFrom(b);
       if (who.error) return U.json(res, 400, who);
-      const made = await one("insert into events (name, place, icon, starts_at, ends_at, capacity, visas_on, rsvp_open, audience, map_url, cities, picked_only) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id",
+      const made = await one("insert into events (name, place, icon, starts_at, ends_at, capacity, visas_on, rsvp_open, audience, map_url, cities, picked_only, about) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning id",
         [name, String(b.place || "").trim().slice(0, 80) || null, icon, starts.toISOString(), ends.toISOString(),
-          cap > 0 ? cap : null, Boolean(b.visas_on), b.rsvp_open !== false, who.audience, map, who.cities, who.picked_only]);
+          cap > 0 ? cap : null, Boolean(b.visas_on), b.rsvp_open !== false, who.audience, map, who.cities, who.picked_only, aboutText(b.about)]);
       await savePeople(made.id, who.people);
       if (flyer) await saveFlyer(made.id, flyer);
       return U.json(res, 200, { ok: true, id: made.id });
@@ -530,6 +532,7 @@ module.exports = async (req, res) => {
       const whoChanged = Boolean(who && was && whoKey(who) !== whoKey(was));
       // Stations keep their event's place and hours (their own slots don't move).
       if (b.place !== undefined) await q("update events set place = $2 where id = $1 or parent_id = $1", [id, String(b.place || "").trim().slice(0, 80) || null]);
+      if (b.about !== undefined) await q("update events set about = $2 where id = $1", [id, aboutText(b.about)]);
       if (b.map_url !== undefined) await q("update events set map_url = $2 where id = $1", [id, map]);
       if (from) await q("update events set starts_at = $2, ends_at = $3 where id = $1 or parent_id = $1", [id, from.toISOString(), to.toISOString()]);
       if (flyer) await saveFlyer(id, flyer);
@@ -560,7 +563,7 @@ module.exports = async (req, res) => {
       const ev = await one("select id, audience, cities, picked_only from events where id = $1", [id]);
       const picked = new Set((await q("select member_id from event_people where event_id = $1", [id])).map((r) => r.member_id));
       const limited = Boolean(ev && (C.isLimited(ev) || picked.size));
-      const silent = !limited ? [] : (await q("select id, number, name, full_name, clocked_in, whatsapp, gender, city from members order by number", []))
+      const silent = !ev ? [] : (await q("select id, number, name, full_name, clocked_in, whatsapp, gender, city from members order by number", []))
         .filter((m) => C.canJoin(m, ev, picked.has(m.id)) && !rsvps.some((r) => r.id === m.id));
       const out = (r) => Object.assign(r, { no: U.memberNo(r.number), tier: C.tierOf(r), picked: picked.has(r.id), off_list: limited && !C.canJoin(r, ev, picked.has(r.id)) });
       return U.json(res, 200, {

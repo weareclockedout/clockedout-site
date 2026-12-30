@@ -129,6 +129,7 @@ async function comingUp(m, origin, quick) {
       '<p class="label">' + U.esc(when(e).toUpperCase()) + "</p>" +
       (e.picked_only ? '<p class="aud aud-mixed">INVITE ONLY</p>'
         : '<p class="aud aud-' + C.cleanAudience(e.audience) + '">' + C.AUDIENCE[C.cleanAudience(e.audience)].toUpperCase() + "</p>");
+    if (e.about) html += '<p class="about">' + U.esc(e.about) + "</p>";
     // The location is only for people who are coming.
     if (!coming) {
       const how = e.rsvp_open && !started ? (e.stations ? "Tap I’m in or book a station" : "Tap I’m in") : e.stations ? "Book a station" : "";

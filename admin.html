@@ -127,6 +127,7 @@
         <p class="hint">Hosts can stamp from 3 hours before an event starts until 3 hours after it ends.</p>
         <form id="eventForm" class="grid2">
           <div class="field span2"><label for="evName">NAME ON THE STAMP</label><input class="input" id="evName" maxlength="40" required placeholder="Short Shift"></div>
+          <div class="field span2"><label for="evAbout">WHAT IT IS (OPTIONAL)</label><textarea class="input" id="evAbout" maxlength="500" rows="3" placeholder="What we're doing, what to bring"></textarea><small class="hint">Shows on the event page before they answer, so leave the address out of it.</small></div>
           <div class="field span2"><label for="evPlace">PLACE (OPTIONAL)</label><input class="input" id="evPlace" maxlength="80" placeholder="Corniche, Jeddah"></div>
           <div class="field span2"><label for="evMap">MAP LINK (OPTIONAL)</label><input class="input" id="evMap" inputmode="url" maxlength="600" placeholder="https://maps.app.goo.gl/…"><small class="hint">In Google Maps tap Share, then copy the link. Members only see the place and map once they’re in.</small></div>
           <div class="field span2"><label for="evFlyer">FLYER (OPTIONAL, PORTRAIT LOOKS BEST)</label><input class="input" id="evFlyer" type="file" accept="image/jpeg,image/png,image/webp"><img id="evFlyerPrev" class="flyer-prev" alt="Flyer preview" hidden></div>
@@ -295,6 +296,7 @@
     <dialog id="evSetDialog" class="upload-dialog" aria-labelledby="evSetTitle"><form class="upload-box" id="evSetForm">
       <h3 id="evSetTitle">EVENT SETTINGS</h3>
       <input type="hidden" id="esId">
+      <div class="field"><label for="esAbout">WHAT IT IS (OPTIONAL)</label><textarea class="input" id="esAbout" maxlength="500" rows="3"></textarea><small class="hint">Shows on the event page before they answer, so leave the address out of it.</small></div>
       <div class="field"><label for="esPlace">PLACE</label><input class="input" id="esPlace" maxlength="80" placeholder="Corniche, Jeddah"></div>
       <div class="field"><label for="esMap">MAP LINK (OPTIONAL)</label><input class="input" id="esMap" inputmode="url" maxlength="600" placeholder="https://maps.app.goo.gl/…"><small class="hint">In Google Maps tap Share, then copy the link. Members only see the place and map once they’re in.</small></div>
       <div class="field"><label for="esDate">DATE</label><input class="input" id="esDate" type="date" required></div>

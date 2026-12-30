@@ -216,3 +216,6 @@ button.slot:hover { border-color: var(--night); }
 .ph-stage canvas { position: absolute; left: 17.2%; top: 17.2%; width: 65.6%; height: 65.6%; border-radius: 50%; touch-action: none; cursor: grab; }
 .ph-stage .ring { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #phZoom { width: 100%; min-height: 32px; accent-color: var(--red); }
+
+/* What the event is, in the founder's words (keeps his line breaks). */
+.about { margin: 0; white-space: pre-line; }
