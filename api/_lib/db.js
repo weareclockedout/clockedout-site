@@ -313,7 +313,9 @@ async function migrate() {
 
 // q("select ... where id = $1", [id]) -> array of rows
 async function q(text, params) {
-  if (!ready) ready = migrate();
+  // Right after a release, several copies of the site can add the same table at once and
+  // one loses. Try again, and never keep a failed start.
+  if (!ready) ready = migrate().catch(() => new Promise((r) => setTimeout(r, 400)).then(migrate)).catch((e) => { ready = null; throw e; });
   await ready;
   return getDriver()(text, params || []);
 }
