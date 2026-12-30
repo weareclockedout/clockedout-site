@@ -86,7 +86,7 @@
       .then(function () { b.disabled = false; });
   });
 
-  // Helping Hand and its gold are only ever given by hand, never by an event.
+  // Helping Hand, Sidequest and their golds are only ever given by hand, never by an event.
   function eventBuiltIns() { return (data.builtIns || []).filter(function (b) { return !b.byHand; }); }
 
   // ---- stamp picker ----
@@ -1023,8 +1023,9 @@
     designs.forEach(function (d) {
       var bits = [d.holders ? d.holders + (d.holders === 1 ? " member has it" : " members have it") : "Nobody has it yet"];
       if (d.used) bits.push("on " + d.used + (d.used === 1 ? " event" : " events"));
-      if (d.key === "HELP") bits.push("10 colours, the 10th brings the gold");
-      else if (d.key === "HELPGOLD") bits.push("earned with 10 Helping Hands");
+      var ser = data.series || {}, goldOf = Object.keys(ser).filter(function (k) { return ser[k].gold === d.key; })[0];
+      if (ser[d.key]) bits.push("10 " + ser[d.key].noun + ", the 10th brings " + ser[d.key].goldName);
+      else if (goldOf) bits.push("earned with 10 × " + ser[goldOf].name);
       else if (d.builtIn) bits.push("built in");
       if (d.art && d.art.repeats) {
         var up = (data.art || []).filter(function (a) { return a.id === d.art.level_to; })[0];
@@ -1198,7 +1199,7 @@
     $("giveName").textContent = cur ? cur.label : "upload one first";
     renderGiveMembers();
   }
-  function giveRepeats() { return givePick === "HELP" || givePick === "HELPGOLD" || (data.art || []).some(function (a) { return a.key === givePick && a.repeats; }); }
+  function giveRepeats() { return Object.keys(data.series || {}).some(function (k) { return givePick === k || givePick === data.series[k].gold; }) || (data.art || []).some(function (a) { return a.key === givePick && a.repeats; }); }
   function giveHave() {
     var have = {};
     if (giveRepeats()) return have; // can be given again
@@ -1458,16 +1459,19 @@
 
   // ---- progress: where every member is, what was removed, and the backup ----
   function renderProgress() {
-    var help = (data.handTimes || {}).HELP || {}, gold = (data.handTimes || {}).HELPGOLD || {}, colours = data.helpColours || [];
+    var help = (data.handTimes || {}).HELP || {}, gold = (data.handTimes || {}).HELPGOLD || {}, colours = data.series.HELP.steps;
+    var quest = (data.handTimes || {}).QUEST || {}, warrior = (data.handTimes || {}).QUESTGOLD || {}, levels = data.series.QUEST.steps;
     var rows = data.members.map(function (m) {
-      var h = help[m.id] || 0;
-      return { m: m, h: h, g: gold[m.id] || 0, on: h ? (h - 1) % 10 + 1 : 0, p: progress(m.stamps) };
+      var h = help[m.id] || 0, k = quest[m.id] || 0;
+      return { m: m, h: h, g: gold[m.id] || 0, on: h ? (h - 1) % 10 + 1 : 0, k: k, w: warrior[m.id] || 0, kOn: k ? (k - 1) % 10 + 1 : 0, p: progress(m.stamps) };
     });
     var count = function (f) { return rows.filter(f).length; };
     $("pgHave").textContent = count(function (r) { return r.m.stamps; });
     $("pgHelp").textContent = count(function (r) { return r.h; });
     $("pgClose").textContent = count(function (r) { return r.on === 8 || r.on === 9; });
     $("pgGold").textContent = rows.reduce(function (n, r) { return n + r.g; }, 0);
+    $("pgQuest").textContent = count(function (r) { return r.k; });
+    $("pgWarrior").textContent = rows.reduce(function (n, r) { return n + r.w; }, 0);
     var qy = $("pgSearch").value.trim().toLowerCase(), sort = $("pgSort").value;
     var shown = rows.filter(function (r) {
       if (!qy) return $("pgAll").checked || r.m.stamps;
@@ -1475,7 +1479,7 @@
     });
     var at = function (r) { return r.m.last_stamp ? new Date(r.m.last_stamp).getTime() : 0; };
     shown.sort(function (a, b) {
-      var d = sort === "help" ? b.h - a.h || b.m.stamps - a.m.stamps : sort === "stamps" ? b.m.stamps - a.m.stamps || b.h - a.h : sort === "recent" ? at(b) - at(a) : 0;
+      var d = sort === "help" ? b.h - a.h || b.m.stamps - a.m.stamps : sort === "quest" ? b.k - a.k || b.m.stamps - a.m.stamps : sort === "stamps" ? b.m.stamps - a.m.stamps || b.h - a.h : sort === "recent" ? at(b) - at(a) : 0;
       return d || a.m.number - b.m.number;
     });
     var ul = $("pgList"); ul.innerHTML = "";
@@ -1486,10 +1490,12 @@
       var m = r.m;
       ul.appendChild(el("li", {}, [
         el("img", { class: "pg-pic" + (r.h ? "" : " off"), alt: r.h ? "Helping Hand, " + colours[r.on - 1] : "", loading: "lazy", src: "/assets/passport/stamps/help/" + ("0" + (r.on || 1)).slice(-2) + ".png" }),
+        r.k ? el("img", { class: "pg-pic", alt: "Sidequest, " + levels[r.kOn - 1], title: levels[r.kOn - 1], loading: "lazy", src: "/assets/passport/stamps/quest/" + ("0" + r.kOn).slice(-2) + ".png" }) : null,
         el("div", { class: "pg-main" }, [
           el("div", {}, [el("b", { text: m.full_name || m.name }), r.g ? el("span", { class: "gold-tag", text: "GOLD" + (r.g > 1 ? " ×" + r.g : "") }) : null,
+            r.w ? el("span", { class: "gold-tag", text: "WARRIOR" + (r.w > 1 ? " ×" + r.w : "") }) : null,
             el("small", { text: m.no + (m.last_stamp ? " · last stamp " + dayFmt.format(new Date(m.last_stamp)) : " · no stamps yet") })]),
-          el("div", { class: "pg-bars" }, [bar("Page " + r.p.page + ": " + r.p.onPage + "/8", r.p.onPage, 8), bar("Help: " + r.on + "/10", r.on, 10)])
+          el("div", { class: "pg-bars" }, [bar("Page " + r.p.page + ": " + r.p.onPage + "/8", r.p.onPage, 8), bar("Help: " + r.on + "/10", r.on, 10), bar("Quest: " + r.kOn + "/10" , r.kOn, 10)])
         ]),
         el("button", { class: "mini-btn", type: "button", text: "Open", "aria-label": "Open " + (m.full_name || m.name) + "'s stamps", on: { click: function () { openMember = m; showTab("members"); showStamps(m); } } })
       ]));

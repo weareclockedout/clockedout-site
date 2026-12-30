@@ -3,7 +3,7 @@
 const { q, one } = require("./db");
 const { touchPass } = require("./passport");
 const { pushMember } = require("./apns");
-const { ART, LABELS, HELP_COLOURS, helpStep, uploadedId } = require("./icons");
+const { ART, LABELS, SERIES, stepName, uploadedId } = require("./icons");
 
 // Writes a line in the history (stamp_log).
 async function logStamp(memberId, eventId, kind, o) {
@@ -11,7 +11,7 @@ async function logStamp(memberId, eventId, kind, o) {
     "select m.id, e.id, m.number, coalesce(m.full_name, m.name), $4, $5, $3, $6, $7 from members m, events e where m.id = $1 and e.id = $2",
     [memberId, eventId, kind, o.stamp, o.times || 1, o.note || null, o.by || null]);
 }
-const stampName = (name, icon, times) => (icon === "HELP" ? name + " · " + HELP_COLOURS[helpStep(times) - 1] : name);
+const stampName = (name, icon, times) => (SERIES[icon] ? name + " · " + stepName(icon, times) : name);
 
 async function addStamp(memberId, eventId, hostId, o) {
   const row = await one(
@@ -68,8 +68,13 @@ async function handEvent(design) {
   return (await one("select id from events where kind = 'hand' and icon = $1", [design.key])).id;
 }
 
-const HELP_RULES = { repeats: true, level_at: HELP_COLOURS.length, level_key: "HELPGOLD" };
-const rulesFor = async (key) => (key === "HELP" ? HELP_RULES : key === "HELPGOLD" ? { repeats: true } : uploadedId(key) ? one("select repeats, level_at, 'ART:' || level_to as level_key from stamp_art where id = $1", [uploadedId(key)]) : null);
+// Helping Hand and Sidequest: the 10th brings the gold, and the gold can repeat too.
+const BUILT_IN_RULES = {};
+Object.keys(SERIES).forEach((k) => {
+  BUILT_IN_RULES[k] = { repeats: true, level_at: SERIES[k].steps.length, level_key: SERIES[k].gold };
+  BUILT_IN_RULES[SERIES[k].gold] = { repeats: true };
+});
+const rulesFor = async (key) => (BUILT_IN_RULES[key] || (uploadedId(key) ? one("select repeats, level_at, 'ART:' || level_to as level_key from stamp_art where id = $1", [uploadedId(key)]) : null));
 
 // Adds one of a design that repeats. Returns the member's new count.
 async function addOne(memberId, design, note) {

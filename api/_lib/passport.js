@@ -25,7 +25,7 @@ async function stampsFor(memberId) {
     "from stamps s join events e on e.id = s.event_id where s.member_id = $1 order by s.stamped_at asc, s.id asc",
     [memberId]
   );
-  // key: the design. icon: the picture to show (the Helping Hand changes colour).
+  // key: the design. icon: the picture to show (Helping Hand and Sidequest change each time).
   return rows.map((s) => Object.assign(s, { key: s.icon, icon: shownIcon(s.icon, s.times) }));
 }
 

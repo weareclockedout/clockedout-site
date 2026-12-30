@@ -176,10 +176,16 @@ let noted = false;
 async function noteLimitsLive() {
   if (noted || process.env.VERCEL_ENV !== "production") return;
   await setSetting("event_limits_live", "on");
+  await setSetting("sidequest_live", "on");
   noted = true;
 }
 async function limitsReady() {
   return process.env.VERCEL_ENV !== "preview" || (await setting("event_limits_live", "off")) === "on";
+}
+// The live site shares the database. Until it knows the Sidequest pictures, cards would
+// show an empty ring, so the test dashboard only gives Sidequest to the founder (CO-0000).
+async function sidequestReady() {
+  return process.env.VERCEL_ENV !== "preview" || (await setting("sidequest_live", "off")) === "on";
 }
 // A station follows its event when the event is women or men only; at a mixed
 // event each station can be mixed, women only or men only.
@@ -318,6 +324,6 @@ module.exports = {
   dayOf, tierOf, tierLabel, quarterOf, setting, setSetting, visaMode,
   visaState, visaAllowance, guestVisitCount, requestVisa, decideVisa,
   upcomingEvents, setRsvp, createInvite, inviteState, cleanPhone, memberNo,
-  AUDIENCE, cleanAudience, cleanGender, canJoin, isLimited, isPicked, picksOf, stationFits, noteLimitsLive, limitsReady, notForYou, stationAudience,
+  AUDIENCE, cleanAudience, cleanGender, canJoin, isLimited, isPicked, picksOf, stationFits, noteLimitsLive, limitsReady, sidequestReady, notForYou, stationAudience,
   PHONE_CODES, phoneFromForm, phoneInput
 };

@@ -127,7 +127,7 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   let ov2 = JSON.parse((await A({ action: "overview" })).body);
   const labEv = ov2.events.find((e) => e.name === "Lab Rat Night");
   ok(labEv.icon === art.key && ov2.art.length === 2 && ov2.art.find((a) => a.key === art.key).used === 1, "overview lists the library and which stamps are in use");
-  ok(ov.builtIns.map((x) => x.key).join() === "LABRAT,HELP,HELPGOLD" && ov.builtIns.filter((x) => !x.byHand).length === 1, "Lab Rat, Helping Hand and its gold are built in; only Lab Rat is for events");
+  ok(ov.builtIns.map((x) => x.key).join() === "LABRAT,HELP,HELPGOLD,QUEST,QUESTGOLD" && ov.builtIns.filter((x) => !x.byHand).length === 1, "Lab Rat, Helping Hand, Sidequest and their golds are built in; only Lab Rat is for events");
   r = await A({ action: "event.create", name: "Old drawing", icon: "STAR", starts_at: new Date(now).toISOString(), ends_at: new Date(now + 3600e3).toISOString() });
   ok(r.status === 400, "the old line drawings can't be picked any more");
   r = await A({ action: "art.delete", id: art.id });
@@ -968,6 +968,30 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   await A({ action: "stamp.remove", member_id: lamaB.id, event_id: (await S("Helping Hand Gold")).event_id });
   for (const t of (await J({ action: "trash.list" })).items) await A({ action: "trash.forget", id: t.id });
   ok(!(await J({ action: "trash.list" })).items.length, "delete for good empties Recently removed");
+
+  // ---- Sidequest: 10 levels then Sidequest Warrior (2026-12-30) ----
+  await d1("delete from settings where key = 'sidequest_live' returning key"); // as if the live site didn't have it yet
+  process.env.VERCEL_ENV = "preview";
+  r = await A({ action: "stamp.give", icon: "QUEST", member_ids: [lamaB.id] });
+  ok(r.status === 400 && /CO-0000/.test(r.body) && !(await S("Sidequest")), "until the live site knows it, the test dashboard won't give Sidequest to members");
+  ok((await J({ action: "overview" })).sidequestLive === false, "and the dashboard knows it isn't live");
+  delete process.env.VERCEL_ENV;
+  for (let i = 0; i < 9; i++) g = await J({ action: "stamp.give", icon: "QUEST", member_ids: [lamaB.id] });
+  v = await pv(await mem());
+  ok(v.stamps.filter((s) => s.key === "QUEST").length === 1 && v.stamps.find((s) => s.key === "QUEST").icon === "QUEST9" && !g.levels.length, "nine sidequests: one stamp, on level 9");
+  r = await call(member, "GET", "/m/x?ref=" + lamaB.ref);
+  ok(/9 of 10 levels collected/.test(r.body) && /Level now: <b>Chase the Alarm<\/b>\. 1 more to Sidequest Warrior/.test(r.body) && /quest\/09\.png/.test(r.body), "her page shows the level she's on");
+  g = await J({ action: "stamp.give", icon: "QUEST", member_ids: [lamaB.id] });
+  v = await pv(await mem());
+  ok(g.levels[0].name === "Sidequest Warrior" && v.stamps.find((s) => s.key === "QUEST").icon === "QUEST10" && v.latest.name === "Sidequest Warrior", "the 10th brings Sidequest Warrior by itself");
+  ok((await call(photo, "GET", "/api/photo?c=" + lamaB.code + "&strip=3")).status === 200, "the card picture draws it");
+  ok((await J({ action: "member.stamps", id: lamaB.id })).history.some((h) => h.stamp === "Sidequest · Coffee"), "the history names each level");
+  for (const k of Object.keys(require("../api/_lib/icons").SERIES)) for (let i = 1; i <= 10; i++) if (!require("fs").existsSync(require("path").join(__dirname, "../assets/passport/stamps", require("../api/_lib/icons").artFile(k + i)))) ok(false, "missing picture " + k + i);
+  g = await J({ action: "stamp.give", icon: "QUEST", member_ids: [lamaB.id] });
+  ok((await pv(await mem())).stamps.find((s) => s.key === "QUEST").icon === "QUEST1", "the 11th starts again at Coffee");
+  await A({ action: "stamp.remove", member_id: lamaB.id, event_id: (await S("Sidequest")).event_id });
+  await A({ action: "stamp.remove", member_id: lamaB.id, event_id: (await S("Sidequest Warrior")).event_id });
+  for (const t of (await J({ action: "trash.list" })).items) await A({ action: "trash.forget", id: t.id });
   }
 
   {

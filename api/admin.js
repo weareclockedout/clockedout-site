@@ -7,7 +7,7 @@ const { removeStamp, addStamp, designFor, giveByHand, takeOneBack } = require(".
 const { pushMember } = require("./_lib/apns");
 const { appleConfig } = require("./_lib/pass");
 const G = require("./_lib/gwallet");
-const { LABELS, ART, BY_HAND, HELP_COLOURS, uploadedId } = require("./_lib/icons");
+const { LABELS, ART, BY_HAND, SERIES, uploadedId } = require("./_lib/icons");
 const C = require("./_lib/club");
 const T = require("./_lib/trash");
 const B = require("./_lib/booking");
@@ -327,7 +327,7 @@ module.exports = async (req, res) => {
       return U.json(res, 200, {
         members: members.map((m) => Object.assign(m, { cities: C.citiesOf(m.city), ref: U.memberRef(m), no: U.memberNo(m.number), tier: C.tierOf(m) })),
         photos: await P.waiting(), visas, invites, visaMode: mode, innerCircleLastDay: C.INNER_CIRCLE_LAST_DAY, visasPerQuarter: C.VISAS_PER_QUARTER,
-        events, hosts, icons: LABELS, handHolders, handTimes, helpColours: HELP_COLOURS, backupAt: await C.setting("backup_at", null),
+        events, hosts, icons: LABELS, handHolders, handTimes, series: SERIES, sidequestLive: await C.sidequestReady(), backupAt: await C.setting("backup_at", null),
         builtIns: builtIns().map((x) => Object.assign(x, { holders: holders.get(x.key) || 0 })),
         art: art.map((a) => Object.assign(a, { key: "ART:" + a.id, src: "/api/photo?art=" + a.id, holders: holders.get("ART:" + a.id) || 0 })),
         origin: U.origin(req), publicOrigin: PUBLIC_SITE, sheetSync,
@@ -474,6 +474,10 @@ module.exports = async (req, res) => {
       if (!design) return U.json(res, 400, { error: "That stamp isn't in your library any more. Pick another one." });
       const ids = [...new Set([].concat(b.member_ids || []).map((x) => parseInt(x, 10)).filter((x) => Number.isInteger(x) && x > 0))].slice(0, 25);
       if (!ids.length) return U.json(res, 400, { error: "Pick at least one member." });
+      if ((design.key === "QUEST" || design.key === SERIES.QUEST.gold) && !await C.sidequestReady() &&
+        (await one("select count(*)::int as n from members where id = any($1::int[]) and number <> 0", [ids])).n) {
+        return U.json(res, 400, { error: "Sidequest isn't on the live site yet, so for now it can only go to your own card (CO-0000)." });
+      }
       let added = 0, already = 0, missing = 0;
       const levels = [];
       for (const id of ids) {

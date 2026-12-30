@@ -4,15 +4,14 @@
 const { q } = require("./_lib/db");
 const U = require("./_lib/util");
 const { memberByRef, passportView } = require("./_lib/passport");
-const { stampImageUrl, HELP_COLOURS, helpStep } = require("./_lib/icons");
+const { stampImageUrl, SERIES, stepName } = require("./_lib/icons");
 
-// The Helping Hand's 10 colours: the ones they've earned, the rest faded.
-function helpRow(times) {
-  const have = times >= HELP_COLOURS.length ? HELP_COLOURS.length : times;
-  const toGold = HELP_COLOURS.length - (times % HELP_COLOURS.length);
-  return '<div class="help-row" role="img" aria-label="' + have + " of " + HELP_COLOURS.length + ' colours collected">' +
-    HELP_COLOURS.map((c, i) => '<img src="' + stampImageUrl("HELP" + (i + 1)) + '" alt="" loading="lazy"' + (i < have ? "" : ' class="off"') + ">").join("") + "</div>" +
-    "<p>Colour now: <b>" + HELP_COLOURS[helpStep(times) - 1] + "</b>. " + toGold + " more to " + (times >= HELP_COLOURS.length ? "the next gold" : "gold") + ".</p>";
+// Helping Hand's 10 colours or Sidequest's 10 levels: the ones they've earned, the rest faded.
+function stepsRow(key, times) {
+  const s = SERIES[key], of = s.steps.length, have = Math.min(times, of);
+  return '<div class="help-row" role="img" aria-label="' + have + " of " + of + " " + s.noun + ' collected">' +
+    s.steps.map((c, i) => '<img src="' + stampImageUrl(key + (i + 1)) + '" alt="" loading="lazy"' + (i < have ? "" : ' class="off"') + ">").join("") + "</div>" +
+    "<p>" + s.now + ": <b>" + stepName(key, times) + "</b>. " + (of - (times % of)) + " more to " + (times >= of ? s.againGold : s.toGold) + ".</p>";
 }
 const { page, topbar, photoStamp, send } = require("./_lib/page");
 const C = require("./_lib/club");
@@ -88,7 +87,7 @@ module.exports = async (req, res) => {
           '<span class="stamp-name' + (on ? " is-shared" : "") + '">' + U.esc(s.name.toUpperCase()) + '</span><span class="stamp-date">' + U.stampDate(s.stamped_at).slice(0, 6) + "</span>" +
           (r ? '<span class="stamp-pct' + tierCls + '">' + r.text + "</span>" : "") + "</summary>" +
           '<div class="stamp-detail"><h3>' + U.esc(s.name.toUpperCase()) + '</h3><p class="label">' + U.stampDate(s.stamped_at) + (s.place ? " · " + U.esc(s.place.toUpperCase()) : "") + "</p>" +
-          (s.times > 1 ? "<p><b>Collected " + s.times + " times.</b> Last one " + U.stampDate(s.last_at || s.stamped_at) + ".</p>" : "") + (s.key === "HELP" ? helpRow(s.times) : "") +
+          (s.times > 1 ? "<p><b>Collected " + s.times + " times.</b> Last one " + U.stampDate(s.last_at || s.stamped_at) + ".</p>" : "") + (SERIES[s.key] ? stepsRow(s.key, s.times) : "") +
           (on ? '<p class="both"><b>You were both there.</b></p>' : "") + rareLine + "</div></details>";
       }).join("") + "</div></div>";
     }
