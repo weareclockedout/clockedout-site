@@ -359,12 +359,45 @@
     ]);
   }
   // A personal invite: the link opens this event on their own page, ready for I'm in.
-  function inviteLink(e, r) {
+  function eventLink(e, r) {
     var m = data.members.filter(function (x) { return x.id === r.id; })[0];
-    if (!m || !r.whatsapp) return null;
-    var link = (data.publicOrigin || data.origin) + "/pass/" + m.secret + "?next=1#ev" + e.id;
+    return m ? (data.publicOrigin || data.origin) + "/pass/" + m.secret + "?next=1#ev" + e.id : null;
+  }
+  function inviteLink(e, r) {
+    var link = eventLink(e, r);
+    if (!link || !r.whatsapp) return null;
     return waLink(r.whatsapp, "Hey " + r.name.split(" ")[0] + ", it's Faisal from Clocked Out. " + e.name + " is on " + fmt.format(new Date(e.starts_at)) +
       ". Here's what it is, and where to say if you're in:\n\n" + link + "\n\nThis link is just for you, so please don't forward it.");
+  }
+  // Everyone who hasn't answered, each with their own invite. "Opened" lasts until the page reloads.
+  var invited = {};
+  function openInvites(e) {
+    var body = $("guestBody"); body.innerHTML = "Loading…";
+    $("guestTitle").textContent = "INVITE · " + e.name.toUpperCase();
+    var d = $("guestDialog"); if (d.showModal) d.showModal(); else d.setAttribute("open", "");
+    api("event.guests", { id: e.id }).then(function (j) {
+      body.innerHTML = "";
+      if (j.error) { body.textContent = j.error; return; }
+      var rows = j.silent || [];
+      body.appendChild(el("p", { class: "hint", text: "Each message has that person's own link, which opens this event with I'm in. Nothing is sent until you press send in WhatsApp. People who've answered aren't listed." }));
+      var find = el("input", { class: "input", type: "search", placeholder: "Search a name or number", "aria-label": "Search who to invite", autocomplete: "off" });
+      var ul = el("ul", { class: "list" }), head = el("h4", { class: "sub", text: "NO ANSWER YET · " + rows.length });
+      body.appendChild(find); body.appendChild(head); body.appendChild(ul);
+      function draw() {
+        var t = find.value.trim().toLowerCase();
+        ul.innerHTML = "";
+        var hits = rows.filter(function (r) { return !t || [r.full_name || "", r.name, r.no].some(function (x) { return x.toLowerCase().indexOf(t) !== -1; }); });
+        hits.forEach(function (r) {
+          var nm = r.full_name || r.name, wa = inviteLink(e, r), key = e.id + ":" + r.id;
+          var send = wa ? el("a", { class: "mini-btn send", href: wa, target: "_blank", rel: "noopener", text: invited[key] ? "Opened \u2713" : "Invite on WhatsApp", "aria-label": "Invite " + nm + " on WhatsApp",
+            on: { click: function () { invited[key] = true; send.textContent = "Opened \u2713"; } } }) : null;
+          ul.appendChild(el("li", {}, [el("div", {}, [el("b", { text: nm }), el("small", { text: r.no + (r.whatsapp ? "" : " · no WhatsApp number") })]),
+            el("div", { class: "row-btns", style: "display:flex;flex-wrap:wrap;gap:8px" }, [send, el("button", { class: "mini-btn", type: "button", text: "Copy link", "aria-label": "Copy " + nm + "'s link", on: { click: function () { copy(eventLink(e, r), nm + "'s link"); } } })])]));
+        });
+        if (!hits.length) ul.appendChild(el("li", { text: rows.length ? "Nobody here matches that. They may have answered already, or can't see this event." : "Everyone who can see this event has answered." }));
+      }
+      find.addEventListener("input", draw); draw();
+    });
   }
   function openGuests(e) {
     var body = $("guestBody"); body.innerHTML = "Loading…";
@@ -394,11 +427,7 @@
         return el("li", {}, [el("div", {}, [el("b", { text: (r.full_name || r.name) }), el("small", { text: r.no + " · " + (r.tier === "inner" ? "\u2605 Inner Circle" : "Member") + genderNote(r) + (r.came ? " · came \u2713" : "") })]),
           r.whatsapp ? el("a", { class: "mini-btn", href: waLink(r.whatsapp), target: "_blank", rel: "noopener", text: "WhatsApp" }) : null]);
       });
-      var asking = e.rsvp_open && new Date(e.starts_at) > new Date();
-      if (j.limited || asking) list("NO ANSWER YET", j.silent || [], function (r) {
-        var inv = asking ? inviteLink(e, r) : null;
-        if (inv) return el("li", {}, [el("div", {}, [el("b", { text: r.full_name || r.name }), el("small", { text: r.no + genderNote(r) })]),
-          el("a", { class: "mini-btn send", href: inv, target: "_blank", rel: "noopener", text: "Invite on WhatsApp", "aria-label": "Invite " + (r.full_name || r.name) + " on WhatsApp", on: { click: function () { this.textContent = "Opened \u2713"; } } })]);
+      if (j.limited) list("NO ANSWER YET", j.silent || [], function (r) {
         return el("li", {}, [el("div", {}, [el("b", { text: r.full_name || r.name }), el("small", { text: r.no + genderNote(r) })]),
           r.whatsapp ? el("a", { class: "mini-btn", href: waLink(r.whatsapp), target: "_blank", rel: "noopener", text: "WhatsApp" }) : null]);
       });
@@ -490,6 +519,7 @@
         el("div", { class: "ev-actions" }, [
           el("button", { class: "mini-btn strong", type: "button", text: e.stations ? "Stations & slots (" + e.stations + ")" : "Add stations & slots", on: { click: function () { openStations(e); } } }),
           e.stations ? el("button", { class: "mini-btn", type: "button", text: "Live", on: { click: function () { showTab("live", e.id); } } }) : null,
+          e.rsvp_open && new Date(e.starts_at) > new Date() ? el("button", { class: "mini-btn send", type: "button", text: "Invite people", on: { click: function () { openInvites(e); } } }) : null,
           el("button", { class: "mini-btn", type: "button", text: "Who’s coming", on: { click: function () { openGuests(e); } } }),
           el("button", { class: "mini-btn", type: "button", text: "Settings", on: { click: function () { openEvSettings(e); } } }),
           new Date(e.ends_at) > new Date() ? el("button", { class: "mini-btn", type: "button", text: "Notify", on: { click: function () { draftNews(newsFor(e), e.name + ": " + (e.rsvp_open && !e.going ? "are you in? Open your card and tap the button under it." : "")); } } }) : null,
