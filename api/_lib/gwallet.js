@@ -7,7 +7,7 @@
 "use strict";
 const crypto = require("crypto");
 const { q, one } = require("./db");
-const { memberRef, cardOrigin } = require("./util");
+const { memberRef, cardOrigin, nextLink } = require("./util");
 const C = require("./club");
 
 const API = "https://walletobjects.googleapis.com/walletobjects/v1/";
@@ -118,6 +118,9 @@ function objectJson(view, cfg) {
       text("how", "HOW STAMPS WORK", "Show this card at the door. Our host scans it and your stamp lands here. Eight stamps fill a page."),
       text("note", "GOOD TO KNOW", "A keepsake for Clocked Out members. Not a travel document or proof of identity.")
     ],
+    // The button on the card itself (30 characters at most).
+    appLinkData: { webAppLinkInfo: { appTarget: { targetUri: { uri: nextLink(site, m), description: "Say if you’re coming" } } },
+      displayText: loc("What’s next: are you in?") },
     linksModuleData: { uris: [
       { id: "page", uri: site + "/m/" + memberRef(m), description: "See every stamp" },
       { id: "settings", uri: site + "/pass/" + m.secret, description: "Your card settings" }

@@ -480,7 +480,7 @@
           e.stations ? el("button", { class: "mini-btn", type: "button", text: "Live", on: { click: function () { showTab("live", e.id); } } }) : null,
           el("button", { class: "mini-btn", type: "button", text: "Who’s coming", on: { click: function () { openGuests(e); } } }),
           el("button", { class: "mini-btn", type: "button", text: "Settings", on: { click: function () { openEvSettings(e); } } }),
-          new Date(e.ends_at) > new Date() ? el("button", { class: "mini-btn", type: "button", text: "Notify", on: { click: function () { draftNews(newsFor(e), e.name + ": "); } } }) : null,
+          new Date(e.ends_at) > new Date() ? el("button", { class: "mini-btn", type: "button", text: "Notify", on: { click: function () { draftNews(newsFor(e), e.name + ": " + (e.rsvp_open && !e.going ? "are you in? Open your card and tap the button under it." : "")); } } }) : null,
           el("button", { class: "mini-btn", type: "button", text: "Change stamp", on: { click: function () { openSwap(e); } } }),
           e.stamped ? null : el("button", { class: "mini-btn", type: "button", text: "Delete", on: { click: function () {
             if (!confirm("Delete " + e.name + "?")) return;
@@ -1188,7 +1188,7 @@
       $("eventForm").reset(); flyers.ev = null; showFlyer("ev", ""); $("evStart").value = "19:00"; $("evEnd").value = "22:00"; $("evRsvp").checked = true; pick(firstStamp());
       var limited = sent.audience === "picked" || sent.cities.length;
       setWho("ev"); flash("Event added. Nobody has been notified."); load();
-      if (limited && confirm("Event added. Only the people it's for can see it, and nobody has been notified.\n\nWrite them a notification now? You can edit it before it's sent.")) draftNews("invited:" + r.id, nm + ": you're invited. Open your card page and tap I'm in.");
+      if (limited && confirm("Event added. Only the people it's for can see it, and nobody has been notified.\n\nWrite them a notification now? You can edit it before it's sent.")) draftNews("invited:" + r.id, nm + ": you're invited. Open your card and tap the button under it to say you're in.");
     });
   });
   function nextDay(d) { var t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); }

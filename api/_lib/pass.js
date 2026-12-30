@@ -3,7 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 const { renderStrip } = require("./strip");
-const { memberRef } = require("./util");
+const { memberRef, nextLink } = require("./util");
 
 const ROOT = path.join(process.cwd(), "assets", "passport");
 
@@ -28,6 +28,13 @@ function appleConfig() {
   return cfg;
 }
 
+// The button under the card (iOS 27 and later; older iPhones ignore it and use the
+// link on the back). Apple writes the words for each type: this one says "View
+// Schedule". One unknown type can hide them all, so only use types Apple lists.
+function featuredActions(m, origin) {
+  return [{ identifier: "next-event", type: "viewSchedule", url: nextLink(origin, m) }];
+}
+
 function passJson(view, opts) {
   const m = view.member;
   const ref = memberRef(m);
@@ -48,6 +55,7 @@ function passJson(view, opts) {
     webServiceURL: opts.origin + "/api/wallet",
     authenticationToken: m.auth_token,
     sharingProhibited: true,
+    featuredActions: featuredActions(m, opts.origin),
     barcodes: [{ format: "PKBarcodeFormatQR", message: opts.origin + "/m/" + ref, messageEncoding: "iso-8859-1", altText: view.number + " · Scan to connect" }],
     storeCard: {
       headerFields: [pageField],
@@ -61,6 +69,9 @@ function passJson(view, opts) {
         { key: "next", label: "NEXT", value: view.next ? view.next.name : "See you soon", textAlignment: "PKTextAlignmentRight" }
       ],
       backFields: [
+        // First on the back, for iPhones without the button. Changes quietly.
+        { key: "rsvp", label: "ARE YOU IN?", value: nextLink(opts.origin, m),
+          attributedValue: "<a href='" + nextLink(opts.origin, m) + "'>See what’s next and say if you’re coming</a>" },
         // What the founder sends from the dashboard's Notify tab. Always on the
         // card, so the first message is a change the phone notices.
         { key: "news", label: "LATEST NEWS", value: m.news || "Nothing new yet.", changeMessage: "%@" },
@@ -88,9 +99,8 @@ async function buildPass(view, origin) {
     throw e;
   }
   const { PKPass } = require("passkit-generator");
-  const files = {
-    "pass.json": Buffer.from(JSON.stringify(passJson(view, { passTypeId: cfg.passTypeId, teamId: cfg.teamId, origin, auto: await require("./notify").autoSettings() })))
-  };
+  const json = passJson(view, { passTypeId: cfg.passTypeId, teamId: cfg.teamId, origin, auto: await require("./notify").autoSettings() });
+  const files = { "pass.json": Buffer.from(JSON.stringify(json)) };
   // The two-tone logo disappears on red, so red cards carry it in cream.
   const logo = view.member.card_colour === "white" ? "logo" : "logo-cream";
   for (const x of ["", "@2x", "@3x"]) {
@@ -100,6 +110,11 @@ async function buildPass(view, origin) {
   const [s1, s2, s3] = await Promise.all([renderStrip(view, 1), renderStrip(view, 2), renderStrip(view, 3)]);
   files["strip.png"] = s1; files["strip@2x.png"] = s2; files["strip@3x.png"] = s3;
   const pass = new PKPass(files, { wwdr: cfg.wwdr, signerCert: cfg.cert, signerKey: cfg.key, signerKeyPassphrase: cfg.passphrase });
+  // passkit-generator 3.4.0 doesn't know featuredActions and drops it, so it goes back
+  // in before signing. The smoke test opens the finished card to check it's there.
+  const props = Object.getOwnPropertySymbols(pass).find((s) => s.description === "props");
+  if (props && pass[props]) pass[props].featuredActions = json.featuredActions;
+  else console.error("pass: couldn't add the button under the card");
   return pass.getAsBuffer();
 }
 

@@ -1,5 +1,5 @@
 // What someone gets once they're coming to an event: where it is (with a map
-// link) and a calendar entry that reminds them the day before. Until then the
+// link) and a calendar entry that reminds them the day before and 2 hours before. Until then the
 // location stays hidden. Also the event's flyer. Used by the card page and visas.
 "use strict";
 const { one } = require("./db");
@@ -51,6 +51,7 @@ function calendarFile(e, extra) {
     "DTSTART:" + stamp(e.starts_at), "DTEND:" + stamp(e.ends_at), "SUMMARY:" + icsText(e.name),
     placeOf(e) ? "LOCATION:" + icsText(placeOf(e)) : null, e.map_url ? "URL:" + e.map_url : null, "DESCRIPTION:" + icsText(details(e, extra)),
     "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-P1D", "DESCRIPTION:" + icsText("Tomorrow: " + e.name), "END:VALARM",
+    "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-PT2H", "DESCRIPTION:" + icsText("In 2 hours: " + e.name), "END:VALARM",
     "END:VEVENT", "END:VCALENDAR"].filter(Boolean).map(fold).join("\r\n") + "\r\n";
 }
 function googleLink(e, extra) {
@@ -73,7 +74,7 @@ function whereBox(e, calPath, extra) {
     (hasWhere(e) ? "<p><b>" + esc(p || "Tap for the location") + "</b></p>" : '<p class="note left">The location isn’t set yet. It shows here as soon as it is.</p>') +
     (e.map_url ? '<a class="btn small dark" href="' + esc(e.map_url) + '" target="_blank" rel="noopener">Open in Maps</a>' : "") +
     '<a class="btn small" href="' + esc(calPath) + '">Add to calendar</a>' +
-    '<p class="note left">Reminds you the day before. On Android, <a href="' + esc(googleLink(e, extra)) + '" target="_blank" rel="noopener">use Google Calendar</a>.</p></div>';
+    '<p class="note left">Reminds you the day before and 2 hours before. On Android, <a href="' + esc(googleLink(e, extra)) + '" target="_blank" rel="noopener">use Google Calendar</a>: it uses your own reminder settings.</p></div>';
 }
 
 module.exports = { placeOf, hasWhere, cleanMapUrl, flyerImg, isComing, calendarFile, googleLink, sendCalendar, whereBox };

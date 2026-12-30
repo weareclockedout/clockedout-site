@@ -935,7 +935,7 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   page = await G(lamaP);
   ok(/Secret Roof/.test(page) && /abc123/.test(page) && /Add to calendar/.test(page), "after I'm in: place, map and calendar");
   r = await calOf(lamaP, pin.id);
-  ok(r.status === 200 && /^text\/calendar/.test(r.headers["content-type"]) && /TRIGGER:-P1D/.test(r.body) && /LOCATION:Secret Roof/.test(r.body) && r.body.split("\r\n").every((l) => Buffer.byteLength(l) <= 75), "calendar file: location and a reminder 1 day before");
+  ok(r.status === 200 && /^text\/calendar/.test(r.headers["content-type"]) && /TRIGGER:-P1D\r\n/.test(r.body) && /TRIGGER:-PT2H\r\n/.test(r.body) && r.body.match(/BEGIN:VALARM/g).length === 2 && /LOCATION:Secret Roof/.test(r.body) && r.body.split("\r\n").every((l) => Buffer.byteLength(l) <= 75), "calendar file: location, and reminders 1 day and 2 hours before");
   await P(lamaP, { do: "rsvp", event_id: String(pin.id), going: "0" });
   ok(!/Secret Roof/.test(await G(lamaP)), "can't make it: the location is hidden again");
   // A booked station counts as coming, in the head count too.
@@ -946,6 +946,15 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
     r = await calOf(bm, wnE.id);
     ok(r.status === 200 && /You're booked/.test(r.body.replace(/\r\n /g, "")) && wnE.going >= 1, "a booked member gets the calendar with their station, and is counted as coming");
   }
+  // The short page the card's button opens: answer in one tap and stay there.
+  const quickG = () => call(pass, "GET", "/pass/x?secret=" + lamaP.secret + "&next=1");
+  page = (await quickG()).body;
+  ok(/ARE YOU IN/.test(page) && /PIN NIGHT/.test(page) && /name="going" value="1"/.test(page) && !/Secret Roof|WHAT YOUR PAGE SHARES|YOUR CARD COLOUR/.test(page), "the card's button opens a short page with I'm in, and nothing else in the way");
+  r = await call(pass, "POST", "/pass/x?secret=" + lamaP.secret + "&next=1", { body: { do: "rsvp", event_id: String(pin.id), going: "1" } });
+  ok(r.status === 303 && r.headers.location === "/pass/" + lamaP.secret + "?next=1&m=in#ev" + pin.id, "after I'm in they stay on the short page");
+  page = (await quickG()).body;
+  ok(/YOU’RE IN/.test(page) && new RegExp('href="/pass/' + lamaP.secret + "/calendar/" + pin.id + '"').test(page) && /2 hours before/.test(page), "and get the location and calendar right there");
+  await P(lamaP, { do: "rsvp", event_id: String(pin.id), going: "0" });
   // Settings: place, map, times and flyer can change; what isn't sent stays.
   await A({ action: "event.settings", id: pin.id, capacity: "", rsvp_open: true, visas_on: true, place: "TBA", map_url: "", flyer: "remove", starts_at: at(4000), ends_at: at(4100) });
   pin = await evOf("Pin Night");
@@ -969,12 +978,12 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
     const { passJson, buildPass } = require("../api/_lib/pass"), { passportView } = require("../api/_lib/passport"), { autoSettings } = require("../api/_lib/notify");
     const field = async (m) => passJson(await passportView((await dbq2("select * from members where id = $1", [m.id]))[0]), { origin: "https://x", auto: await autoSettings() }).storeCard;
     let sc = await field(lamaB);
-    ok(sc.backFields[0].key === "news" && sc.backFields[0].value === "Nothing new yet." && sc.backFields[0].changeMessage === "%@", "card has a news line before the first message, so the first one notifies");
+    ok(sc.backFields[0].key === "rsvp" && !sc.backFields[0].changeMessage && sc.backFields[1].key === "news" && sc.backFields[1].value === "Nothing new yet." && sc.backFields[1].changeMessage === "%@", "card has a news line before the first message, so the first one notifies");
     const pinId = JSON.parse((await A({ action: "overview" })).body).events.find((e) => e.name === "Pin Night").id;
     ok((await A({ action: "news.send", audience: "all", text: " " })).status === 400 && (await A({ action: "news.send", audience: "all", text: "x".repeat(161) })).status === 400 && (await A({ action: "news.send", audience: "coming:99999", text: "Hi" })).status === 400, "empty, too long or no group is refused");
     r = await A({ action: "news.send", audience: "coming:" + pinId, text: "Doors at  8." });
     const cnt = (await dbq2("select count(*)::int as n from members where news = 'Doors at 8.'", []))[0].n;
-    ok(r.status === 200 && JSON.parse(r.body).members === 1 && cnt === 1 && (await field(lamaB)).backFields[0].value === "Doors at 8.", "a message to people coming reaches only them");
+    ok(r.status === 200 && JSON.parse(r.body).members === 1 && cnt === 1 && (await field(lamaB)).backFields[1].value === "Doors at 8.", "a message to people coming reaches only them");
     ok(/LATEST NEWS/.test(await G((await dbq2("select * from members where id = $1", [lamaB.id]))[0])), "it shows on their card page too");
     ok((await A({ action: "news.send", audience: "coming:" + pinId, text: "Doors at 8." })).status === 400, "the same message twice is refused: phones wouldn't show it");
     const inf = JSON.parse((await A({ action: "news.info" })).body);
@@ -986,7 +995,16 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
     sc = await field(lamaB);
     ok(!sc.auxiliaryFields[0].changeMessage && sc.backFields.find((f) => f.key === "weird_fact").changeMessage, "stamp notifications can be switched off on their own");
     await A({ action: "news.auto", key: "stamps", on: true });
-    ok((await buildPass(await passportView((await dbq2("select * from members where id = $1", [lamaB.id]))[0]), "https://x")).length > 10000, "the card still builds");
+    const built = await buildPass(await passportView((await dbq2("select * from members where id = $1", [lamaB.id]))[0]), "https://x");
+    ok(built.length > 10000, "the card still builds");
+    // Open the finished card: the signing library drops keys it doesn't know.
+    fs.writeFileSync("/tmp/button.pkpass", built);
+    const inside = (n) => require("child_process").execFileSync("unzip", ["-p", "/tmp/button.pkpass", n]);
+    const pj = JSON.parse(inside("pass.json")), sha = require("crypto").createHash("sha1").update(inside("pass.json")).digest("hex");
+    ok(pj.featuredActions.length === 1 && pj.featuredActions[0].type === "viewSchedule" && pj.featuredActions[0].url === "https://x/pass/" + lamaB.secret + "?next=1" && JSON.parse(inside("manifest.json"))["pass.json"] === sha,
+      "the signed card carries the button to the short page");
+    const go = require("../api/_lib/gwallet").objectJson(await passportView((await dbq2("select * from members where id = $1", [lamaB.id]))[0]), { issuerId: "1" });
+    ok(/\?next=1$/.test(go.appLinkData.webAppLinkInfo.appTarget.targetUri.uri) && go.appLinkData.displayText.defaultValue.value.length <= 30, "the Android card has the button too");
   }
 
   // ---- notify by city ----

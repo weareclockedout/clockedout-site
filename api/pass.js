@@ -108,22 +108,24 @@ function slotLines(seats) {
 }
 
 // "Coming up": each upcoming event with I'm in / Can't make it, and visas where they're on.
-async function comingUp(m, origin) {
+// quick: the short page the card's button opens. The answer comes first, the flyer after,
+// and the member stays on that page after tapping.
+async function comingUp(m, origin, quick) {
   // Only the events this member can join: right gender, right city, or picked by hand.
   const picks = await C.picksOf(m.id);
   const events = (await C.upcomingEvents()).filter((e) => (e.rsvp_open || e.visas_on || e.stations) && C.canJoin(m, e, picks.has(e.id)));
   if (!events.length) return "";
   const mine = new Map((await q("select event_id, going from rsvps where member_id = $1", [m.id])).map((r) => [r.event_id, r.going]));
   const visas = await q("select v.*, e.ends_at from visas v join events e on e.id = v.event_id where v.sponsor_id = $1 and e.ends_at > now() order by v.created_at", [m.id]);
-  const action = "/pass/" + U.esc(m.secret);
-  let html = '<div class="section"><h2 style="font-size:24px">COMING UP</h2>';
+  const base = "/pass/" + U.esc(m.secret), action = base + (quick ? "?next=1" : "");
+  let html = '<div class="section">' + (quick ? "" : '<h2 style="font-size:24px">COMING UP</h2>');
   for (const e of events) {
     const going = mine.get(e.id);
     const started = new Date(e.starts_at).getTime() < Date.now();
     const seats = e.stations ? (await B.memberBookings(m.id, e.id)).filter((b) => b.status === "booked") : [];
     const coming = going === true || seats.length > 0;
     html += '<div class="ev-card" id="ev' + e.id + '">' +
-      '<div class="row-between"><h3>' + U.esc(e.name.toUpperCase()) + '</h3><span class="label">' + e.going + " GOING</span></div>" + E.flyerImg(e) +
+      '<div class="row-between"><h3>' + U.esc(e.name.toUpperCase()) + '</h3><span class="label">' + e.going + " GOING</span></div>" + (quick ? "" : E.flyerImg(e)) +
       '<p class="label">' + U.esc(when(e).toUpperCase()) + "</p>" +
       (e.picked_only ? '<p class="aud aud-mixed">INVITE ONLY</p>'
         : '<p class="aud aud-' + C.cleanAudience(e.audience) + '">' + C.AUDIENCE[C.cleanAudience(e.audience)].toUpperCase() + "</p>");
@@ -142,7 +144,8 @@ async function comingUp(m, origin) {
             (going === false ? '<p class="note">You said you can’t make it.</p>' : '<button class="btn small" name="going" value="0" type="submit">Can’t make it</button>')) +
         "</form>";
     }
-    if (coming) html += E.whereBox(e, action + "/calendar/" + e.id, slotLines(seats));
+    if (coming) html += E.whereBox(e, base + "/calendar/" + e.id, slotLines(seats));
+    if (quick) html += E.flyerImg(e);
     if (e.stations) html += await stationsBlock(m, e, action, picks.has(e.id));
     if (e.visas_on && !started) {
       const a = await C.visaAllowance(m, e.starts_at);
@@ -239,7 +242,7 @@ module.exports = async (req, res) => {
 
     if (req.method === "POST") {
       const f = typeof req.body === "object" && req.body ? req.body : await readForm(req);
-      const back = (qs, anchor) => { res.statusCode = 303; res.setHeader("Location", "/pass/" + m.secret + "?" + qs + (anchor ? "#" + anchor : "")); return res.end(); };
+      const back = (qs, anchor) => { res.statusCode = 303; res.setHeader("Location", "/pass/" + m.secret + "?" + (req.query.next ? "next=1&" : "") + qs + (anchor ? "#" + anchor : "")); return res.end(); };
       if (f.do === "photo") {
         const r = await P.submit(m.id, f.photo);
         return U.json(res, r.error ? 400 : 200, r);
@@ -326,6 +329,17 @@ module.exports = async (req, res) => {
       return res.end();
     }
 
+    const msg = req.query.e ? '<p class="msg error" role="alert">' + U.esc(String(req.query.e).slice(0, 200)) + "</p>"
+      : MSGS[req.query.m] || req.query.saved ? '<p class="msg" role="status">' + (MSGS[req.query.m] || MSGS.saved) + "</p>" : "";
+    // Where the button on the card goes: what's next, and nothing else in the way.
+    if (req.query.next) {
+      const list = await comingUp(m, U.origin(req), true);
+      return send(res, 200, page("What’s next · Clocked Out", topbar("WHAT’S NEXT") +
+        '<h1 style="font-size:34px">' + (!list ? "NOTHING ON YET." : /name="going" value="1"/.test(list) ? "ARE YOU IN, " + U.esc(m.name.split(" ")[0]).toUpperCase() + "?" : "WHAT’S NEXT.") + "</h1>" + msg +
+        (list || "<p>We’ll send a note to your card when something’s coming up.</p>") +
+        '<a class="btn" href="/pass/' + U.esc(m.secret) + '">See your whole card page</a>'));
+    }
+
     const phone = phoneOf(req);
     const google = await G.availableTo(m);
     const testing = google && (await G.mode()) !== "on";
@@ -335,8 +349,6 @@ module.exports = async (req, res) => {
     const tier = C.tierOf(m);
     const sent = await P.forMember(m.id);
     const photoFirst = !m.photo || sent; // a missing or undecided photo comes before the rest
-    const msg = req.query.e ? '<p class="msg error" role="alert">' + U.esc(String(req.query.e).slice(0, 200)) + "</p>"
-      : MSGS[req.query.m] || req.query.saved ? '<p class="msg" role="status">' + (MSGS[req.query.m] || MSGS.saved) + "</p>" : "";
     // Android without a Wallet card yet: the QR code is their card, so it comes first.
     const qrFirst = phone === "android" && !google;
     const qrBox = '<div class="section qr-box" id="qr"><p class="label strong">YOUR QR CODE · ' + U.esc(v.number) + "</p>" +

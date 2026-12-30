@@ -64,6 +64,9 @@ function setCookie(res, name, value, days) {
   const prev = res.getHeader("Set-Cookie");
   res.setHeader("Set-Cookie", [].concat(prev || [], parts.join("; ")));
 }
+// Straight to "are you in?" for a member. Written as ?next=1 so it still opens the
+// ordinary card page on a site that doesn't have the short page yet.
+function nextLink(origin, m) { return origin + "/pass/" + m.secret + "?next=1"; }
 function session(req, name) { return verify(cookies(req)[name]); }
 
 function hashPin(pin) {
@@ -151,6 +154,6 @@ function priceHtml(price) {
 module.exports = {
   priceHtml,
   rarity,
-  PER_PAGE, randomId, memberNo, memberRef, parseRef, sign, verify, cookies, setCookie, session,
+  PER_PAGE, randomId, memberNo, memberRef, parseRef, sign, verify, cookies, setCookie, session, nextLink,
   hashPin, checkPin, syncKey, sameText, body, json, esc, origin, cardOrigin, cleanHandle, stampDate
 };
