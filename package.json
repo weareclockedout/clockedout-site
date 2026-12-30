@@ -15,7 +15,8 @@
     "@resvg/resvg-js": "2.6.2",
     "passkit-generator": "3.4.0",
     "qrcode": "1.5.4",
-    "satori": "0.15.2"
+    "satori": "0.15.2",
+    "web-push": "3.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.3",

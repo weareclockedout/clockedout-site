@@ -13,6 +13,8 @@ const C = require("./_lib/club");
 const B = require("./_lib/booking");
 const E = require("./_lib/eventinfo");
 const P = require("./_lib/photos");
+const Chat = require("./_lib/chat");
+const Push = require("./_lib/push");
 
 const WHEN = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", weekday: "short", day: "numeric", month: "short" });
 const TIME = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", hour: "numeric", minute: "2-digit", hour12: true });
@@ -107,6 +109,41 @@ function slotLines(seats) {
   return seats.length ? ["You're booked: " + seats.map((b) => b.station_name + " at " + B.hhmm(b.starts_at)).join(", ") + "."] : [];
 }
 
+// Added to the Home Screen, the card opens like an app: that's what lets an iPhone get our notifications.
+function appHead(m) {
+  return '<link rel="manifest" href="/pass/' + U.esc(m.secret) + '?manifest=1" crossorigin="use-credentials">' +
+    '<link rel="apple-touch-icon" href="' + U.cardOrigin() + '/assets/logo/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Clocked Out">';
+}
+function manifest(res, m) {
+  const icon = (f, s) => ({ src: U.cardOrigin() + "/assets/logo/" + f, sizes: s, type: "image/png" });
+  res.statusCode = 200;
+  res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  return res.end(JSON.stringify({ name: "Clocked Out", short_name: "Clocked Out", id: "/pass/" + m.secret, start_url: "/pass/" + m.secret + "?next=1", scope: "/pass/" + m.secret,
+    display: "standalone", background_color: "#F1EBDF", theme_color: "#F1EBDF", icons: [icon("apple-touch-icon.png", "180x180"), icon("icon-512.png", "512x512")] }));
+}
+function chatBox(m, c) {
+  return '<div class="chat-box"><div class="row-between"><h4>THE GROUP CHAT</h4>' + (c.fresh ? '<span class="new">' + c.fresh + " NEW</span>" : "") + "</div>" +
+    (c.last ? "<p><b>" + U.esc(c.last.who) + (c.last.status ? "</b> " : ":</b> ") + U.esc(c.last.text) + "</p>" : "<p>Nobody’s said anything yet.</p>") +
+    '<a class="btn primary" href="/pass/' + U.esc(m.secret) + "?chat=" + c.e.id + '">Open the chat</a>' +
+    '<p class="note left">Only the people going, and Faisal, can see it. Your number stays private.</p></div>';
+}
+async function chatPage(m, e) {
+  const btn = (k, t) => '<button class="btn" type="button" data-status="' + k + '">' + t + "</button>";
+  return page(e.name + " chat · Clocked Out",
+    '<header class="chat-head"><a href="/pass/' + U.esc(m.secret) + '?next=1" aria-label="Back to the event"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>' +
+    "<div><h1>" + U.esc(e.name.toUpperCase()) + '</h1><p id="chatPeople"></p></div></header>' +
+    '<div class="chat-pin" id="chatPin" hidden><b>Pinned:</b> <span id="chatPinText"></span></div>' +
+    '<div class="chat-push" id="pushBox" hidden><p id="pushText"></p><button class="btn small" id="pushOn" type="button" hidden>Turn on</button></div>' +
+    '<div class="chat-list" id="chatList" role="log" aria-live="polite" aria-label="Messages" tabindex="0"><noscript><p>Turn on JavaScript to use the chat.</p></noscript></div>' +
+    '<div class="chat-say" id="chatSay"><div class="chat-quick">' + btn("way", "On my way") + btn("late", "Running late") + btn("here", "I’m here") + "</div>" +
+    '<form id="chatForm"><label class="sr-only" for="chatText">Message</label><input class="input" id="chatText" maxlength="300" placeholder="Message the group" autocomplete="off" enterkeyhint="send"><button class="btn primary" id="chatSend" type="submit">Send</button></form>' +
+    '<p class="msg error" id="chatError" role="alert" hidden></p>' +
+    '<p class="note">Faisal can see this chat too. It’s deleted on ' + U.esc(Chat.goneText(e)) + '. <button class="link" id="pushOff" type="button" hidden>Turn off notifications</button></p></div>' +
+    '<div id="chat" hidden data-url="/pass/' + U.esc(m.secret) + "?chat=" + e.id + '&amp;json=1" data-key="' + U.esc((await Push.pushKeys()).publicKey) + '"></div><script src="/js/chat.js"></script>',
+    { main: "chat", head: appHead(m) });
+}
+
 // "Coming up": each upcoming event with I'm in / Can't make it, and visas where they're on.
 // quick: the short page the card's button opens. The answer comes first, the flyer after,
 // and the member stays on that page after tapping.
@@ -114,7 +151,10 @@ async function comingUp(m, origin, quick) {
   // Only the events this member can join: right gender, right city, or picked by hand.
   const picks = await C.picksOf(m.id);
   const events = (await C.upcomingEvents()).filter((e) => (e.rsvp_open || e.visas_on || e.stations) && C.canJoin(m, e, picks.has(e.id)));
-  if (!events.length) return "";
+  const chats = await Chat.mine(m);
+  // The event is over but its chat is still there for a bit.
+  const after = chats.filter((c) => !events.some((e) => e.id === c.e.id)).map((c) => '<div class="ev-card"><div class="row-between"><h3>' + U.esc(c.e.name.toUpperCase()) + "</h3></div>" + chatBox(m, c) + "</div>").join("");
+  if (!events.length) return after && '<div class="section">' + after + "</div>";
   const mine = new Map((await q("select event_id, going from rsvps where member_id = $1", [m.id])).map((r) => [r.event_id, r.going]));
   const visas = await q("select v.*, e.ends_at from visas v join events e on e.id = v.event_id where v.sponsor_id = $1 and e.ends_at > now() order by v.created_at", [m.id]);
   const base = "/pass/" + U.esc(m.secret), action = base + (quick ? "?next=1" : "");
@@ -146,6 +186,8 @@ async function comingUp(m, origin, quick) {
         "</form>";
     }
     if (coming) html += E.whereBox(e, base + "/calendar/" + e.id, slotLines(seats));
+    const chat = chats.find((c) => c.e.id === e.id);
+    if (chat) html += chatBox(m, chat);
     if (quick) html += E.flyerImg(e);
     if (e.stations) html += await stationsBlock(m, e, action, picks.has(e.id));
     if (e.visas_on && !started) {
@@ -177,7 +219,7 @@ async function comingUp(m, origin, quick) {
     }
     html += "</div>";
   }
-  return html + "</div>";
+  return html + after + "</div>";
 }
 
 // Add or change your photo. It waits for approval; the card keeps its photo until then.
@@ -240,6 +282,24 @@ module.exports = async (req, res) => {
     const secret = String(req.query.secret || "");
     const m = await memberBySecret(secret);
     if (!m) return send(res, 404, page("Not found · Clocked Out", topbar() + "<h1>This link has clocked out.</h1><p>Ask us on WhatsApp for a fresh one.</p>"));
+
+    if (req.query.manifest) return manifest(res, m);
+
+    // The sidequest chat: the page, and its messages (json=1).
+    if (req.query.chat) {
+      const e = await Chat.open(m, req.query.chat);
+      const gone = "This chat isn’t open for you any more.";
+      if (req.query.json) {
+        if (!e) return U.json(res, 404, { error: gone });
+        if (req.method !== "POST") return U.json(res, 200, await Chat.feed(m, e));
+        const f = await U.body(req);
+        const r = f.do === "push.on" ? await Push.subscribe(m.id, f.sub || {}) : f.do === "push.off" ? await Push.unsubscribe(m.id, f.endpoint)
+          : f.do === "chat.text" || f.do === "chat.status" ? await Chat.post(m, e, f.do === "chat.status" ? "status" : "text", f.text) : { error: "Unknown action" };
+        return U.json(res, r.error ? 400 : 200, r);
+      }
+      if (!e) return send(res, 404, page("Clocked Out", topbar() + "<h1>" + gone.toUpperCase() + '</h1><p>Chats are for people who tapped I’m in, and they’re deleted ' + Chat.KEEP_DAYS + ' days after the event.</p><a class="btn" href="/pass/' + U.esc(m.secret) + '?next=1">See what’s next</a>'));
+      return send(res, 200, await chatPage(m, e));
+    }
 
     if (req.method === "POST") {
       const f = typeof req.body === "object" && req.body ? req.body : await readForm(req);
@@ -308,6 +368,7 @@ module.exports = async (req, res) => {
     // the stamps they share.
     U.setCookie(res, "co_member", U.sign(String(m.id), 180), 180);
 
+    await Chat.purge().catch((err) => console.error("chat purge", err.message));
     const v = await passportView(m);
     if (req.query.file) {
       const buf = await buildPass(v, U.cardOrigin());
@@ -338,7 +399,7 @@ module.exports = async (req, res) => {
       return send(res, 200, page("What’s next · Clocked Out", topbar("WHAT’S NEXT") +
         '<h1 style="font-size:34px">' + (!list ? "NOTHING ON YET." : /name="going" value="1"/.test(list) ? "ARE YOU IN, " + U.esc(m.name.split(" ")[0]).toUpperCase() + "?" : "WHAT’S NEXT.") + "</h1>" + msg +
         (list || "<p>We’ll send a note to your card when something’s coming up.</p>") +
-        '<a class="btn" href="/pass/' + U.esc(m.secret) + '">See your whole card page</a>'));
+        '<a class="btn" href="/pass/' + U.esc(m.secret) + '">See your whole card page</a>', { head: appHead(m) }));
     }
 
     const phone = phoneOf(req);

@@ -763,6 +763,60 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
     ok(gl.rsvps.find((x) => x.id === fzG.id).off_list && gl.silent.some((x) => x.id === lamaG.id), "Who's coming flags someone taken off the list, and shows who hasn't answered");
     ok((await call(pass, "GET", "/pass/x?secret=" + fzG.secret + "&event=" + sec.id)).status === 404, "someone taken off can't open its location any more");
 
+    // ---- sidequest chat ----
+    {
+      const Push = require("../api/_lib/push"), sentTo = [];
+      let gone410 = false;
+      Push.setSender({ generateVAPIDKeys: () => require("web-push").generateVAPIDKeys(), sendNotification: async (s, body) => { if (gone410) throw Object.assign(new Error("gone"), { statusCode: 410 }); sentTo.push({ to: s.endpoint, note: JSON.parse(body) }); } });
+      const sq = await mk({ name: "Movie Night", audience: "picked", cities: [], people: [fzG.id, lamaG.id, nourG.id] });
+      const Q = (m, body) => call(pass, body ? "POST" : "GET", "/pass/x?secret=" + m.secret + "&chat=" + sq.id + "&json=1", body ? { body } : {});
+      const QJ = async (m, body) => JSON.parse((await Q(m, body)).body);
+      ok((await Q(fzG)).status === 404 && !/GROUP CHAT/.test(await G(fzG)), "the chat is closed to someone invited who hasn't said I'm in");
+      for (const m of [fzG, lamaG]) await P(m, { do: "rsvp", event_id: String(sq.id), going: "1" });
+      ok((await Q(nourG)).status === 404 && (await Q(nourG, { do: "chat.text", text: "hi" })).status === 404, "and nobody can write in it before that");
+      let pg1 = await call(pass, "GET", "/pass/x?secret=" + fzG.secret + "&chat=" + sq.id);
+      ok(pg1.status === 200 && /MOVIE NIGHT/.test(pg1.body) && /Faisal can see this chat too/.test(pg1.body) && /rel="manifest"/.test(pg1.body), "people going open the chat, and it says the founder can see it");
+      const man = JSON.parse((await call(pass, "GET", "/pass/x?secret=" + fzG.secret + "&manifest=1")).body);
+      ok(man.display === "standalone" && man.start_url.startsWith(man.scope), "it can be added to the Home Screen as an app");
+      const sub = (n, host) => ({ endpoint: "https://" + (host || "web.push.apple.com") + "/" + n, keys: { p256dh: "B".repeat(87), auth: "a".repeat(22) } });
+      ok((await Q(lamaG, { do: "push.on", sub: sub("x", "evil.example.com") })).status === 400, "only the phone makers' services can be used for notifications");
+      ok((await Q(lamaG, { do: "push.on", sub: sub("lama") })).status === 200, "a member turns on notifications");
+      let c1 = await QJ(fzG, { do: "chat.text", text: "<b>Parking</b>  is full" });
+      ok(c1.items.length === 1 && c1.items[0].mine && c1.items[0].text === "<b>Parking</b> is full" && c1.people === 2, "a message goes in");
+      ok(sentTo.length === 1 && sentTo[0].to.endsWith("/lama") && sentTo[0].note.title === "Movie Night" && /Parking/.test(sentTo[0].note.body) && sentTo[0].note.url === "/pass/" + lamaG.secret + "?chat=" + sq.id, "the others are notified, and a tap opens the chat on their own link");
+      const box = await G(lamaG);
+      ok(/1 NEW/.test(box) && /&lt;b&gt;Parking/.test(box), "the event page shows what's new, safely");
+      const l1 = await QJ(lamaG);
+      ok(!l1.items[0].mine && !/966|secret|CO-/.test(JSON.stringify(l1)) && !/ NEW</.test(await G(lamaG)), "others see a first name only: no number, no link");
+      await Q(lamaG, { do: "chat.status", text: "late" }); await Q(lamaG, { do: "chat.status", text: "late" });
+      ok((await QJ(fzG)).items.filter((x) => x.kind === "status").length === 1 && (await Q(lamaG, { do: "chat.status", text: "constructor" })).status === 400, "Running late goes in once");
+      ok((await Q(fzG, { do: "chat.text", text: "x".repeat(301) })).status === 400 && (await Q(fzG, { do: "chat.text", text: "  " })).status === 400, "too long or empty is refused");
+      let hv = await J({ action: "event.chat", id: sq.id, op: "get" });
+      ok(hv.counts.late === 1 && hv.people.length === 2 && hv.items.length === 2, "the dashboard shows who's late without reading the chat");
+      sentTo.length = 0;
+      hv = await J({ action: "event.chat", id: sq.id, op: "pin", pin: "Ticket gate, 7:45pm", notify: true });
+      ok(hv.sent.chat === 1 && sentTo.length === 1 && (await QJ(fzG)).pin === "Ticket gate, 7:45pm" && (await d1("select news from members where id = $1", [fzG.id])).news === "Movie Night: Ticket gate, 7:45pm", "a pinned message notifies the chat, and the card of anyone without notifications");
+      await J({ action: "event.chat", id: sq.id, op: "delete", message_id: c1.items[0].id });
+      ok((await QJ(fzG)).items.length === 1, "the founder can delete a message");
+      await J({ action: "event.chat", id: sq.id, op: "remove", member_id: lamaG.id });
+      ok((await Q(lamaG)).status === 404 && />MOVIE NIGHT</.test(await G(lamaG)), "someone taken out loses the chat but stays on the event");
+      await J({ action: "event.chat", id: sq.id, op: "restore", member_id: lamaG.id }); await J({ action: "event.chat", id: sq.id, op: "close" });
+      ok((await Q(lamaG)).status === 404, "a closed chat can't be opened"); await J({ action: "event.chat", id: sq.id, op: "open" });
+      await P(fzG, { do: "rsvp", event_id: String(sq.id), going: "0" });
+      ok((await Q(fzG)).status === 404, "saying can't make it takes you out"); await P(fzG, { do: "rsvp", event_id: String(sq.id), going: "1" });
+      gone410 = true; await Q(fzG, { do: "chat.text", text: "Anyone?" });
+      ok(!(await d1("select 1 as y from push_subs", [])), "a phone that turned them off is forgotten");
+      await dbq2("update events set starts_at = now() - interval '50 hours', ends_at = now() - interval '47 hours' where id = $1", [sq.id]);
+      ok((await Q(lamaG)).status === 200 && /GROUP CHAT/.test(await G(lamaG)), "the chat stays for 2 days after the event");
+      await dbq2("update events set ends_at = now() - interval '49 hours' where id = $1", [sq.id]);
+      ok((await Q(lamaG)).status === 404, "then it can't be opened");
+      await G(lamaG);
+      ok(!(await d1("select 1 as y from chat_messages", [])) && !(await d1("select chat_pin from events where id = $1", [sq.id])).chat_pin, "and the messages are really deleted");
+      ok((await A({ action: "event.chat", id: sec.id, op: "get" })).status === 200 && (await call(admin, "POST", "/api/admin", { body: { action: "event.chat", id: sec.id, op: "get" } })).status === 401, "only the founder gets the dashboard side");
+      await J({ action: "event.delete", id: sq.id });
+      await dbq2("delete from news_log where text like 'Movie Night%'", []); await dbq2("update members set news = null, news_at = null where id = $1", [fzG.id]);
+    }
+
     const jed = await mk({ name: "Jeddah Ladies", audience: "women", cities: ["Jeddah"], people: [] });
     ok(/>JEDDAH LADIES</.test(await G(lamaG)) && !/>JEDDAH LADIES</.test(await G(fzG)) && !/>JEDDAH LADIES</.test(await G(nourG)), "women in Jeddah see it (two cities count in both); other cities and no city don't");
     await J({ action: "event.settings", id: jed.id, rsvp_open: true, audience: "women", cities: ["Jeddah"], people: [nourG.id] });

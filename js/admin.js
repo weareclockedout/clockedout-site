@@ -372,6 +372,7 @@
   // Everyone who hasn't answered, each with their own invite. "Opened" lasts until the page reloads.
   var invited = {};
   function openInvites(e) {
+    clearInterval(chatTimer);
     var body = $("guestBody"); body.innerHTML = "Loading…";
     $("guestTitle").textContent = "INVITE · " + e.name.toUpperCase();
     var d = $("guestDialog"); if (d.showModal) d.showModal(); else d.setAttribute("open", "");
@@ -399,7 +400,59 @@
       find.addEventListener("input", draw); draw();
     });
   }
+  // A sidequest's chat. It refreshes while it's open; what you're typing in the pin stays.
+  var chatTimer = null;
+  function openChat(e) {
+    var body = $("guestBody"); body.innerHTML = "Loading…";
+    $("guestTitle").textContent = "CHAT · " + e.name.toUpperCase();
+    var d = $("guestDialog"); if (d.showModal) d.showModal(); else d.setAttribute("open", "");
+    clearInterval(chatTimer);
+    var pin, live, note, shut, busy = false;
+    function run(op, extra) {
+      busy = true;
+      return api("event.chat", Object.assign({ id: e.id, op: op }, extra || {})).then(function (j) { busy = false; if (j.error) { if (!live) body.textContent = j.error; else note.textContent = j.error; } else draw(j); return j; }, function () { busy = false; });
+    }
+    function draw(j) {
+      if (!live) {
+        body.innerHTML = "";
+        live = el("div", {}); note = el("p", { class: "hint", role: "status" });
+        pin = el("textarea", { class: "input", id: "chatPinBox", maxlength: "140", rows: "2", placeholder: "Meet at the ticket gate, 7:45pm" }); pin.value = j.pin;
+        var save = function (tell) {
+          if (tell && !pin.value.trim()) { note.textContent = "Write the message first."; return; }
+          run("pin", { pin: pin.value, notify: tell }).then(function (r) {
+            if (r && !r.error) note.textContent = !r.sent ? "Saved." : "Saved. Notified " + r.sent.chat + " in the chat and " + r.sent.cards + " on their card." + (r.sent.missed ? " " + r.sent.missed + " couldn't be notified: message them on WhatsApp." : "");
+          });
+        };
+        shut = el("button", { class: "mini-btn", type: "button", on: { click: function () { run(shut.dataset.op); } } });
+        body.appendChild(el("div", { class: "field" }, [el("label", { for: "chatPinBox", text: "PINNED MESSAGE" }), pin]));
+        body.appendChild(el("div", { class: "ev-actions" }, [
+          el("button", { class: "mini-btn strong", type: "button", text: "Save and notify everyone", on: { click: function () { save(true); } } }),
+          el("button", { class: "mini-btn", type: "button", text: "Just save", on: { click: function () { save(false); } } }), shut]));
+        body.appendChild(note); body.appendChild(live);
+      }
+      shut.textContent = j.closed ? "Open the chat again" : "Close the chat"; shut.dataset.op = j.closed ? "open" : "close";
+      live.innerHTML = "";
+      live.appendChild(el("p", { class: "hint", text: (j.closed ? "Closed: nobody can open it right now. " : "") + "Members are told you can see this. Everything is deleted on " + j.gone + "." }));
+      live.appendChild(el("p", {}, [el("b", { text: j.counts.here + " here · " + j.counts.way + " on the way · " + j.counts.late + " running late" })]));
+      function list(title, rows, none, fn) {
+        live.appendChild(el("h4", { class: "sub", text: title + " · " + rows.length }));
+        var ul = el("ul", { class: "list" }); rows.forEach(function (r) { ul.appendChild(fn(r)); });
+        if (!rows.length) ul.appendChild(el("li", { text: none })); live.appendChild(ul);
+      }
+      list("LATEST MESSAGES", j.items, "Nothing yet.", function (m) {
+        return el("li", {}, [el("div", {}, [el("span", { style: "overflow-wrap:anywhere" }, [el("b", { text: m.who + " " }), el("span", { text: m.text })]), el("small", { text: m.at })]),
+          el("button", { class: "mini-btn", type: "button", text: "Delete", "aria-label": "Delete " + m.who + "'s message", on: { click: function () { run("delete", { message_id: m.id }); } } })]);
+      });
+      list("PEOPLE GOING", j.people, "Nobody yet. They join by tapping I'm in.", function (p) {
+        return el("li", {}, [el("div", {}, [el("b", { text: p.name }), el("small", { text: p.no + (p.removed ? " · taken out of the chat" : (p.status ? " · " + p.status : "") + (p.push ? " · notifications on" : " · notifications off")) })]),
+          el("button", { class: "mini-btn", type: "button", text: p.removed ? "Let back in" : "Take out", on: { click: function () { if (p.removed || confirm("Take " + p.name + " out of the chat? They stay on the event.")) run(p.removed ? "restore" : "remove", { member_id: p.id }); } } })]);
+      });
+    }
+    run("get");
+    chatTimer = setInterval(function () { if (!d.open) { clearInterval(chatTimer); return; } if (!busy && !document.hidden && live) run("get"); }, 8000);
+  }
   function openGuests(e) {
+    clearInterval(chatTimer);
     var body = $("guestBody"); body.innerHTML = "Loading…";
     $("guestTitle").textContent = "WHO’S COMING · " + e.name.toUpperCase();
     var d = $("guestDialog"); if (d.showModal) d.showModal(); else d.setAttribute("open", "");
@@ -520,6 +573,7 @@
           el("button", { class: "mini-btn strong", type: "button", text: e.stations ? "Stations & slots (" + e.stations + ")" : "Add stations & slots", on: { click: function () { openStations(e); } } }),
           e.stations ? el("button", { class: "mini-btn", type: "button", text: "Live", on: { click: function () { showTab("live", e.id); } } }) : null,
           e.rsvp_open && new Date(e.starts_at) > new Date() ? el("button", { class: "mini-btn send", type: "button", text: "Invite people", on: { click: function () { openInvites(e); } } }) : null,
+          e.picked_only && new Date(e.ends_at).getTime() > Date.now() - 2 * 864e5 ? el("button", { class: "mini-btn", type: "button", text: "Chat", on: { click: function () { openChat(e); } } }) : null,
           el("button", { class: "mini-btn", type: "button", text: "Who’s coming", on: { click: function () { openGuests(e); } } }),
           el("button", { class: "mini-btn", type: "button", text: "Settings", on: { click: function () { openEvSettings(e); } } }),
           new Date(e.ends_at) > new Date() ? el("button", { class: "mini-btn", type: "button", text: "Notify", on: { click: function () { draftNews(newsFor(e), e.name + ": " + (e.rsvp_open && !e.going ? "are you in? Open your card and tap the button under it." : "")); } } }) : null,

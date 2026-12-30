@@ -219,3 +219,39 @@ button.slot:hover { border-color: var(--night); }
 
 /* What the event is, in the founder's words (keeps his line breaks). */
 .about { margin: 0; white-space: pre-line; }
+
+/* Sidequest chat. */
+.chat-box { padding: 16px; border-radius: 12px; background: var(--night); color: var(--receipt); display: flex; flex-direction: column; gap: 12px; }
+.chat-box h4 { margin: 0; font-family: Anton, Impact, sans-serif; font-weight: 400; font-size: 22px; letter-spacing: .5px; }
+.chat-box .new { font: 700 13px "Space Mono", monospace; color: #F2C94C; white-space: nowrap; }
+.chat-box p { overflow-wrap: anywhere; }
+.chat-box .note { color: #D8D0C2; }
+main.chat { max-width: 560px; height: 100vh; height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; background: var(--receipt); }
+.chat-head { display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 16px 10px 8px; background: var(--night); color: var(--receipt); }
+.chat-head a { width: 44px; height: 44px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: inherit; }
+.chat-head div { min-width: 0; }
+.chat-head h1 { font-size: 24px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-head p { font: 400 12px/1.4 "Space Mono", monospace; color: #D8D0C2; }
+.chat-pin { padding: 11px 16px; background: #F2C94C; font-size: 14px; overflow-wrap: anywhere; }
+.chat-push { padding: 11px 16px; background: var(--card); font-size: 14px; display: flex; align-items: center; gap: 12px; }
+.chat-push p { flex: 1; }
+.chat-pin[hidden], .chat-push[hidden], .chat-say[hidden] { display: none; }
+.chat-list { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.chat-list > :first-child { margin-top: auto; }
+.chat-empty { align-self: center; text-align: center; color: var(--muted); }
+.chat-status { align-self: center; padding: 7px 14px; border-radius: 18px; background: #E3EACB; color: #2F3A0E; font: 400 13px/1.4 "Space Mono", monospace; text-align: center; }
+.chat-msg { align-self: flex-start; max-width: 84%; display: flex; align-items: flex-end; gap: 8px; }
+.chat-msg.mine { align-self: flex-end; max-width: 76%; }
+.chat-initial { width: 34px; height: 34px; flex-shrink: 0; border: 2.5px solid var(--night); border-radius: 50%; background: var(--card); display: flex; align-items: center; justify-content: center; font: 400 15px Anton, Impact, sans-serif; }
+.chat-bubble { min-width: 0; padding: 10px 13px; border-radius: 14px 14px 14px 4px; background: var(--card); display: flex; flex-direction: column; gap: 3px; }
+.chat-bubble b { font-size: 13px; color: var(--red); }
+.chat-bubble p { font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
+.chat-bubble small { font: 400 11px "Space Mono", monospace; color: var(--muted); }
+.mine .chat-bubble { border-radius: 14px 14px 4px 14px; background: var(--red); color: var(--card); }
+.mine .chat-bubble small { color: var(--card); text-align: right; }
+.chat-say { padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); background: var(--card); display: flex; flex-direction: column; gap: 10px; }
+.chat-quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.chat-quick .btn { padding: 0 4px; font-size: 14px; }
+.chat-say form { display: flex; gap: 8px; }
+.chat-say form .input { flex: 1; min-width: 0; font-size: 16px; }
+.chat-say .link { border: 0; padding: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }

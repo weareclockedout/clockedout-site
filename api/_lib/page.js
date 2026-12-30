@@ -10,8 +10,8 @@ function page(title, inner, opts) {
     (o.noindex !== false ? '<meta name="robots" content="noindex">' : "") +
     '<meta name="theme-color" content="#F1EBDF">' +
     '<link rel="icon" href="/assets/logo/favicon-32.png">' +
-    '<link rel="stylesheet" href="/css/passport.css">' +
-    "</head><body><main class=\"wrap\">" + inner + "</main></body></html>";
+    '<link rel="stylesheet" href="/css/passport.css">' + (o.head || "") +
+    "</head><body><main class=\"" + (o.main || "wrap") + "\">" + inner + "</main></body></html>";
 }
 
 function topbar(tag) {

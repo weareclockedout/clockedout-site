@@ -246,6 +246,38 @@ create table if not exists member_photos (
   note text,
   sent_at timestamptz not null default now()
 );
+-- Sidequest chats (events with picked_only). Deleted 2 days after the event ends.
+alter table events add column if not exists chat_pin text;
+alter table events add column if not exists chat_closed boolean not null default false;
+create table if not exists chat_messages (
+  id serial primary key,
+  event_id integer not null references events(id) on delete cascade,
+  member_id integer not null references members(id) on delete cascade,
+  kind text not null,
+  body text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists chat_messages_event on chat_messages (event_id, id);
+create table if not exists chat_reads (
+  event_id integer not null references events(id) on delete cascade,
+  member_id integer not null references members(id) on delete cascade,
+  last_id integer not null,
+  primary key (event_id, member_id)
+);
+create table if not exists chat_removed (
+  event_id integer not null references events(id) on delete cascade,
+  member_id integer not null references members(id) on delete cascade,
+  primary key (event_id, member_id)
+);
+-- Phones that turned on our own notifications.
+create table if not exists push_subs (
+  id serial primary key,
+  member_id integer not null references members(id) on delete cascade,
+  endpoint text unique not null,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamptz not null default now()
+);
 create table if not exists booking_log (
   id serial primary key,
   event_id integer not null references events(id) on delete cascade,

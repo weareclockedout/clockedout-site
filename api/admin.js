@@ -14,6 +14,7 @@ const B = require("./_lib/booking");
 const E = require("./_lib/eventinfo");
 const N = require("./_lib/notify");
 const P = require("./_lib/photos");
+const Chat = require("./_lib/chat");
 
 const MAX_PHOTO = 400 * 1024; // base64 chars; the dashboard shrinks photos first
 
@@ -235,6 +236,7 @@ module.exports = async (req, res) => {
     if (U.session(req, "co_admin") !== "admin") return U.json(res, 401, { error: "signin" });
 
     if (action === "overview") {
+      await Chat.purge().catch((err) => console.error("chat purge", err.message));
       const [members, events, hosts, art, syncLog, lastAddRows, holderRows, handRows] = await Promise.all([
         q("select m.id, m.number, m.code, m.secret, m.name, m.full_name, m.instagram, m.snapchat, m.tiktok, m.favourite, m.whatsapp, m.wants, m.weird_fact, m.card_sent_at, m.card_colour, m.gender, m.city, " +
           "(m.photo is not null) as has_photo, m.clocked_in, m.pass_updated_at, (select count(*)::int from stamps s where s.member_id = m.id) as stamps, " +
@@ -573,6 +575,11 @@ module.exports = async (req, res) => {
       });
     }
 
+    // A sidequest's chat: see it, pin a message, delete one, take someone out, close it.
+    if (action === "event.chat") {
+      const r = await Chat.hostDo(b);
+      return U.json(res, r.error ? 400 : 200, r);
+    }
     if (action === "visa.decide") {
       const r = await C.decideVisa(parseInt(b.id, 10), b.approve === true);
       return U.json(res, r.error ? 400 : 200, r);
