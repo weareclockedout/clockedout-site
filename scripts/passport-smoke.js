@@ -1060,12 +1060,12 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
     const { passJson, buildPass } = require("../api/_lib/pass"), { passportView } = require("../api/_lib/passport"), { autoSettings } = require("../api/_lib/notify");
     const field = async (m) => passJson(await passportView((await dbq2("select * from members where id = $1", [m.id]))[0]), { origin: "https://x", auto: await autoSettings() }).storeCard;
     let sc = await field(lamaB);
-    ok(sc.backFields[0].key === "rsvp" && !sc.backFields[0].changeMessage && sc.backFields[1].key === "news" && sc.backFields[1].value === "Nothing new yet." && sc.backFields[1].changeMessage === "%@", "card has a news line before the first message, so the first one notifies");
+    ok(sc.backFields[1].key === "rsvp" && !sc.backFields[1].changeMessage && sc.backFields[2].key === "news" && sc.backFields[2].value === "Nothing new yet." && sc.backFields[2].changeMessage === "%@", "card has a news line before the first message, so the first one notifies");
     const pinId = JSON.parse((await A({ action: "overview" })).body).events.find((e) => e.name === "Pin Night").id;
     ok((await A({ action: "news.send", audience: "all", text: " " })).status === 400 && (await A({ action: "news.send", audience: "all", text: "x".repeat(161) })).status === 400 && (await A({ action: "news.send", audience: "coming:99999", text: "Hi" })).status === 400, "empty, too long or no group is refused");
     r = await A({ action: "news.send", audience: "coming:" + pinId, text: "Doors at  8." });
     const cnt = (await dbq2("select count(*)::int as n from members where news = 'Doors at 8.'", []))[0].n;
-    ok(r.status === 200 && JSON.parse(r.body).members === 1 && cnt === 1 && (await field(lamaB)).backFields[1].value === "Doors at 8.", "a message to people coming reaches only them");
+    ok(r.status === 200 && JSON.parse(r.body).members === 1 && cnt === 1 && (await field(lamaB)).backFields[2].value === "Doors at 8.", "a message to people coming reaches only them");
     ok(/LATEST NEWS/.test(await G((await dbq2("select * from members where id = $1", [lamaB.id]))[0])), "it shows on their card page too");
     ok((await A({ action: "news.send", audience: "coming:" + pinId, text: "Doors at 8." })).status === 400, "the same message twice is refused: phones wouldn't show it");
     const inf = JSON.parse((await A({ action: "news.info" })).body);
@@ -1087,6 +1087,30 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
       "the signed card carries the button to the short page");
     const go = require("../api/_lib/gwallet").objectJson(await passportView((await dbq2("select * from members where id = $1", [lamaB.id]))[0]), { issuerId: "1" });
     ok(/\?next=1$/.test(go.appLinkData.webAppLinkInfo.appTarget.targetUri.uri) && go.appLinkData.displayText.defaultValue.value.length <= 30, "the Android card has the button too");
+  }
+
+  // ---- Clocked Out on the Home Screen ----
+  {
+    const lm = async () => (await dbq2("select * from members where id = $1", [lamaB.id]))[0];
+    const view = async (qs, ua) => (await call(pass, "GET", "/pass/x?secret=" + lamaB.secret + (qs || ""), { headers: { "user-agent": ua || "" } })).body;
+    const back = async () => require("../api/_lib/pass").passJson(await passportView(await lm()), { origin: "https://x", passTypeId: "p", teamId: "t" }).storeCard.backFields;
+    const IOS = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1";
+    let bf = await back();
+    ok(bf[0].key === "app" && /\?app=1$/.test(bf[0].value) && !bf[0].changeMessage && bf[1].key === "rsvp", "the first link on the back says how to put it on the Home Screen, then Are you in");
+    ok(/Open as Web App/.test(await view("&app=1", IOS)) && !/id="install"/.test(await view("&app=1", IOS)), "iPhone: the steps, no Install button that can't work");
+    ok(/Copy my link/.test(await view("&app=1", IOS.replace(" Safari/604.1", " Instagram 350.0"))), "opened inside Instagram: sends them to Safari");
+    ok(/id="install"/.test(await view("&app=1", "Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile Safari/537.36")), "Android: an Install button");
+    for (const qs of ["", "&next=1", "&card=1", "&app=1"]) ok(/rel="manifest"/.test(await view(qs, IOS)) && /js\/app\.js/.test(await view(qs, IOS)), "can be installed from page '" + qs + "'");
+    ok(/class="app-box"/.test(await view("&next=1")) && /class="app-box"/.test(await view()), "both pages offer it");
+    const card = await view("&card=1", IOS);
+    ok(/class="qr big"/.test(card) && /aria-current="page"/.test(card) && !/name="instagram"/.test(card), "My card: the code, and no settings");
+    const open = (host) => call(pass, "POST", "/pass/x?secret=" + lamaB.secret, { body: { do: "app.on" }, headers: { host } });
+    await open("app.weareclockedout.com");
+    ok(!(await lm()).app_on_at, "opening it on the test copy changes nothing");
+    const was = await lm();
+    ok((await open("www.weareclockedout.com")).status === 200 && (await lm()).app_on_at && String((await lm()).pass_updated_at) !== String(was.pass_updated_at), "the first time they open the app, their card updates");
+    bf = await back();
+    ok(bf[0].key === "rsvp" && !bf.some((f) => f.key === "app") && !/class="app-box"/.test(await view("&next=1")), "after that nothing tells them to install it");
   }
 
   // ---- notify by city ----
@@ -1176,7 +1200,7 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
     const see = async (m, ua, extra) => call(pass, "GET", "/pass/x?secret=" + m.secret + (extra || ""), { headers: { "user-agent": ua || "" } });
 
     let b = (await see(droid, UA.android)).body;
-    ok(!/Apple Wallet/.test(b) && /Add to Home screen/.test(b) && b.indexOf('id="qr"') < b.indexOf("YOUR CARD COLOUR") && b.split('id="qr"').length === 2, "Android before Google: QR code first, no Apple button");
+    ok(!/Apple Wallet/.test(b) && /\?app=1/.test(b) && b.indexOf('id="qr"') < b.indexOf("YOUR CARD COLOUR") && b.split('id="qr"').length === 2, "Android before Google: QR code first, no Apple button");
     b = (await see(droid, UA.iphone)).body;
     ok(/Add to Apple Wallet/.test(b) && !/google-wallet/.test(b), "iPhone: only the Apple button");
     ok((await see(droid, UA.android, "&google=1")).status === 503, "no key yet: a kind page, not an error");
@@ -1207,11 +1231,11 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
     };
     try {
       b = (await see(droid, UA.android)).body;
-      ok(!/google-wallet/.test(b) && /Add to Home screen/.test(b), "in testing, other members don't see the Google button");
+      ok(!/google-wallet/.test(b) && /\?app=1/.test(b), "in testing, other members don't see the Google button");
       ok(/google-wallet/.test((await see(zero, UA.iphone)).body), "in testing, the founder's own card does");
       ok((await J({ action: "google.mode", mode: "on" })).ok, "switched on for everyone");
       b = (await see(droid, UA.android)).body;
-      ok(/google-wallet\.svg/.test(b) && !/Apple Wallet/.test(b) && !/Add to Home screen/.test(b), "Android gets the Google button");
+      ok(/google-wallet\.svg/.test(b) && !/Add to Apple Wallet/.test(b), "Android gets the Google button");
       ok(!/google-wallet/.test((await see(droid, UA.iphone)).body), "iPhone still gets only Apple");
 
       let x = await see(droid, UA.android, "&google=1");

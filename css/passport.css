@@ -255,3 +255,33 @@ main.chat { max-width: 560px; height: 100vh; height: 100dvh; margin: 0 auto; dis
 .chat-say form { display: flex; gap: 8px; }
 .chat-say form .input { flex: 1; min-width: 0; font-size: 16px; }
 .chat-say .link { border: 0; padding: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+
+/* Clocked Out on the Home Screen: the nudge, the how-to page, and the app's two tabs. */
+#install[hidden], #installed[hidden], #copyLink[hidden], #pushOn[hidden] { display: none; }
+.app-box { display: grid; grid-template-columns: 56px 1fr; gap: 12px 14px; align-items: center; padding: 16px; border-radius: 14px; background: var(--card); border: 1.5px solid var(--night); }
+.app-box img, .app-hero img, .steps img { border-radius: 22%; }
+.app-box h2 { font-size: 20px; line-height: 1.1; margin-bottom: 4px; }
+.app-box .btn { grid-column: 1 / -1; }
+.app-hero { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.app-hero h1 { font-size: 32px; line-height: 1.1; }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.steps li { display: flex; gap: 12px; padding: 14px; border-radius: 14px; background: var(--card); }
+.steps li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.steps .n { flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--red); color: var(--card); display: flex; align-items: center; justify-content: center; font: 700 15px "Space Mono", monospace; }
+.steps .ic { vertical-align: -4px; }
+.steps .pic { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 10px; background: var(--receipt); font-size: 14px; }
+.steps .bar { flex: 1; padding: 9px 12px; border-radius: 999px; background: #fff; text-align: center; }
+.steps .bar i { font-style: normal; color: var(--muted); }
+.steps .dots { width: 38px; height: 38px; border-radius: 50%; background: #fff; border: 2px solid var(--red); display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.steps .row { flex: 1; display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; background: #fff; }
+.steps .row b, .steps .row em { margin-left: auto; }
+.steps .row em { padding: 5px 12px; border-radius: 999px; background: var(--night); color: var(--card); font-style: normal; font-weight: 700; }
+.qr.big { width: 250px; height: 250px; max-width: 100%; }
+.tabs { display: none; }
+.app .app-box, .app .not-app { display: none; }
+.app .wrap { padding-top: calc(16px + env(safe-area-inset-top)); padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+.app .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; justify-content: center; padding-bottom: env(safe-area-inset-bottom); background: var(--card); border-top: 1.5px solid var(--night); }
+.tabs a { flex: 1; max-width: 220px; min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--muted); font: 700 12px Archivo, Arial, sans-serif; text-decoration: none; }
+.tabs a[aria-current] { color: var(--red); }
+.card-preview .head { gap: 8px; white-space: nowrap; }
+.card-preview .head .label { font-size: 11px; letter-spacing: .2px; }

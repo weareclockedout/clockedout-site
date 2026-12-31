@@ -112,6 +112,7 @@ function slotLines(seats) {
 // Added to the Home Screen, the card opens like an app: that's what lets an iPhone get our notifications.
 function appHead(m) {
   return '<link rel="manifest" href="/pass/' + U.esc(m.secret) + '?manifest=1" crossorigin="use-credentials">' +
+    '<script src="/js/app.js" data-url="/pass/' + U.esc(m.secret) + '" data-on="' + (m.app_on_at ? 1 : 0) + '"></script>' +
     '<link rel="apple-touch-icon" href="' + U.cardOrigin() + '/assets/logo/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Clocked Out">';
 }
 function manifest(res, m) {
@@ -121,6 +122,56 @@ function manifest(res, m) {
   res.setHeader("Cache-Control", "no-store");
   return res.end(JSON.stringify({ name: "Clocked Out", short_name: "Clocked Out", id: "/pass/" + m.secret, start_url: "/pass/" + m.secret + "?next=1", scope: "/pass/" + m.secret,
     display: "standalone", background_color: "#F1EBDF", theme_color: "#F1EBDF", icons: [icon("apple-touch-icon.png", "180x180"), icon("icon-512.png", "512x512")] }));
+}
+// The two tabs at the bottom. Only seen in the Home Screen app, which has no back button.
+function tabs(m, on) {
+  const t = (k, qs, name, path) => '<a href="/pass/' + U.esc(m.secret) + qs + '"' + (on === k ? ' aria-current="page"' : "") + '><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + "</svg>" + name + "</a>";
+  return '<nav class="tabs" aria-label="Clocked Out">' +
+    t("next", "?next=1", "What’s next", '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 2.5V6M16 2.5V6"/>') +
+    t("card", "?card=1", "My card", '<rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><path d="M13.5 13.5h3v3M20.5 13.5v3M13.5 20.5h3M20.5 20.5h-.01"/>') + "</nav>";
+}
+// The nudge to install. Gone once they've opened the app, and never shown inside it.
+function appBox(m) {
+  if (m.app_on_at) return "";
+  return '<div class="app-box"><img src="' + U.cardOrigin() + '/assets/logo/apple-touch-icon.png" width="56" height="56" alt=""><div><h2>KEEP IT ON YOUR HOME SCREEN</h2>' +
+    '<p>Events, location and your QR code, one tap away.</p></div><a class="btn primary" href="/pass/' + U.esc(m.secret) + '?app=1">Put it on my Home Screen</a></div>';
+}
+const SHARE = '<svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="the Share icon"><path d="M12 15V3M8 6.5L12 2.8l4 3.7M7 10H5.5v10.5h13V10H17"/></svg>';
+// How to install, for the phone they're holding. iPhones don't let a page do it for them.
+function installPage(m, phone, ua) {
+  const step = (n, text, pic) => '<li><span class="n" aria-hidden="true">' + n + "</span><div><p>" + text + "</p>" + (pic ? '<div class="pic" aria-hidden="true">' + pic + "</div>" : "") + "</div></li>";
+  const icon = '<img src="' + U.cardOrigin() + '/assets/logo/apple-touch-icon.png" width="44" height="44" alt="">';
+  const copy = '<button class="btn" type="button" id="copyLink" hidden>Copy my link</button>';
+  // Instagram and other apps open links in their own little browser, which can't do this.
+  const inside = phone === "iphone" && (!/Safari\//.test(ua) || /Instagram|FBAN|FBAV|Snapchat/i.test(ua));
+  const chrome = /CriOS/.test(ua);
+  let how;
+  if (inside) how = '<p class="msg">You’ve opened this inside another app. Copy your link, open <b>Safari</b> and paste it there.</p><button class="btn primary" type="button" id="copyLink">Copy my link</button>';
+  else if (phone === "iphone") how = '<ol class="steps">' +
+    (chrome ? step(1, "Tap " + SHARE + " in the address bar.", "")
+      : step(1, "Tap <b>⋯</b> next to the address bar, then <b>Share</b>. If you can already see " + SHARE + ", tap that instead.", '<span class="bar"><i>weareclockedout.com</i></span><span class="dots">⋯</span>')) +
+    step(2, "Scroll down and tap <b>Add to Home Screen</b>. Can’t see it? Tap <b>View More</b> first.", '<span class="row">Add to Home Screen <b>＋</b></span>') +
+    step(3, "Keep <b>Open as Web App</b> on if you see it, then tap <b>Add</b>.", '<span class="row">' + icon + "Clocked Out <em>Add</em></span>") +
+    step(4, "Open <b>Clocked Out</b> from your Home Screen. That’s it.", "") + "</ol>";
+  else if (phone === "android") how = '<button class="btn primary" type="button" id="install" hidden>Install Clocked Out</button><div id="byHand"><ol class="steps">' +
+    step(1, "In Chrome, tap <b>⋮</b> at the top right.", "") + step(2, "Tap <b>Add to Home screen</b>, then <b>Install</b>.", "") +
+    step(3, "Open <b>Clocked Out</b> from your Home screen. That’s it.", "") + '</ol><p class="note">Opened this inside WhatsApp or Instagram? Open it in Chrome first.</p></div>';
+  else how = '<p class="msg">Open this page on your phone to do this.</p>' + copy;
+  return page("Get the app · Clocked Out", topbar("GET THE APP") +
+    '<div class="app-hero"><img src="' + U.cardOrigin() + '/assets/logo/apple-touch-icon.png" width="96" height="96" alt="The Clocked Out icon"><h1>PUT CLOCKED OUT ON YOUR HOME SCREEN.</h1>' +
+    "<p>Next time, tap the icon. No digging through your card.</p></div>" + how +
+    '<div id="installed" class="msg" role="status" hidden>Done. Open Clocked Out from your Home screen.</div>' +
+    '<p class="note">It’s your personal page, so it works on your phone only. Your Wallet card stays the one to show off, and the one we scan at the door.</p>' +
+    '<a class="btn" href="/pass/' + U.esc(m.secret) + '?next=1">Not now, show me what’s next</a>', { head: appHead(m) });
+}
+function newsBox(m) {
+  return m.news && Date.now() - new Date(m.news_at).getTime() < 14 * 864e5
+    ? '<div class="section news"><p class="label strong">LATEST NEWS · ' + U.esc(WHEN.format(new Date(m.news_at)).toUpperCase()) + "</p><p>" + U.esc(m.news) + "</p></div>" : "";
+}
+function cardPreview(m, v, tier) {
+  const white = m.card_colour === "white";
+  return '<div class="card-preview' + (white ? "" : " red") + '"><div class="head"><span class="brand"><img src="/assets/passport/logo' + (white ? "" : "-cream") + '@2x.png" alt="">CLOCKED OUT</span>' +
+    '<span class="label">' + (tier === "inner" ? "★ INNER CIRCLE" : "MEMBER") + " · PAGE " + v.page + '</span></div><img class="strip" src="/api/photo?c=' + U.esc(m.code) + '&strip=2" alt="Your stamp page: your photo in the Clocked Out ring and this page’s stamps"></div>';
 }
 function chatBox(m, c) {
   return '<div class="chat-box"><div class="row-between"><h4>THE GROUP CHAT</h4>' + (c.fresh ? '<span class="new">' + c.fresh + " NEW</span>" : "") + "</div>" +
@@ -303,6 +354,16 @@ module.exports = async (req, res) => {
 
     if (req.method === "POST") {
       const f = typeof req.body === "object" && req.body ? req.body : await readForm(req);
+      if (f.do === "app.on") {
+        // They opened it from the Home Screen: the card's back stops telling them how to.
+        // Only on the members' own site, so trying it on the test copy changes nothing.
+        if (!m.app_on_at && U.origin(req) === U.cardOrigin()) {
+          await q("update members set app_on_at = now() where id = $1", [m.id]);
+          await touchPass(m.id);
+          await pushMember(m.id).catch(() => null);
+        }
+        return U.json(res, 200, { ok: true });
+      }
       const back = (qs, anchor) => { res.statusCode = 303; res.setHeader("Location", "/pass/" + m.secret + "?" + (req.query.next ? "next=1&" : "") + qs + (anchor ? "#" + anchor : "")); return res.end(); };
       if (f.do === "photo") {
         const r = await P.submit(m.id, f.photo);
@@ -393,13 +454,16 @@ module.exports = async (req, res) => {
 
     const msg = req.query.e ? '<p class="msg error" role="alert">' + U.esc(String(req.query.e).slice(0, 200)) + "</p>"
       : MSGS[req.query.m] || req.query.saved ? '<p class="msg" role="status">' + (MSGS[req.query.m] || MSGS.saved) + "</p>" : "";
+    if (req.query.app) return send(res, 200, installPage(m, phoneOf(req), String(req.headers["user-agent"] || "")));
     // Where the button on the card goes: what's next, and nothing else in the way.
     if (req.query.next) {
       const list = await comingUp(m, U.origin(req), true);
       return send(res, 200, page("What’s next · Clocked Out", topbar("WHAT’S NEXT") +
         '<h1 style="font-size:34px">' + (!list ? "NOTHING ON YET." : /name="going" value="1"/.test(list) ? "ARE YOU IN, " + U.esc(m.name.split(" ")[0]).toUpperCase() + "?" : "WHAT’S NEXT.") + "</h1>" + msg +
+        (req.query.m === "in" ? appBox(m) : "") +
         (list || "<p>We’ll send a note to your card when something’s coming up.</p>") +
-        '<a class="btn" href="/pass/' + U.esc(m.secret) + '">See your whole card page</a>', { head: appHead(m) }));
+        (req.query.m === "in" ? "" : appBox(m)) +
+        '<a class="btn not-app" href="/pass/' + U.esc(m.secret) + '">See your whole card page</a>' + tabs(m, "next"), { head: appHead(m) }));
     }
 
     const phone = phoneOf(req);
@@ -417,21 +481,27 @@ module.exports = async (req, res) => {
       '<div class="qr" role="img" aria-label="Your member QR code. Show it at the door to get your stamp.">' + qrSvg + "</div>" +
       (qrFirst
         ? "<p>Show this at the door and our host adds your stamp.</p>" +
-          '<p class="note"><b>Keep it handy:</b> in Chrome, tap ⋮ at the top right, then <b>Add to Home screen</b>. If you opened this inside WhatsApp, open it in Chrome first.</p>'
+          ""
         : '<p class="note">Show this at the door if your card isn’t in your phone’s wallet yet. It’s the same code as on your card.</p>') + "</div>";
+    // The app's second tab: the card and the code, and nothing else.
+    if (req.query.card) {
+      return send(res, 200, page("My card · Clocked Out", topbar("MY CARD") + cardPreview(m, v, tier) +
+        '<div class="section qr-box"><p class="label strong">' + U.esc(v.number) + '</p><div class="qr big" role="img" aria-label="Your member QR code. Show it at the door to get your stamp.">' + qrSvg + "</div>" +
+        "<p>Show this at the door and our host adds your stamp.</p></div>" + newsBox(m) +
+        '<a class="btn" href="/m/' + U.esc(U.memberRef(m)) + '">See all your stamps</a>' +
+        '<a class="btn" href="/pass/' + U.esc(m.secret) + '">Edit your card and what you share</a>' + tabs(m, "card"), { head: appHead(m) }));
+    }
     const html = topbar("YOUR PASSPORT") + msg +
       '<p class="tier-pill ' + tier + '">' + (tier === "inner" ? "★ INNER CIRCLE" : "MEMBER") + "</p>" +
       "<h1 style=\"font-size:34px\">HI " + first.toUpperCase() + ".</h1>" +
       "<p>This is your Clocked Out member passport. Show it at the door and our host adds your stamp.</p>" +
-      '<div class="card-preview' + (m.card_colour === "white" ? "" : " red") + '"><div class="head"><span class="brand"><img src="/assets/passport/logo' + (m.card_colour === "white" ? "" : "-cream") + '@2x.png" alt="">CLOCKED OUT</span>' +
-      '<span class="label">' + (tier === "inner" ? "★ INNER CIRCLE" : "MEMBER") + " · PAGE " + v.page + '</span></div><img class="strip" src="/api/photo?c=' + U.esc(m.code) + '&strip=2" alt="Your stamp page: your photo in the Clocked Out ring and this page’s stamps"></div>' +
+      cardPreview(m, v, tier) +
       walletButtons(m, phone, appleConfig().ready, google, testing) +
       (testing ? '<p class="note">Google Wallet is in testing: only you see that button.</p>' : "") +
-      (qrFirst ? qrBox : "") +
+      (qrFirst ? qrBox : "") + appBox(m) +
       '<a class="btn" href="/m/' + U.esc(U.memberRef(m)) + '">See your public page</a>' +
       (photoFirst ? photoBox(m, sent) : "") +
-      (m.news && Date.now() - new Date(m.news_at).getTime() < 14 * 864e5
-        ? '<div class="section news"><p class="label strong">LATEST NEWS · ' + U.esc(WHEN.format(new Date(m.news_at)).toUpperCase()) + "</p><p>" + U.esc(m.news) + "</p></div>" : "") +
+      newsBox(m) +
       await comingUp(m, U.origin(req)) +
       '<div class="section fact"><p class="label strong">NEJAIM’S WEIRD FACT ABOUT YOU</p>' +
       (m.weird_fact ? '<p class="marker">' + U.esc(m.weird_fact) + "</p>" : "<p>Nejaim hasn’t written yours yet. Give him time.</p>") +
@@ -452,8 +522,9 @@ module.exports = async (req, res) => {
       '<label class="check"><input type="checkbox" name="show_stamps"' + chk(m.show_stamps) + "> Show my stamp collection</label>" +
       '<button class="btn primary" type="submit">Save</button></form>' +
       '<p class="note">Keep this link to yourself: it’s how you edit your page. A keepsake for Clocked Out members, not a travel document or proof of identity.</p>' +
-      '<script src="/js/photo.js"></script>';
-    return send(res, 200, page("Your passport · Clocked Out", html));
+      (m.app_on_at ? '<p class="note not-app">New phone? <a href="/pass/' + U.esc(m.secret) + '?app=1">Put Clocked Out on its Home Screen</a></p>' : "") +
+      '<script src="/js/photo.js"></script>' + tabs(m, "card");
+    return send(res, 200, page("Your passport · Clocked Out", html, { head: appHead(m) }));
   } catch (e) {
     console.error("pass", e);
     if (e.code === "NOT_READY") return send(res, 503, page("Clocked Out", "<h1>Almost ready.</h1><p>Your Apple Wallet card is being set up. Try again soon.</p>"));

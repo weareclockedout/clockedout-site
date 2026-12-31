@@ -269,6 +269,8 @@ create table if not exists chat_removed (
   member_id integer not null references members(id) on delete cascade,
   primary key (event_id, member_id)
 );
+-- When the member first opened Clocked Out from their Home Screen.
+alter table members add column if not exists app_on_at timestamptz;
 -- Phones that turned on our own notifications.
 create table if not exists push_subs (
   id serial primary key,

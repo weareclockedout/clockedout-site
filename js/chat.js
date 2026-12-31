@@ -83,7 +83,11 @@
     else show("Want to know when someone writes?", true);
   }
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
-    if (iphone) show("To get notifications: tap Share in Safari, then Add to Home Screen. Open Clocked Out from there and come back to this chat.", false);
+    if (iphone) {
+      show("To know when someone writes, put Clocked Out on your Home Screen first.", true);
+      on.textContent = "Show me how";
+      on.addEventListener("click", function () { location.href = root.getAttribute("data-url").split("?")[0] + "?app=1"; });
+    }
     return;
   }
   var reg = null;

@@ -67,6 +67,8 @@ function setCookie(res, name, value, days) {
 // Straight to "are you in?" for a member. Written as ?next=1 so it still opens the
 // ordinary card page on a site that doesn't have the short page yet.
 function nextLink(origin, m) { return origin + "/pass/" + m.secret + "?next=1"; }
+// How to put Clocked Out on the Home Screen, for this member's phone.
+function appLink(origin, m) { return origin + "/pass/" + m.secret + "?app=1"; }
 function session(req, name) { return verify(cookies(req)[name]); }
 
 function hashPin(pin) {
@@ -154,6 +156,6 @@ function priceHtml(price) {
 module.exports = {
   priceHtml,
   rarity,
-  PER_PAGE, randomId, memberNo, memberRef, parseRef, sign, verify, cookies, setCookie, session, nextLink,
+  PER_PAGE, randomId, memberNo, memberRef, parseRef, sign, verify, cookies, setCookie, session, nextLink, appLink,
   hashPin, checkPin, syncKey, sameText, body, json, esc, origin, cardOrigin, cleanHandle, stampDate
 };
