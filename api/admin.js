@@ -13,6 +13,7 @@ const T = require("./_lib/trash");
 const B = require("./_lib/booking");
 const E = require("./_lib/eventinfo");
 const N = require("./_lib/notify");
+const News = require("./_lib/news");
 const P = require("./_lib/photos");
 const Chat = require("./_lib/chat");
 
@@ -241,7 +242,7 @@ module.exports = async (req, res) => {
         q("select m.id, m.number, m.code, m.secret, m.name, m.full_name, m.instagram, m.snapchat, m.tiktok, m.favourite, m.whatsapp, m.wants, m.weird_fact, m.card_sent_at, m.card_colour, m.gender, m.city, " +
           "(m.photo is not null) as has_photo, m.clocked_in, m.pass_updated_at, (select count(*)::int from stamps s where s.member_id = m.id) as stamps, " +
           "(select max(coalesce(s.last_at, s.stamped_at)) from stamps s where s.member_id = m.id) as last_stamp, " +
-          "(select count(*)::int from devices d where d.member_id = m.id) as phones, (m.google_saved is true) as android, (m.google_at is not null) as google_opened from members m order by m.number", []),
+          "(select count(*)::int from devices d where d.member_id = m.id) as phones, exists(select 1 from push_subs s where s.member_id = m.id) as push, (m.google_saved is true) as android, (m.google_at is not null) as google_opened from members m order by m.number", []),
         q("select e.*, (select count(*)::int from stamps s where s.event_id = e.id) as stamped, " +
           "(select extract(epoch from f.updated_at)::int from event_flyers f where f.event_id = e.id) as flyer_v, " +
           "(select count(*)::int from " + C.COMING + " x) as going, " +
@@ -611,13 +612,22 @@ module.exports = async (req, res) => {
       const groups = [];
       for (const k of keys) {
         const a = await N.audienceOf(k);
-        if (a) groups.push({ key: k, label: a.label, members: a.members.length, inWallet: a.members.filter((m) => m.phones).length,
-          people: a.members.map((m) => ({ c: C.citiesOf(m.city), w: m.phones > 0 })) });
+        if (a) groups.push({ key: k, label: a.label, members: a.members.length, inWallet: a.members.filter((m) => m.phones || m.push).length,
+          people: a.members.map((m) => ({ c: C.citiesOf(m.city), w: m.phones > 0 || m.push, d: m.push })) });
       }
-      return U.json(res, 200, { groups, auto: await N.autoSettings(), log: await q("select audience, text, members, in_wallet, phones, sent_at from news_log order by id desc limit 20", []) });
+      return U.json(res, 200, { groups, auto: await N.autoSettings(), events: evs.map((e) => ({ id: e.id, name: e.name })),
+        log: await q("select n.id, n.audience, n.text, n.members, n.in_wallet, n.phones, n.direct, n.sent_at, n.title, n.body, n.event_id, n.link_url, n.link_label, " +
+          "(select x.key from news_pictures x where x.news_id = n.id) as picture, (select count(*)::int from news_people p where p.news_id = n.id and p.opened_at is not null) as opened " +
+          "from news_log n where not n.hidden order by n.id desc limit 20", []) });
     }
     if (action === "news.send") {
-      const r = await N.sendNews(b.audience, b.text, b.cities, b.members);
+      const r = await N.sendNews(b.audience, b.text, b.cities, b.members, b.story);
+      return U.json(res, r.error ? 400 : 200, r);
+    }
+    // Changes the story's page, or takes it down. Neither notifies anyone.
+    if (action === "news.save" || action === "news.hide") {
+      const id = parseInt(b.id, 10) || 0;
+      const r = action === "news.save" ? await News.save(id, b.story || {}) : await N.takeDown(id);
       return U.json(res, r.error ? 400 : 200, r);
     }
     // Fills in where members are based, from the sign-up sheet. Never replaces a city already there.

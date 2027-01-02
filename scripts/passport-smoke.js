@@ -1082,7 +1082,7 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
     ok((await A({ action: "news.send", audience: "all", text: " " })).status === 400 && (await A({ action: "news.send", audience: "all", text: "x".repeat(161) })).status === 400 && (await A({ action: "news.send", audience: "coming:99999", text: "Hi" })).status === 400, "empty, too long or no group is refused");
     r = await A({ action: "news.send", audience: "coming:" + pinId, text: "Doors at  8." });
     const cnt = (await dbq2("select count(*)::int as n from members where news = 'Doors at 8.'", []))[0].n;
-    ok(r.status === 200 && JSON.parse(r.body).members === 1 && cnt === 1 && (await field(lamaB)).backFields[2].value === "Doors at 8.", "a message to people coming reaches only them");
+    ok(r.status === 200 && JSON.parse(r.body).members === 1 && cnt === 1 && (await field(lamaB)).backFields[0].value === "Doors at 8." && /\?news=latest$/.test((await field(lamaB)).backFields[1].value), "a message to people coming reaches only them");
     ok(/LATEST NEWS/.test(await G((await dbq2("select * from members where id = $1", [lamaB.id]))[0])), "it shows on their card page too");
     ok((await A({ action: "news.send", audience: "coming:" + pinId, text: "Doors at 8." })).status === 400, "the same message twice is refused: phones wouldn't show it");
     const inf = JSON.parse((await A({ action: "news.info" })).body);
@@ -1113,6 +1113,9 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
     const back = async () => require("../api/_lib/pass").passJson(await passportView(await lm()), { origin: "https://x", passTypeId: "p", teamId: "t" }).storeCard.backFields;
     const IOS = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1";
     let bf = await back();
+    ok(bf[0].key === "news" && bf[1].key === "news_link", "fresh news and its link come first on the back of the card");
+    await dbq2("update members set news_at = now() - interval '15 days' where id = $1", [lamaB.id]);
+    bf = await back();
     ok(bf[0].key === "app" && /\?app=1$/.test(bf[0].value) && !bf[0].changeMessage && bf[1].key === "rsvp", "the first link on the back says how to put it on the Home Screen, then Are you in");
     ok(/Open as Web App/.test(await view("&app=1", IOS)) && !/id="install"/.test(await view("&app=1", IOS)), "iPhone: the steps, no Install button that can't work");
     ok(/Copy my link/.test(await view("&app=1", IOS.replace(" Safari/604.1", " Instagram 350.0"))), "opened inside Instagram: sends them to Safari");
@@ -1167,6 +1170,54 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
     ok((await send([ms[0].id, 999999], "Gone")).status === 400 && await got("Gone") === "", "someone who no longer exists stops the send");
     ok(JSON.parse((await A({ action: "news.info" })).body).log.some((l) => l.text === "Your lighter is ready." && /^CO-\d{4} /.test(l.audience) && l.audience.includes(ms[1].name)), "the history says who got it");
     ok((await call(admin, "POST", "/api/admin", { body: { action: "news.send", audience: "members", members: [ms[0].id], text: "No" } })).status === 401, "only the founder can send");
+  }
+
+  // ---- News: the whole story behind a notification ----
+  {
+    const Push = require("../api/_lib/push"), { passJson } = require("../api/_lib/pass"), sent = [];
+    Push.setSender({ generateVAPIDKeys: () => require("web-push").generateVAPIDKeys(), sendNotification: async (s, body) => { sent.push({ to: s.endpoint, note: JSON.parse(body) }); } });
+    const J = async (b) => { const x = await A(b); return Object.assign(JSON.parse(x.body), { _s: x.status }); };
+    const ms = await dbq2("select * from members where number > 0 order by number limit 2", []), [a, b] = ms;
+    const see = async (m, n, more) => call(pass, "GET", "/pass/x?secret=" + m.secret + "&news=" + n + (more || ""));
+    const evId = (await dbq2("select id from events where name = 'Pin Night'", []))[0].id;
+    const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const sub = { endpoint: "https://web.push.apple.com/newsa", keys: { p256dh: "B".repeat(87), auth: "a".repeat(22) } };
+    ok((await call(pass, "POST", "/pass/x?secret=" + a.secret + "&push=1", { body: { do: "push.on", sub } })).status === 200, "notifications can be turned on from News, not just a chat");
+    const before = (await J({ action: "news.info" })).log.length;
+    for (const story of [{ title: "x".repeat(81) }, { body: "x".repeat(4001) }, { link_url: "javascript:alert(1)" }, { event_id: 99999 }, { picture: "data:text/html;base64,AAAA" }])
+      ok((await J({ action: "news.send", audience: "all", text: "Bad story", story }))._s === 400, "a story that can't work is refused: " + Object.keys(story)[0]);
+    ok((await J({ action: "news.info" })).log.length === before && !sent.length, "and nothing was sent");
+
+    r = await J({ action: "news.send", audience: "members", members: [a.id, b.id], text: "Something new on 16 Jan.", story: { title: "Meet the <b>stations</b>", body: "First part.\n\nSee https://example.com/a?x=1&y=2. Bye <script>", event_id: evId, picture: PNG } });
+    const id = r.id;
+    ok(r._s === 200 && r.direct === 1 && sent.length === 1 && sent[0].note.url === "/pass/" + a.secret + "?news=" + id && sent[0].note.body === "Something new on 16 Jan.", "a tap on our notification opens the story, on their own link");
+    const back = async (m) => passJson(await passportView((await dbq2("select * from members where id = $1", [m.id]))[0]), { origin: "https://x", passTypeId: "p", teamId: "t" }).storeCard.backFields.find((f) => f.key === "news");
+    ok((await back(a)).value === "Something new on 16 Jan." && !(await back(a)).changeMessage && (await back(b)).changeMessage === "%@", "nobody gets it twice: the card stays quiet for whoever got ours, and notifies the rest");
+    ok(/foot-tabs/.test(await G(b)) && /class="dot" aria-label="\d+ unread"/.test(await G(b)) && new RegExp("\\?news=" + id + '"').test(await G(b)), "their page shows it as unread");
+    const nx = (await call(pass, "GET", "/pass/x?secret=" + b.secret + "&next=1")).body;
+    ok(nx.indexOf("LATEST NEWS") > 0 && nx.indexOf("LATEST NEWS") < nx.indexOf("<h1"), "unread news is first on What's next");
+    let st = (await see(b, "latest")).body;
+    ok(/<h1>Meet the &lt;b&gt;stations/.test(st) && /<p>First part\.<\/p>/.test(st) && /href="https:\/\/example\.com\/a\?x=1&amp;y=2"/.test(st) && !/<script>/.test(st) && new RegExp("ev=" + evId + "#ev" + evId).test(st), "the card's link opens the newest story, with its event's button, safely");
+    const pic = /\/api\/photo\?news=(\d+)&amp;v=(\w+)/.exec(st);
+    ok((await call(photo, "GET", "/api/photo?news=" + pic[1] + "&v=" + pic[2])).status === 200 && (await call(photo, "GET", "/api/photo?news=" + pic[1])).status === 404, "its picture shows only with its key");
+    await see(b, id);
+    let log = (await J({ action: "news.info" })).log.find((x) => x.id === id);
+    ok(log.opened === 1 && log.members === 2 && log.direct === 1, "the dashboard counts who opened it, once each");
+    const other = (await dbq2("select * from members where id <> $1 and id <> $2 limit 1", [a.id, b.id]))[0];
+    ok(other && !/stations/.test((await see(other, id)).body) && /isn’t up any more/.test((await see(other, id)).body) && !/stations/.test((await see(other, "all")).body), "someone it wasn't sent to can't open it");
+
+    ok((await J({ action: "news.save", id, story: { title: "Fixed", body: "New words", link_url: "https://example.com/go", link_label: "Go", picture: "remove" } }))._s === 200 && sent.length === 1, "a story can be fixed without notifying anyone");
+    st = (await see(a, id)).body;
+    ok(/<h1>Fixed</.test(st) && /New words/.test(st) && />Go<\/a>/.test(st) && !/api\/photo\?news/.test(st), "and the page shows the fix");
+    await J({ action: "news.send", audience: "all", text: "For everyone." });
+    const nid = JSON.parse((await A({ action: "member.create", name: "Late L.", number: 880 })).body);
+    const late = (await dbq2("select * from members order by id desc limit 1", []))[0];
+    ok(nid && /For everyone\./.test((await see(late, "all")).body) && !/Fixed/.test((await see(late, "all")).body) && !/class="dot"/.test(await G(late)), "someone who joins later can read what went to everyone, and nothing else");
+    await dbq2("delete from members where id = $1", [late.id]);
+    const e2 = (await J({ action: "news.info" })).log[0];
+    ok(e2.text === "For everyone." && (await J({ action: "news.hide", id: e2.id }))._s === 200 && !/For everyone/.test((await see(a, "all")).body) && !/For everyone/.test(await G(a)) && !(await back(b)).changeMessage && sent.length === 2, "taking one down removes it everywhere, quietly");
+    for (const x of ["news.save", "news.hide"]) ok((await call(admin, "POST", "/api/admin", { body: { action: x, id } })).status === 401, "only the founder can use " + x);
+    await dbq2("delete from push_subs", []); await dbq2("update members set news = null, news_at = null, news_quiet = null", []);
   }
 
   // ---- photos members send ----
@@ -1282,7 +1333,7 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
       ok(JSON.parse((await A({ action: "overview" })).body).members.find((m) => m.id === droid.id).android === true, "and shows it");
       await A({ action: "news.send", audience: "all", text: "Doors at 7." });
       let msgs = store.get(oid).messages;
-      ok(msgs.length === 1 && msgs[0].body === "Doors at 7." && msgs[0].messageType === "TEXT_AND_NOTIFY" && row("news") === "Doors at 7.", "a dashboard message notifies the Android phone");
+      ok(msgs.length === 1 && /^Doors at 7\.\n<a href="https:[^"]+\?news=latest">Read more<\/a>$/.test(msgs[0].body) && msgs[0].messageType === "TEXT_AND_NOTIFY" && row("news") === "Doors at 7.", "a dashboard message notifies the Android phone");
       await call(pass, "POST", "/pass/x?secret=" + droid.secret, { body: { do: "colour", colour: "white" } });
       ok(store.get(oid).hexBackgroundColor === "#FBF9F4" && store.get(oid).messages.length === 1, "a colour change updates quietly");
       quota = true;

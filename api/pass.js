@@ -15,6 +15,7 @@ const E = require("./_lib/eventinfo");
 const P = require("./_lib/photos");
 const Chat = require("./_lib/chat");
 const Push = require("./_lib/push");
+const News = require("./_lib/news");
 
 const WHEN = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", weekday: "short", day: "numeric", month: "short" });
 const TIME = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", hour: "numeric", minute: "2-digit", hour12: true });
@@ -123,11 +124,12 @@ function manifest(res, m) {
   return res.end(JSON.stringify({ name: "Clocked Out", short_name: "Clocked Out", id: "/pass/" + m.secret, start_url: "/pass/" + m.secret + "?next=1", scope: "/pass/" + m.secret,
     display: "standalone", background_color: "#F1EBDF", theme_color: "#F1EBDF", icons: [icon("apple-touch-icon.png", "180x180"), icon("icon-512.png", "512x512")] }));
 }
-// The two tabs at the bottom. Only seen in the Home Screen app, which has no back button.
-function tabs(m, on) {
-  const t = (k, qs, name, path) => '<a href="/pass/' + U.esc(m.secret) + qs + '"' + (on === k ? ' aria-current="page"' : "") + '><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + "</svg>" + name + "</a>";
-  return '<nav class="tabs" aria-label="Clocked Out">' +
+// The three tabs at the bottom of every member page, so nobody has to find their way back.
+function tabs(m, on, unread) {
+  const t = (k, qs, name, path) => '<a href="/pass/' + U.esc(m.secret) + qs + '"' + (on === k ? ' aria-current="page"' : "") + '><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + "</svg>" + name + (k === "news" && unread ? '<b class="dot" aria-label="' + unread + ' unread">' + unread + "</b>" : "") + "</a>";
+  return '<nav class="foot-tabs" aria-label="Clocked Out">' +
     t("next", "?next=1", "What’s next", '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 2.5V6M16 2.5V6"/>') +
+    t("news", "?news=all", "News", '<path d="M4 5h12.5v14.5H6A2 2 0 0 1 4 17.500zM16.500 9.500H20V17.500a2 2 0 0 1-3.500 1.300M7.200 9h6M7.200 12.500h6M7.200 16h4"/>') +
     t("card", "?card=1", "My card", '<rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><path d="M13.5 13.5h3v3M20.5 13.5v3M13.5 20.5h3M20.5 20.5h-.01"/>') + "</nav>";
 }
 // An iPhone in Safari: the only place the video's steps match what's on their screen.
@@ -181,10 +183,15 @@ function installPage(m, phone, ua) {
     '<p class="note">It’s your personal page, so it works on your phone only. Your Wallet card stays the one to show off, and the one we scan at the door.</p>' +
     '<a class="btn" href="/pass/' + U.esc(m.secret) + '?next=1">Not now, show me what’s next</a>', { head: appHead(m) });
 }
-function newsBox(m) {
-  return m.news && Date.now() - new Date(m.news_at).getTime() < 14 * 864e5
-    ? '<div class="section news"><p class="label strong">LATEST NEWS · ' + U.esc(WHEN.format(new Date(m.news_at)).toUpperCase()) + "</p><p>" + U.esc(m.news) + "</p></div>" : "";
+// Turn on our own notifications: a tap on those opens the story, not the card. On an iPhone
+// that needs the Home Screen app first, which install explains (leave it out where the page
+// already says so).
+async function pushBox(m, ask, install, cls) {
+  return '<div class="' + (cls || "push-box") + '" id="pushBox" data-url="/pass/' + U.esc(m.secret) + '" data-key="' + U.esc((await Push.pushKeys()).publicKey) + '" data-ask="' + U.esc(ask) + '"' +
+    (install ? ' data-install="' + U.esc(install) + '"' : "") + ' hidden><p id="pushText"></p><button class="btn small" id="pushOn" type="button" hidden>Turn on</button></div>';
 }
+const PUSH_OFF = '<button class="link" id="pushOff" type="button" hidden>Turn off notifications</button>';
+const PUSH_NEWS = "Get news as a notification that opens the story with one tap.";
 function cardPreview(m, v, tier) {
   const white = m.card_colour === "white";
   return '<div class="card-preview' + (white ? "" : " red") + '"><div class="head"><span class="brand"><img src="/assets/passport/logo' + (white ? "" : "-cream") + '@2x.png" alt="">CLOCKED OUT</span>' +
@@ -202,13 +209,13 @@ async function chatPage(m, e) {
     '<header class="chat-head"><a href="/pass/' + U.esc(m.secret) + '?next=1" aria-label="Back to the event"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>' +
     "<div><h1>" + U.esc(e.name.toUpperCase()) + '</h1><p id="chatPeople"></p></div></header>' +
     '<div class="chat-pin" id="chatPin" hidden><b>Pinned:</b> <span id="chatPinText"></span></div>' +
-    '<div class="chat-push" id="pushBox" hidden><p id="pushText"></p><button class="btn small" id="pushOn" type="button" hidden>Turn on</button></div>' +
+    await pushBox(m, "Want to know when someone writes?", "To know when someone writes, put Clocked Out on your Home Screen first.", "chat-push") +
     '<div class="chat-list" id="chatList" role="log" aria-live="polite" aria-label="Messages" tabindex="0"><noscript><p>Turn on JavaScript to use the chat.</p></noscript></div>' +
     '<div class="chat-say" id="chatSay"><div class="chat-quick">' + btn("way", "On my way") + btn("late", "Running late") + btn("here", "I’m here") + "</div>" +
     '<form id="chatForm"><label class="sr-only" for="chatText">Message</label><input class="input" id="chatText" maxlength="300" placeholder="Message the group" autocomplete="off" enterkeyhint="send"><button class="btn primary" id="chatSend" type="submit">Send</button></form>' +
     '<p class="msg error" id="chatError" role="alert" hidden></p>' +
-    '<p class="note">Faisal can see this chat too. It’s deleted on ' + U.esc(Chat.goneText(e)) + '. <button class="link" id="pushOff" type="button" hidden>Turn off notifications</button></p></div>' +
-    '<div id="chat" hidden data-url="/pass/' + U.esc(m.secret) + "?chat=" + e.id + '&amp;json=1" data-key="' + U.esc((await Push.pushKeys()).publicKey) + '"></div><script src="/js/chat.js"></script>',
+    '<p class="note">Faisal can see this chat too. It’s deleted on ' + U.esc(Chat.goneText(e)) + '. ' + PUSH_OFF + "</p></div>" +
+    '<div id="chat" hidden data-url="/pass/' + U.esc(m.secret) + "?chat=" + e.id + '&amp;json=1"></div><script src="/js/chat.js"></script><script src="/js/push.js"></script>',
     { main: "chat", head: appHead(m) });
 }
 
@@ -383,6 +390,13 @@ module.exports = async (req, res) => {
       return send(res, 200, await chatPage(m, e));
     }
 
+    // Notifications on or off for this phone.
+    if (req.query.push && req.method === "POST") {
+      const f = await U.body(req);
+      const r = f.do === "push.on" ? await Push.subscribe(m.id, f.sub || {}) : f.do === "push.off" ? await Push.unsubscribe(m.id, f.endpoint) : { error: "Unknown action" };
+      return U.json(res, r.error ? 400 : 200, r);
+    }
+
     if (req.method === "POST") {
       const f = typeof req.body === "object" && req.body ? req.body : await readForm(req);
       if (f.do === "app.on") {
@@ -493,15 +507,27 @@ module.exports = async (req, res) => {
       : MSGS[req.query.m] || req.query.saved ? '<p class="msg" role="status">' + (MSGS[req.query.m] || MSGS.saved) + "</p>" : "";
     const open = { ev: parseInt(req.query.ev, 10) || 0, fold: String(req.query.fold || "") };
     if (req.query.app) return send(res, 200, installPage(m, phoneOf(req), String(req.headers["user-agent"] || "")));
-    // Where the button on the card goes: what's next, and nothing else in the way.
+    if (req.query.news) {
+      const all = req.query.news === "all";
+      const n = all ? null : req.query.news === "latest" ? await News.latest(m) : await News.get(m, req.query.news);
+      if (n) await News.opened(m, n.id);
+      return send(res, 200, page((n ? n.title || n.text : "News") + " · Clocked Out", topbar("NEWS") +
+        (n || all || req.query.news === "latest" ? "" : '<p class="msg" role="status">That story isn’t up any more.</p>') +
+        (n ? await News.story(m, n) : await News.listing(m)) +
+        await pushBox(m, PUSH_NEWS, "Want news that opens with one tap? Put Clocked Out on your Home Screen first.") +
+        '<p class="note">' + PUSH_OFF + "</p>" + tabs(m, "news", await News.unread(m)) + '<script src="/js/push.js"></script>', { head: appHead(m) }));
+    }
+    const news = await News.latest(m), unread = await News.unread(m), newsBox = News.box(m, news);
+    const newsTop = news && news.fresh ? newsBox : "", newsLow = newsTop ? "" : newsBox; // unread comes first
+    // Where the button on the card goes: what's next, and unread news above it.
     if (req.query.next) {
       const list = await comingUp(m, U.origin(req), true, open);
-      return send(res, 200, page("What’s next · Clocked Out", topbar("WHAT’S NEXT") +
+      return send(res, 200, page("What’s next · Clocked Out", topbar("WHAT’S NEXT") + (msg ? "" : newsTop) +
         '<h1 style="font-size:34px">' + (!list ? "NOTHING ON YET." : /name="going" value="1"/.test(list) ? "ARE YOU IN, " + U.esc(m.name.split(" ")[0]).toUpperCase() + "?" : "WHAT’S NEXT.") + "</h1>" + msg +
         (req.query.m === "in" ? appBox(m, req) : "") +
         (list || "<p>We’ll send a note to your card when something’s coming up.</p>") +
-        (req.query.m === "in" ? "" : appBox(m, req)) +
-        '<a class="btn not-app" href="/pass/' + U.esc(m.secret) + '">See your whole card page</a>' + tabs(m, "next"), { head: appHead(m) }));
+        (msg ? newsBox : newsLow) + (req.query.m === "in" ? "" : appBox(m, req)) + await pushBox(m, PUSH_NEWS) +
+        '<a class="btn not-app" href="/pass/' + U.esc(m.secret) + '">See your whole card page</a>' + tabs(m, "next", unread) + '<script src="/js/push.js"></script>', { head: appHead(m) }));
     }
 
     const phone = phoneOf(req);
@@ -525,11 +551,11 @@ module.exports = async (req, res) => {
     if (req.query.card) {
       return send(res, 200, page("My card · Clocked Out", topbar("MY CARD") + cardPreview(m, v, tier) +
         '<div class="section qr-box"><p class="label strong">' + U.esc(v.number) + '</p><div class="qr big" role="img" aria-label="Your member QR code. Show it at the door to get your stamp.">' + qrSvg + "</div>" +
-        "<p>Show this at the door and our host adds your stamp.</p></div>" + newsBox(m) +
+        "<p>Show this at the door and our host adds your stamp.</p></div>" + newsBox +
         '<a class="btn" href="/m/' + U.esc(U.memberRef(m)) + '">See all your stamps</a>' +
-        '<a class="btn" href="/pass/' + U.esc(m.secret) + '">Edit your card and what you share</a>' + tabs(m, "card"), { head: appHead(m) }));
+        '<a class="btn" href="/pass/' + U.esc(m.secret) + '">Edit your card and what you share</a>' + tabs(m, "card", unread), { head: appHead(m) }));
     }
-    const html = topbar("YOUR PASSPORT") + msg +
+    const html = topbar("YOUR PASSPORT") + msg + newsTop +
       '<p class="tier-pill ' + tier + '">' + (tier === "inner" ? "★ INNER CIRCLE" : "MEMBER") + "</p>" +
       "<h1 style=\"font-size:34px\">HI " + first.toUpperCase() + ".</h1>" +
       "<p>This is your Clocked Out member passport. Show it at the door and our host adds your stamp.</p>" +
@@ -539,7 +565,7 @@ module.exports = async (req, res) => {
       (qrFirst ? qrBox : "") + appBox(m, req) +
       '<a class="btn" href="/m/' + U.esc(U.memberRef(m)) + '">See your public page</a>' +
       (photoFirst ? photoBox(m, sent) : "") +
-      newsBox(m) +
+      newsLow +
       await comingUp(m, U.origin(req), false, open) +
       '<div class="section fact"><p class="label strong">NEJAIM’S WEIRD FACT ABOUT YOU</p>' +
       (m.weird_fact ? '<p class="marker">' + U.esc(m.weird_fact) + "</p>" : "<p>Nejaim hasn’t written yours yet. Give him time.</p>") +
@@ -561,7 +587,7 @@ module.exports = async (req, res) => {
       '<button class="btn primary" type="submit">Save</button></form>' +
       '<p class="note">Keep this link to yourself: it’s how you edit your page. A keepsake for Clocked Out members, not a travel document or proof of identity.</p>' +
       (m.app_on_at ? '<p class="note not-app">New phone? <a href="/pass/' + U.esc(m.secret) + '?app=1">Put Clocked Out on its Home Screen</a></p>' : "") +
-      '<script src="/js/photo.js"></script>' + tabs(m, "card");
+      '<script src="/js/photo.js"></script>' + tabs(m, "card", unread);
     return send(res, 200, page("Your passport · Clocked Out", html, { head: appHead(m) }));
   } catch (e) {
     console.error("pass", e);

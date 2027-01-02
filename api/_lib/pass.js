@@ -3,7 +3,8 @@
 const fs = require("fs");
 const path = require("path");
 const { renderStrip } = require("./strip");
-const { memberRef, nextLink, appLink } = require("./util");
+const { memberRef, nextLink, appLink, newsLink } = require("./util");
+const FRESH_DAYS = 14; // the same two weeks as News
 
 const ROOT = path.join(process.cwd(), "assets", "passport");
 
@@ -39,6 +40,14 @@ function passJson(view, opts) {
   const m = view.member;
   const ref = memberRef(m);
   const auto = opts.auto || { stamps: true, facts: true };
+  // What the founder sends from the dashboard's Notify tab, and the way to the whole story.
+  // Always on the card, so the first message is a change the phone notices. Quiet when
+  // they already got our own notification. For two weeks it's first on the back: a tap on
+  // Apple's notification can only open the card, so the story has to be easy to find there.
+  const newsFirst = Boolean(m.news) && Date.now() - new Date(m.news_at || 0).getTime() < FRESH_DAYS * 864e5;
+  const news = [{ key: "news", label: "LATEST NEWS", value: m.news || "Nothing new yet.", changeMessage: m.news_quiet ? undefined : "%@" }]
+    .concat(m.news ? [{ key: "news_link", label: "READ MORE", value: newsLink(opts.origin, m),
+      attributedValue: "<a href='" + newsLink(opts.origin, m) + "'>Open the whole story</a>" }] : []);
   const pageField = { key: "page", label: "PAGE " + view.page, value: view.onPage.length + " / 8", textAlignment: "PKTextAlignmentRight" };
   return {
     formatVersion: 1,
@@ -69,6 +78,7 @@ function passJson(view, opts) {
         { key: "next", label: "NEXT", value: view.next ? view.next.name : "See you soon", textAlignment: "PKTextAlignmentRight" }
       ],
       backFields: [
+        ...(newsFirst ? news : []),
         // Until they've opened the Home Screen app once, how to get it comes first. After
         // that this line goes away by itself, quietly.
         ...(m.app_on_at ? [] : [{ key: "app", label: "KEEP CLOCKED OUT ON YOUR HOME SCREEN", value: appLink(opts.origin, m),
@@ -76,9 +86,7 @@ function passJson(view, opts) {
         // For iPhones without the button. Changes quietly.
         { key: "rsvp", label: "ARE YOU IN?", value: nextLink(opts.origin, m),
           attributedValue: "<a href='" + nextLink(opts.origin, m) + "'>See what’s next and say if you’re coming</a>" },
-        // What the founder sends from the dashboard's Notify tab. Always on the
-        // card, so the first message is a change the phone notices.
-        { key: "news", label: "LATEST NEWS", value: m.news || "Nothing new yet.", changeMessage: "%@" },
+        ...(newsFirst ? [] : news),
         // Always on the card (with a stand-in until it's written), so adding or
         // changing the fact is a change iOS notices and announces.
         { key: "weird_fact", label: "NEJAIM’S WEIRD FACT", value: m.weird_fact || "Coming soon. Nejaim is still thinking about you.",

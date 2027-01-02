@@ -169,6 +169,38 @@ create table if not exists news_log (
   phones integer not null,
   sent_at timestamptz not null default now()
 );
+-- The News section: the whole story behind a notification. Everything here is optional.
+alter table news_log add column if not exists title text;
+alter table news_log add column if not exists body text;
+alter table news_log add column if not exists event_id integer references events(id) on delete set null;
+alter table news_log add column if not exists link_url text;
+alter table news_log add column if not exists link_label text;
+-- everyone: sent to all members, so someone who joins later sees it too. hidden: taken down.
+alter table news_log add column if not exists everyone boolean not null default false;
+alter table news_log add column if not exists hidden boolean not null default false;
+-- How many got our own notification, where a tap opens the story.
+alter table news_log add column if not exists direct integer not null default 0;
+-- Who each one was sent to, and when they first opened it.
+create table if not exists news_people (
+  news_id integer not null references news_log(id) on delete cascade,
+  member_id integer not null references members(id) on delete cascade,
+  opened_at timestamptz,
+  primary key (news_id, member_id)
+);
+create index if not exists news_people_member on news_people (member_id);
+create table if not exists news_pictures (
+  news_id integer primary key references news_log(id) on delete cascade,
+  key text not null,
+  image text not null,
+  image_type text not null
+);
+-- They already got our own notification, so the card's news line changes quietly.
+alter table members add column if not exists news_quiet boolean;
+-- Messages from before the News section: whoever still has one on their card keeps it.
+insert into news_people (news_id, member_id)
+  select (select max(l.id) from news_log l where l.text = m.news), m.id from members m
+  where m.news is not null and exists (select 1 from news_log l where l.text = m.news) and not exists (select 1 from news_people p where p.member_id = m.id)
+  on conflict do nothing;
 -- The flyer is kept apart from events so listing events never loads the pictures.
 create table if not exists event_flyers (
   event_id integer primary key references events(id) on delete cascade,

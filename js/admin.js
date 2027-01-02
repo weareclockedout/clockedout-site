@@ -492,9 +492,9 @@
   }
   $("guestClose").addEventListener("click", function () { var d = $("guestDialog"); if (d.close) d.close(); else d.removeAttribute("open"); });
   // ---- event flyer: shrunk here to 1080 px wide before it's sent ----
-  var flyers = { ev: null, es: null };
-  function showFlyer(k, src) { var i = $(k + "FlyerPrev"); if (src) i.src = src; else i.removeAttribute("src"); i.hidden = !src; if (k === "es") $("esFlyerDel").hidden = !src; }
-  ["ev", "es"].forEach(function (k) {
+  var flyers = { ev: null, es: null, nw: null }; // nw: the picture of a news story
+  function showFlyer(k, src) { var i = $(k + "FlyerPrev"); if (src) i.src = src; else i.removeAttribute("src"); i.hidden = !src; if ($(k + "FlyerDel")) $(k + "FlyerDel").hidden = !src; }
+  ["ev", "es", "nw"].forEach(function (k) {
     $(k + "Flyer").addEventListener("change", function () {
       var f = $(k + "Flyer").files[0]; if (!f) return;
       var reader = new FileReader();
@@ -514,7 +514,7 @@
       reader.readAsDataURL(f);
     });
   });
-  $("esFlyerDel").addEventListener("click", function () { flyers.es = "remove"; $("esFlyer").value = ""; showFlyer("es", ""); });
+  ["es", "nw"].forEach(function (k) { $(k + "FlyerDel").addEventListener("click", function () { flyers[k] = "remove"; $(k + "Flyer").value = ""; showFlyer(k, ""); }); });
   var esWhen = "", esWas = {};
   function openEvSettings(e) {
     esWas = e; flyers.es = null; $("esFlyer").value = ""; showFlyer("es", e.flyer_v ? "/api/photo?flyer=" + e.id + "&v=" + e.flyer_v : "");
@@ -546,7 +546,7 @@
       if (body.flyer && body.flyer !== "remove") bits.push("there's a new flyer");
       closeEvSettings(); flash("Event settings saved. Members haven't been notified."); load();
       if (bits.length && confirm("Saved. Members haven't been notified.\n\nWrite them a notification about this change? You can edit it before it's sent.")) {
-        draftNews(was.going ? "coming:" + was.id : body.audience === "picked" || body.cities.length ? "invited:" + was.id : "all", was.name + ": " + bits.join(", ") + ". Open your card page for the details.");
+        draftNews(was.going ? "coming:" + was.id : body.audience === "picked" || body.cities.length ? "invited:" + was.id : "all", was.name + ": " + bits.join(", ") + ".", was.id);
       }
     });
   });
@@ -576,7 +576,7 @@
           e.picked_only && new Date(e.ends_at).getTime() > Date.now() - 2 * 864e5 ? el("button", { class: "mini-btn", type: "button", text: "Chat", on: { click: function () { openChat(e); } } }) : null,
           el("button", { class: "mini-btn", type: "button", text: "Who’s coming", on: { click: function () { openGuests(e); } } }),
           el("button", { class: "mini-btn", type: "button", text: "Settings", on: { click: function () { openEvSettings(e); } } }),
-          new Date(e.ends_at) > new Date() ? el("button", { class: "mini-btn", type: "button", text: "Notify", on: { click: function () { draftNews(newsFor(e), e.name + ": " + (e.rsvp_open && !e.going ? "are you in? Open your card and tap the button under it." : "")); } } }) : null,
+          new Date(e.ends_at) > new Date() ? el("button", { class: "mini-btn", type: "button", text: "Notify", on: { click: function () { draftNews(newsFor(e), e.name + ": " + (e.rsvp_open && !e.going ? "are you in?" : ""), e.id); } } }) : null,
           el("button", { class: "mini-btn", type: "button", text: "Change stamp", on: { click: function () { openSwap(e); } } }),
           e.stamped ? null : el("button", { class: "mini-btn", type: "button", text: "Delete", on: { click: function () {
             if (!confirm("Delete " + e.name + "?")) return;
@@ -1285,7 +1285,7 @@
       $("eventForm").reset(); flyers.ev = null; showFlyer("ev", ""); $("evStart").value = "19:00"; $("evEnd").value = "22:00"; $("evRsvp").checked = true; pick(firstStamp());
       var limited = sent.audience === "picked" || sent.cities.length;
       setWho("ev"); flash("Event added. Nobody has been notified."); load();
-      if (limited && confirm("Event added. Only the people it's for can see it, and nobody has been notified.\n\nWrite them a notification now? You can edit it before it's sent.")) draftNews("invited:" + r.id, nm + ": you're invited. Open your card and tap the button under it to say you're in.");
+      if (limited && confirm("Event added. Only the people it's for can see it, and nobody has been notified.\n\nWrite them a notification now? You can edit it before it's sent.")) draftNews("invited:" + r.id, nm + ": you're invited. Are you in?", r.id);
     });
   });
   function nextDay(d) { var t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); }
@@ -1550,6 +1550,7 @@
   });
 
   // ---- notify: messages to members' lock screens ----
+  var newsEdit = 0, newsBtn = ""; // newsEdit = the story being changed; newsBtn = the event its button opens
   var news = null, newsTo = "me", newsCities = [], newsPick = []; // no cities = every city; newsPick = member ids
   function loadNews() {
     return api("news.info").then(function (j) {
@@ -1559,16 +1560,53 @@
       j.groups.forEach(function (g) { s.appendChild(el("option", { value: g.key, text: g.label + " (" + g.members + ")" })); });
       s.insertBefore(el("option", { value: "members", text: "One member, or a few" }), s.children[1] || null);
       s.value = newsTo; if (!s.value) { newsTo = "me"; s.value = "me"; }
+      fillButtons();
       $("nStamps").checked = j.auto.stamps; $("nFacts").checked = j.auto.facts;
       var ul = $("nLog"); ul.innerHTML = "";
       j.log.forEach(function (n) {
-        ul.appendChild(el("li", {}, [el("div", {}, [el("b", { text: n.text }), el("small", { text: fmt.format(new Date(n.sent_at)) + " · " + n.audience + " · " + n.members + (n.members === 1 ? " member" : " members") + ", " + n.in_wallet + " with the card in Wallet" })])]));
+        ul.appendChild(el("li", {}, [el("div", {}, [el("b", { text: n.text }), el("small", { text: fmt.format(new Date(n.sent_at)) + " · " + n.audience + " · " + n.members + (n.members === 1 ? " member" : " members") + ", " + n.in_wallet + " with the card in Wallet" + (n.direct ? ", " + n.direct + " straight to the story" : "") }),
+          el("small", { text: "Opened by " + n.opened + " of " + n.members + (n.title || n.body ? "" : " · No story written yet") })]),
+          el("div", { class: "row-btns" }, [
+            el("button", { class: "mini-btn", type: "button", text: n.title || n.body ? "Edit story" : "Add the story", "aria-label": "Edit the story for: " + n.text, on: { click: function () { editStory(n); } } }),
+            el("button", { class: "mini-btn del", type: "button", text: "Take down", "aria-label": "Take down: " + n.text, on: { click: function () {
+              if (!confirm("Take this out of everyone's News, and off their cards? The notification they already got can't be taken back.\n\n" + n.text)) return;
+              api("news.hide", { id: n.id }).then(function (r) { flash(r.error || "Taken down.", !!r.error); if (newsEdit === n.id) endEdit(); loadNews(); });
+            } } })
+          ])]));
       });
       if (!j.log.length) ul.appendChild(el("li", { text: "Nothing sent yet." }));
       newsHints();
     });
   }
-  function onPhone(m) { return m.phones > 0 || !!m.android; }
+  function onPhone(m) { return m.phones > 0 || !!m.android || !!m.push; }
+  // The button at the end of the story: nothing, an event, or a link.
+  function fillButtons() {
+    var s = $("nBtn"); s.innerHTML = "";
+    s.appendChild(el("option", { value: "", text: "No button" }));
+    news.events.forEach(function (e) { s.appendChild(el("option", { value: String(e.id), text: "Open " + e.name })); });
+    s.appendChild(el("option", { value: "link", text: "Open a link" }));
+    s.value = newsBtn; if (s.selectedIndex < 0) s.value = newsBtn = "";
+    $("nLinkBox").hidden = s.value !== "link";
+  }
+  function storyForm(n) {
+    $("nTitle").value = n.title || ""; $("nBody").value = n.body || ""; $("nUrl").value = n.link_url || ""; $("nLabel").value = n.link_label || "";
+    newsBtn = n.event_id ? String(n.event_id) : n.link_url ? "link" : "";
+    flyers.nw = null; $("nwFlyer").value = ""; showFlyer("nw", n.picture ? "/api/photo?news=" + n.id + "&v=" + n.picture : "");
+    if (news) fillButtons();
+  }
+  function storyNow() {
+    var b = $("nBtn").value;
+    return { title: $("nTitle").value, body: $("nBody").value, event_id: b && b !== "link" ? b : null,
+      link_url: b === "link" ? $("nUrl").value : "", link_label: b === "link" ? $("nLabel").value : "", picture: flyers.nw };
+  }
+  function editMode(on) {
+    $("newsForm").classList.toggle("editing", on); $("nEditing").hidden = $("nCancel").hidden = !on;
+    $("nText").required = !on; $("nSend").textContent = on ? "Save story" : "Send notification";
+  }
+  function editStory(n) { newsEdit = n.id; storyForm(n); editMode(true); $("newsForm").scrollIntoView(); $("nTitle").focus(); }
+  function endEdit() { newsEdit = 0; storyForm({}); editMode(false); }
+  $("nCancel").addEventListener("click", endEdit);
+  $("nBtn").addEventListener("change", function () { newsBtn = $("nBtn").value; $("nLinkBox").hidden = newsBtn !== "link"; });
   function pickedMembers() { return ((data && data.members) || []).filter(function (m) { return newsPick.indexOf(m.id) >= 0; }); }
   function renderPick() {
     var on = $("nTo").value === "members", found = $("nFound"), chosen = $("nPicked");
@@ -1629,11 +1667,16 @@
   function newsHints() {
     renderCities(); renderPick();
     var g = newsReach(), t = $("nText").value;
-    $("nReach").textContent = g && g.key === "members" && !g.members ? "Search below and pick who gets it." : g ? g.inWallet + " of " + g.members + " will get it on their lock screen. " + (g.members - g.inWallet ? "The rest don't have the card in Wallet yet: they see it on their card page." : "") : "";
+    $("nReach").textContent = g && g.key === "members" && !g.members ? "Search below and pick who gets it." : g ? g.inWallet + " of " + g.members + " will get it on their lock screen. " + (g.members - g.inWallet ? "The rest don't have the card in Wallet yet: they see it in their News." : "") : "";
     $("nLeft").textContent = (160 - t.length) + " characters left";
     $("nPrev").textContent = t || "Your message shows here.";
   }
-  $("nTo").addEventListener("change", function () { newsTo = $("nTo").value; newsHints(); });
+  $("nTo").addEventListener("change", function () {
+    newsTo = $("nTo").value;
+    // A message about an event ends with that event's button, unless another was picked.
+    var ev = /:(\d+)$/.exec(newsTo); if (ev && !newsBtn) { newsBtn = ev[1]; fillButtons(); }
+    newsHints();
+  });
   $("nText").addEventListener("input", newsHints);
   $("nFind").addEventListener("input", renderPick);
   // Enter in the search picks the first match; it never sends.
@@ -1643,16 +1686,27 @@
   });
   $("newsForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
+    var story = storyNow();
+    if (story.link_url === "" && $("nBtn").value === "link") { flash("Paste the link for the button, or pick No button.", true); $("nUrl").focus(); return; }
+    if (newsEdit) {
+      $("nSend").disabled = true;
+      api("news.save", { id: newsEdit, story: story }).then(function (r) {
+        $("nSend").disabled = false;
+        if (r.error) return flash(r.error, true);
+        endEdit(); flash("Story saved. Nobody was notified."); loadNews();
+      }, function () { $("nSend").disabled = false; flash("Didn't save. Check your connection and try again.", true); });
+      return;
+    }
     var g = newsReach(); if (!g) return;
     if (g.key === "members" && !g.members) { flash("Pick at least one member.", true); $("nFind").focus(); return; }
-    if (g.key !== "me" && !confirm("Send this to: " + g.label + " (" + g.members + (g.members === 1 ? " member" : " members") + ")? It can't be taken back.\n\n" + $("nText").value)) return;
+    if (g.key !== "me" && !confirm("Send this to: " + g.label + " (" + g.members + (g.members === 1 ? " member" : " members") + ")? It can't be taken back." + (story.title.trim() || story.body.trim() ? "" : "\n\nYou haven't written a story, so the page they open only has this message.") + "\n\n" + $("nText").value)) return;
     $("nSend").disabled = true;
-    api("news.send", { audience: g.key, text: $("nText").value, cities: g.key === "me" || g.key === "members" ? [] : newsCities, members: g.key === "members" ? newsPick : [] }).then(function (r) {
+    api("news.send", { audience: g.key, text: $("nText").value, cities: g.key === "me" || g.key === "members" ? [] : newsCities, members: g.key === "members" ? newsPick : [], story: story }).then(function (r) {
       $("nSend").disabled = false;
       if (r.error) return flash(r.error, true);
       flash("Sent to " + r.members + (r.members === 1 ? " member" : " members") + ", " + r.phones + (r.phones === 1 ? " phone." : " phones."));
       if (g.key === "members") newsPick = []; // so the next message never goes to them by mistake
-      if (g.key !== "me") $("nText").value = ""; // a test stays, ready to send to everyone
+      if (g.key !== "me") { $("nText").value = ""; storyForm({}); } // a test stays, ready to send to everyone
       loadNews();
     }, function () { $("nSend").disabled = false; flash("Didn't send. Check your connection, then look under Already sent before trying again.", true); });
   });
@@ -1663,7 +1717,10 @@
   });
   // Opens Notify with a message ready to edit. Nothing is sent until Send.
   function notifyMember(m) { newsPick = [m.id]; $("nFind").value = ""; draftNews("members", ""); }
-  function draftNews(to, text) { newsTo = to; newsCities = []; $("nText").value = text.slice(0, 160); showTab("notify"); }
+  function draftNews(to, text, eventId) {
+    endEdit(); newsBtn = eventId ? String(eventId) : "";
+    newsTo = to; newsCities = []; $("nText").value = text.slice(0, 160); showTab("notify");
+  }
 
   // ---- stations & slots ----
   var hhmm = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", hour: "numeric", minute: "2-digit", hour12: true });
