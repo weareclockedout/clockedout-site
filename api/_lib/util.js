@@ -69,6 +69,8 @@ function setCookie(res, name, value, days) {
 function nextLink(origin, m) { return origin + "/pass/" + m.secret + "?next=1"; }
 // How to put Clocked Out on the Home Screen, for this member's phone.
 function appLink(origin, m) { return origin + "/pass/" + m.secret + "?app=1"; }
+// The newest story in News, for the links on the card.
+function newsLink(origin, m) { return origin + "/pass/" + m.secret + "?news=latest"; }
 function session(req, name) { return verify(cookies(req)[name]); }
 
 function hashPin(pin) {
@@ -156,6 +158,6 @@ function priceHtml(price) {
 module.exports = {
   priceHtml,
   rarity,
-  PER_PAGE, randomId, memberNo, memberRef, parseRef, sign, verify, cookies, setCookie, session, nextLink, appLink,
+  PER_PAGE, randomId, memberNo, memberRef, parseRef, sign, verify, cookies, setCookie, session, nextLink, appLink, newsLink,
   hashPin, checkPin, syncKey, sameText, body, json, esc, origin, cardOrigin, cleanHandle, stampDate
 };

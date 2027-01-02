@@ -230,14 +230,22 @@
 
     <section class="panel" id="notifyPanel" data-tab="notify" role="tabpanel" aria-labelledby="tab-notify">
       <h2>NOTIFY MEMBERS</h2>
-      <p class="hint">Shows on their lock screen if the card is in their Apple Wallet, and stays on the back of the card and on their card page. Nothing about an event is sent until you press Send.</p>
+      <p class="hint">Shows on their lock screen, and gets its own page in their News tab. For members who turned on our notifications, a tap opens that page. For the rest it comes from their Wallet card: a tap opens the card, and the story is first on the back. Nothing about an event is sent until you press Send.</p>
       <form id="newsForm">
-        <div class="field"><label for="nTo">WHO GETS IT</label><select class="input" id="nTo"></select><small class="hint" id="nReach"></small></div>
-        <div class="field" id="nPickBox" hidden><label for="nFind">FIND A MEMBER</label><input class="input" id="nFind" type="search" autocomplete="off" placeholder="Name or number"><ul class="list" id="nFound"></ul><ul class="list" id="nPicked" aria-label="Members you picked"></ul><small class="hint">Only they see it. It takes the place of the last message on their card. Keep it to things you'd be fine with other people seeing on their lock screen.</small></div>
-        <div class="field" id="nCityBox"><span class="pick-label" id="nCityL">WHICH CITY</span><div class="chips" id="nCities" role="group" aria-labelledby="nCityL"></div><small class="hint">Pick one or more. People who gave two cities count in both.</small></div>
-        <div class="field"><label for="nText">MESSAGE</label><textarea class="input" id="nText" rows="3" maxlength="160" required placeholder="The launch is now at 6:30pm. Location is on your card page."></textarea><small class="hint" id="nLeft"></small></div>
-        <div class="n-prev" aria-label="Preview of the notification"><img src="/assets/passport/icon@3x.png" alt=""><div><b>Clocked Out</b><span id="nPrev"></span></div></div>
-        <div class="actions"><button class="btn primary" type="submit" id="nSend">Send notification</button></div>
+        <p class="msg" id="nEditing" hidden>You’re changing a story that was already sent. Only its page changes: nobody is notified.</p>
+        <div class="field only-send"><label for="nTo">WHO GETS IT</label><select class="input" id="nTo"></select><small class="hint" id="nReach"></small></div>
+        <div class="field only-send" id="nPickBox" hidden><label for="nFind">FIND A MEMBER</label><input class="input" id="nFind" type="search" autocomplete="off" placeholder="Name or number"><ul class="list" id="nFound"></ul><ul class="list" id="nPicked" aria-label="Members you picked"></ul><small class="hint">Only they see it. It takes the place of the last message on their card. Keep it to things you'd be fine with other people seeing on their lock screen.</small></div>
+        <div class="field only-send" id="nCityBox"><span class="pick-label" id="nCityL">WHICH CITY</span><div class="chips" id="nCities" role="group" aria-labelledby="nCityL"></div><small class="hint">Pick one or more. People who gave two cities count in both.</small></div>
+        <div class="field only-send"><label for="nText">NOTIFICATION (WHAT THE LOCK SCREEN SAYS)</label><textarea class="input" id="nText" rows="3" maxlength="160" required placeholder="The launch is now at 6:30pm. Location is on your card page."></textarea><small class="hint" id="nLeft"></small></div>
+        <div class="n-prev only-send" aria-label="Preview of the notification"><img src="/assets/passport/icon@3x.png" alt=""><div><b>Clocked Out</b><span id="nPrev"></span></div></div>
+        <fieldset class="n-story"><legend>THE STORY (WHAT THEY READ WHEN THEY OPEN IT)</legend>
+          <div class="field"><label for="nTitle">HEADLINE</label><input class="input" id="nTitle" maxlength="80" autocomplete="off" placeholder="Say it in a few words"></div>
+          <div class="field"><label for="nBody">THE WHOLE STORY</label><textarea class="input" id="nBody" rows="7" maxlength="4000" placeholder="What, why, and what to do next."></textarea><small class="hint">Leave an empty line between paragraphs. Links that start with https:// can be tapped.</small></div>
+          <div class="field"><label for="nwFlyer">PICTURE (OPTIONAL)</label><input class="input" id="nwFlyer" type="file" accept="image/jpeg,image/png,image/webp"><img id="nwFlyerPrev" class="flyer-prev" alt="Picture preview" hidden><button class="mini-btn del" type="button" id="nwFlyerDel" hidden>Remove picture</button></div>
+          <div class="field"><label for="nBtn">BUTTON AT THE END</label><select class="input" id="nBtn"></select></div>
+          <div class="grid2" id="nLinkBox" hidden><div class="field"><label for="nUrl">LINK</label><input class="input" id="nUrl" type="url" autocomplete="off" placeholder="https://"></div><div class="field"><label for="nLabel">BUTTON SAYS</label><input class="input" id="nLabel" maxlength="30" autocomplete="off" placeholder="Open the link"></div></div>
+        </fieldset>
+        <div class="actions"><button class="btn primary" type="submit" id="nSend">Send notification</button><button class="btn" type="button" id="nCancel" hidden>Cancel</button></div>
       </form>
       <h3 class="sub">SENT AUTOMATICALLY</h3>
       <label class="check"><input type="checkbox" id="nStamps"> When a member gets a stamp</label>

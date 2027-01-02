@@ -1,5 +1,5 @@
-// The sidequest chat page: messages every few seconds while it's open, the quick buttons,
-// and turning on notifications.
+// The sidequest chat page: messages every few seconds while it's open, and the quick
+// buttons. Notifications are in push.js.
 (function () {
   "use strict";
   var root = document.getElementById("chat"); if (!root) return;
@@ -65,52 +65,5 @@
       ask({ do: "chat.status", text: b.getAttribute("data-status") }).then(function (j) { if (got(j)) say(""); }, function () { say("That didn’t send. Check your connection and try again."); })
         .then(function () { b.disabled = false; });
     });
-  });
-
-  // ---- notifications ----
-  var box = $("pushBox"), text = $("pushText"), on = $("pushOn"), off = $("pushOff");
-  var iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  function show(t, button) { box.hidden = false; text.textContent = t; on.hidden = !button; }
-  function bytes(k) {
-    var s = atob(k.replace(/-/g, "+").replace(/_/g, "/")), a = new Uint8Array(s.length);
-    for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
-    return a;
-  }
-  function state(sub) {
-    off.hidden = !sub;
-    if (sub) box.hidden = true;
-    else if (Notification.permission === "denied") show("Notifications are blocked for Clocked Out. You can allow them in your phone’s settings.", false);
-    else show("Want to know when someone writes?", true);
-  }
-  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
-    if (iphone) {
-      show("To know when someone writes, put Clocked Out on your Home Screen first.", true);
-      on.textContent = "Show me how";
-      on.addEventListener("click", function () { location.href = root.getAttribute("data-url").split("?")[0] + "?app=1"; });
-    }
-    return;
-  }
-  var reg = null;
-  navigator.serviceWorker.register("/sw.js", { scope: "/pass/" }).then(function () { return navigator.serviceWorker.ready; }).then(function (r) {
-    reg = r; return r.pushManager.getSubscription();
-  }).then(state).catch(function () { box.hidden = true; });
-  on.addEventListener("click", function () {
-    if (!reg) return;
-    on.disabled = true;
-    Notification.requestPermission().then(function (p) {
-      if (p !== "granted") { state(null); return; }
-      return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(root.getAttribute("data-key")) }).then(function (sub) {
-        return ask({ do: "push.on", sub: sub.toJSON() }).then(function (j) {
-          if (j.error) { return sub.unsubscribe().then(function () { show(j.error, true); }); }
-          state(sub);
-        });
-      });
-    }).catch(function () { show("That didn’t work. Try again in a minute.", true); }).then(function () { on.disabled = false; });
-  });
-  off.addEventListener("click", function () {
-    reg.pushManager.getSubscription().then(function (sub) {
-      if (!sub) return state(null);
-      return ask({ do: "push.off", endpoint: sub.endpoint }).then(function () { return sub.unsubscribe(); }).then(function () { state(null); });
-    }).catch(function () { say("That didn’t work. Try again in a minute."); });
   });
 })();

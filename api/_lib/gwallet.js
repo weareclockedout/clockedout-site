@@ -7,7 +7,7 @@
 "use strict";
 const crypto = require("crypto");
 const { q, one } = require("./db");
-const { memberRef, cardOrigin, nextLink } = require("./util");
+const { memberRef, cardOrigin, nextLink, newsLink } = require("./util");
 const C = require("./club");
 
 const API = "https://walletobjects.googleapis.com/walletobjects/v1/";
@@ -122,6 +122,7 @@ function objectJson(view, cfg) {
     appLinkData: { webAppLinkInfo: { appTarget: { targetUri: { uri: nextLink(site, m), description: "Say if you’re coming" } } },
       displayText: loc("What’s next: are you in?") },
     linksModuleData: { uris: [
+      ...(m.news ? [{ id: "news", uri: newsLink(site, m), description: "Read the latest news" }] : []),
       { id: "page", uri: site + "/m/" + memberRef(m), description: "See every stamp" },
       { id: "settings", uri: site + "/pass/" + m.secret, description: "Your card settings" }
     ] }
@@ -139,7 +140,8 @@ function messagesFor(was, now, view, auto) {
   const out = [];
   const l = view.latest;
   if (auto.stamps && l && now.stamp !== was.stamp && now.at > (was.at || 0)) out.push({ header: "New stamp", body: "You collected the " + l.name + " stamp." });
-  if (now.news && now.news !== was.news) out.push({ header: "Clocked Out", body: now.news });
+  // Google opens the message on a tap, so the way to the whole story is inside it.
+  if (now.news && now.news !== was.news && !view.member.news_quiet) out.push({ header: "Clocked Out", body: now.news + "\n<a href=\"" + newsLink(cardOrigin(), view.member) + "\">Read more</a>" });
   if (auto.facts && now.fact && now.fact !== was.fact) out.push({ header: "Nejaim’s weird fact", body: "Nejaim wrote something about you. Open your card." });
   return out;
 }

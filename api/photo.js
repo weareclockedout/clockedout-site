@@ -1,5 +1,6 @@
 // Member photos (/api/photo?c=CODE), card pictures (/api/photo?c=CODE&strip=2)
-// uploaded stamp pictures (/api/photo?art=ID) and event flyers (/api/photo?flyer=ID).
+// uploaded stamp pictures (/api/photo?art=ID), event flyers (/api/photo?flyer=ID)
+// and news pictures (/api/photo?news=ID&v=KEY).
 "use strict";
 const { memberByCode, passportView } = require("./_lib/passport");
 const { renderStrip } = require("./_lib/strip");
@@ -23,6 +24,14 @@ module.exports = async (req, res) => {
       res.setHeader("Content-Type", f.image_type);
       res.setHeader("Cache-Control", req.query.v ? "public, max-age=31536000, immutable" : "no-cache");
       return res.end(Buffer.from(f.image, "base64"));
+    }
+    if (req.query.news) {
+      // Only with its key: some news is for certain members.
+      const n = await one("select image, image_type from news_pictures where news_id = $1 and key = $2", [parseInt(req.query.news, 10) || 0, String(req.query.v || "")]);
+      if (!n) { res.statusCode = 404; return res.end(); }
+      res.setHeader("Content-Type", n.image_type);
+      res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      return res.end(Buffer.from(n.image, "base64"));
     }
     const m = await memberByCode(req.query.c);
     if (!m) { res.statusCode = 404; return res.end(); }

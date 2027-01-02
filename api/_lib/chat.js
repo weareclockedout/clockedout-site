@@ -131,7 +131,7 @@ async function hostDo(b) {
       const rest = who.filter((p) => !got.includes(p.id)).map((p) => p.id);
       let cards = 0;
       for (let i = 0; i < rest.length; i += 20) {
-        const r = await require("./notify").sendNews("members", (e.name + ": " + pin).slice(0, 160), [], rest.slice(i, i + 20));
+        const r = await require("./notify").sendNews("members", (e.name + ": " + pin).slice(0, 160), [], rest.slice(i, i + 20), { event_id: id });
         cards += r.inWallet || 0;
       }
       sent = { chat: got.length, cards, missed: who.length - got.length - cards };
