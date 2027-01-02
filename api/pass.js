@@ -130,9 +130,26 @@ function tabs(m, on) {
     t("next", "?next=1", "What’s next", '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 2.5V6M16 2.5V6"/>') +
     t("card", "?card=1", "My card", '<rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><path d="M13.5 13.5h3v3M20.5 13.5v3M13.5 20.5h3M20.5 20.5h-.01"/>') + "</nav>";
 }
+// An iPhone in Safari: the only place the video's steps match what's on their screen.
+// Instagram and other apps open links in their own little browser, which can't install.
+function iphoneBrowser(ua) {
+  if (!/Safari\//.test(ua) || /Instagram|FBAN|FBAV|Snapchat/i.test(ua)) return "inside";
+  return /CriOS|FxiOS|EdgiOS|GSA\//.test(ua) ? "other" : "safari";
+}
+// 18 seconds, from Share to the icon on the Home Screen. Nothing downloads until they tap.
+function appVideo() {
+  return '<video class="app-video" controls playsinline preload="none" width="720" height="1280" poster="/assets/app/home-screen-iphone.jpg" src="/assets/app/home-screen-iphone.mp4" ' +
+    'aria-label="Video: tap the three dots, then Share. Scroll to Add to Home Screen. Keep Open as Web App on, then tap Add."></video>';
+}
 // The nudge to install. Gone once they've opened the app, and never shown inside it.
-function appBox(m) {
+function appBox(m, req) {
   if (m.app_on_at) return "";
+  const ua = String(req.headers["user-agent"] || "");
+  // They're already on their page, so in Safari the video is all they need, right here.
+  if (phoneOf(req) === "iphone" && iphoneBrowser(ua) === "safari") {
+    return '<details class="app-box watch" id="appWatch"><summary><img src="' + U.cardOrigin() + '/assets/logo/apple-touch-icon.png" width="56" height="56" alt=""><span><b>KEEP IT ON YOUR HOME SCREEN</b><span class="see">Watch how · 18 seconds</span></span></summary>' +
+      appVideo() + '<a class="note" href="/pass/' + U.esc(m.secret) + '?app=1">Read the steps instead</a></details>';
+  }
   return '<div class="app-box"><img src="' + U.cardOrigin() + '/assets/logo/apple-touch-icon.png" width="56" height="56" alt=""><div><h2>KEEP IT ON YOUR HOME SCREEN</h2>' +
     '<p>Events, location and your QR code, one tap away.</p></div><a class="btn primary" href="/pass/' + U.esc(m.secret) + '?app=1">Put it on my Home Screen</a></div>';
 }
@@ -142,8 +159,7 @@ function installPage(m, phone, ua) {
   const step = (n, text, pic) => '<li><span class="n" aria-hidden="true">' + n + "</span><div><p>" + text + "</p>" + (pic ? '<div class="pic" aria-hidden="true">' + pic + "</div>" : "") + "</div></li>";
   const icon = '<img src="' + U.cardOrigin() + '/assets/logo/apple-touch-icon.png" width="44" height="44" alt="">';
   const copy = '<button class="btn" type="button" id="copyLink" hidden>Copy my link</button>';
-  // Instagram and other apps open links in their own little browser, which can't do this.
-  const inside = phone === "iphone" && (!/Safari\//.test(ua) || /Instagram|FBAN|FBAV|Snapchat/i.test(ua));
+  const inside = phone === "iphone" && iphoneBrowser(ua) === "inside";
   const chrome = /CriOS/.test(ua);
   let how;
   if (inside) how = '<p class="msg">You’ve opened this inside another app. Copy your link, open <b>Safari</b> and paste it there.</p><button class="btn primary" type="button" id="copyLink">Copy my link</button>';
@@ -153,6 +169,7 @@ function installPage(m, phone, ua) {
     step(2, "Scroll down and tap <b>Add to Home Screen</b>. Can’t see it? Tap <b>View More</b> first.", '<span class="row">Add to Home Screen <b>＋</b></span>') +
     step(3, "Keep <b>Open as Web App</b> on if you see it, then tap <b>Add</b>.", '<span class="row">' + icon + "Clocked Out <em>Add</em></span>") +
     step(4, "Open <b>Clocked Out</b> from your Home Screen. That’s it.", "") + "</ol>";
+  if (phone === "iphone" && iphoneBrowser(ua) === "safari") how = appVideo() + '<details class="read-steps"><summary>Read the steps instead</summary>' + how + "</details>";
   else if (phone === "android") how = '<button class="btn primary" type="button" id="install" hidden>Install Clocked Out</button><div id="byHand"><ol class="steps">' +
     step(1, "In Chrome, tap <b>⋮</b> at the top right.", "") + step(2, "Tap <b>Add to Home screen</b>, then <b>Install</b>.", "") +
     step(3, "Open <b>Clocked Out</b> from your Home screen. That’s it.", "") + '</ol><p class="note">Opened this inside WhatsApp or Instagram? Open it in Chrome first.</p></div>';
@@ -481,9 +498,9 @@ module.exports = async (req, res) => {
       const list = await comingUp(m, U.origin(req), true, open);
       return send(res, 200, page("What’s next · Clocked Out", topbar("WHAT’S NEXT") +
         '<h1 style="font-size:34px">' + (!list ? "NOTHING ON YET." : /name="going" value="1"/.test(list) ? "ARE YOU IN, " + U.esc(m.name.split(" ")[0]).toUpperCase() + "?" : "WHAT’S NEXT.") + "</h1>" + msg +
-        (req.query.m === "in" ? appBox(m) : "") +
+        (req.query.m === "in" ? appBox(m, req) : "") +
         (list || "<p>We’ll send a note to your card when something’s coming up.</p>") +
-        (req.query.m === "in" ? "" : appBox(m)) +
+        (req.query.m === "in" ? "" : appBox(m, req)) +
         '<a class="btn not-app" href="/pass/' + U.esc(m.secret) + '">See your whole card page</a>' + tabs(m, "next"), { head: appHead(m) }));
     }
 
@@ -519,7 +536,7 @@ module.exports = async (req, res) => {
       cardPreview(m, v, tier) +
       walletButtons(m, phone, appleConfig().ready, google, testing) +
       (testing ? '<p class="note">Google Wallet is in testing: only you see that button.</p>' : "") +
-      (qrFirst ? qrBox : "") + appBox(m) +
+      (qrFirst ? qrBox : "") + appBox(m, req) +
       '<a class="btn" href="/m/' + U.esc(U.memberRef(m)) + '">See your public page</a>' +
       (photoFirst ? photoBox(m, sent) : "") +
       newsBox(m) +

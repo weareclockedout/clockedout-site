@@ -34,6 +34,15 @@
   document.addEventListener("DOMContentLoaded", function () {
     offer();
     openEvent();
+    // Opening "Watch how" plays the video; closing it stops it.
+    var watch = $("appWatch"), film = watch && watch.querySelector("video");
+    if (film) {
+      watch.querySelector("summary").addEventListener("click", function () {
+        if (watch.open) return film.pause();
+        var p = film.play();
+        if (p) p.catch(function () {}); // the play button is still there
+      });
+    }
     if ($("install")) $("install").addEventListener("click", function () {
       if (!ask) return;
       ask.prompt();

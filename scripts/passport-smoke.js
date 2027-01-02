@@ -1119,6 +1119,12 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
     ok(/id="install"/.test(await view("&app=1", "Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile Safari/537.36")), "Android: an Install button");
     for (const qs of ["", "&next=1", "&card=1", "&app=1"]) ok(/rel="manifest"/.test(await view(qs, IOS)) && /js\/app\.js/.test(await view(qs, IOS)), "can be installed from page '" + qs + "'");
     ok(/class="app-box"/.test(await view("&next=1")) && /class="app-box"/.test(await view()), "both pages offer it");
+    const film = /<video[^>]+preload="none"[^>]+src="\/assets\/app\/home-screen-iphone\.mp4"/;
+    for (const qs of ["", "&next=1", "&app=1"]) ok(film.test(await view(qs, IOS)), "iPhone in Safari: the video is right there on page '" + qs + "'");
+    ok(/Read the steps instead/.test(await view("&app=1", IOS)) && /Open as Web App/.test(await view("&app=1", IOS)), "and the steps can still be read");
+    for (const ua of [IOS.replace(" Safari/604.1", " Instagram 350.0"), IOS.replace("Version/27.0", "CriOS/140.0"), "Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile Safari/537.36", ""])
+      for (const qs of ["&next=1", "&app=1"]) ok(!/<video/.test(await view(qs, ua)) && /\?app=1|id="byHand"|class="steps"|Copy my link/.test(await view(qs, ua)), "no iPhone Safari video where its steps don't match: " + (ua.slice(13, 40) || "computer") + qs);
+    for (const f of ["mp4", "jpg"]) ok(fs.existsSync("assets/app/home-screen-iphone." + f), "the " + f + " is there");
     const card = await view("&card=1", IOS);
     ok(/class="qr big"/.test(card) && /aria-current="page"/.test(card) && !/name="instagram"/.test(card), "My card: the code, and no settings");
     const open = (host) => call(pass, "POST", "/pass/x?secret=" + lamaB.secret, { body: { do: "app.on" }, headers: { host } });

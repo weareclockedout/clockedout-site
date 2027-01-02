@@ -281,6 +281,14 @@ main.chat { max-width: 560px; height: 100vh; height: 100dvh; margin: 0 auto; dis
 .app-box img, .app-hero img, .steps img { border-radius: 22%; }
 .app-box h2 { font-size: 20px; line-height: 1.1; margin-bottom: 4px; }
 .app-box .btn { grid-column: 1 / -1; }
+.app-box.watch { display: block; padding: 0; }
+.watch summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 14px 16px; border-radius: 14px; }
+.watch summary::-webkit-details-marker, .read-steps summary::-webkit-details-marker { display: none; }
+.watch summary b { display: block; font-family: Anton, Impact, sans-serif; font-weight: 400; font-size: 20px; line-height: 1.1; letter-spacing: .5px; }
+.watch .see { display: inline-block; margin-top: 5px; color: var(--red); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.app-video { display: block; width: 100%; max-width: 300px; height: auto; aspect-ratio: 9 / 16; margin: 0 auto; border-radius: 14px; background: var(--red); }
+.watch > .note { display: block; padding: 14px 16px; text-align: center; }
+.read-steps summary { list-style: none; cursor: pointer; min-height: 48px; display: flex; align-items: center; justify-content: center; color: var(--red); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .app-hero { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
 .app-hero h1 { font-size: 32px; line-height: 1.1; }
 .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
