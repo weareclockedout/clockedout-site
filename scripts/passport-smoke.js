@@ -1032,9 +1032,26 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
   const gq = JSON.parse((await A({ action: "event.guests", id: pin.id })).body);
   ok(!gq.limited && gq.silent.length > 0 && !gq.silent.some((x) => x.id === lamaP.id), "Who's coming lists who hasn't answered an open event, to invite them");
   r = await call(pass, "POST", "/pass/x?secret=" + lamaP.secret + "&next=1", { body: { do: "rsvp", event_id: String(pin.id), going: "1" } });
-  ok(r.status === 303 && r.headers.location === "/pass/" + lamaP.secret + "?next=1&m=in#ev" + pin.id, "after I'm in they stay on the short page");
+  ok(r.status === 303 && r.headers.location === "/pass/" + lamaP.secret + "?next=1&m=in&ev=" + pin.id + "#ev" + pin.id, "after I'm in they stay on the short page");
   page = (await quickG()).body;
   ok(/YOU’RE IN/.test(page) && new RegExp('href="/pass/' + lamaP.secret + "/calendar/" + pin.id + '"').test(page) && /2 hours before/.test(page), "and get the location and calendar right there");
+  // Events fold: closest first and open, the rest closed, and the one they just used stays open.
+  {
+    const mk = async (name, from) => { await A({ action: "event.create", name, icon: "LABRAT", visas_on: true, starts_at: at(from), ends_at: at(from + 60) }); return evOf(name); };
+    const later = await mk("Fold Later", 5000), sooner = await mk("Fold Sooner", 4500);
+    const look = async (qs) => (await call(pass, "GET", "/pass/x?secret=" + lamaP.secret + "&next=1" + (qs || ""))).body;
+    const cards = (h) => (h.match(/<details class="ev-card" id="ev\d+"( open)?>/g) || []).map((t) => ({ id: +/ev(\d+)"/.exec(t)[1], open: / open>/.test(t) }));
+    const isOpen = (h, i) => { const c = cards(h); return c.length > 2 && c.every((x, n) => x.open === (i === null ? n === 0 : x.id === i)); };
+    let h = await look();
+    const ids = cards(h).map((c) => c.id);
+    ok(isOpen(h, null) && ids.indexOf(pin.id) < ids.indexOf(sooner.id) && ids.indexOf(sooner.id) < ids.indexOf(later.id), "events fold: closest date first and open, the rest closed");
+    r = await call(pass, "POST", "/pass/x?secret=" + lamaP.secret + "&next=1", { body: { do: "rsvp", event_id: String(later.id), going: "1" } });
+    ok(r.headers.location.endsWith("&ev=" + later.id + "#ev" + later.id) && isOpen(await look("&ev=" + later.id), later.id), "I'm in on a later event: that one stays open");
+    ok(isOpen(await look("&ev=999999"), null) && isOpen(await look("&ev=x"), null), "an event they can't see opens the closest instead");
+    r = await call(pass, "POST", "/pass/x?secret=" + lamaP.secret + "&next=1", { body: { do: "visa", event_id: String(later.id), guest_name: "", guest_whatsapp: "" } });
+    ok(/&fold=guest#/.test(r.headers.location) && /ev-fold guest" open/.test(await look("&ev=" + later.id + "&fold=guest")) && !/ev-fold guest" open/.test(await look("&ev=" + later.id)), "Bring a guest is folded, and open after they've used it");
+    for (const e of [later, sooner]) await A({ action: "event.delete", id: e.id });
+  }
   await P(lamaP, { do: "rsvp", event_id: String(pin.id), going: "0" });
   // Settings: place, map, times and flyer can change; what isn't sent stays.
   await A({ action: "event.settings", id: pin.id, capacity: "", rsvp_open: true, visas_on: true, place: "TBA", map_url: "", flyer: "remove", starts_at: at(4000), ends_at: at(4100) });
@@ -1108,7 +1125,7 @@ const cookieOf = (out) => [].concat(out.headers["set-cookie"] || []).map((c) => 
     await open("app.weareclockedout.com");
     ok(!(await lm()).app_on_at, "opening it on the test copy changes nothing");
     const was = await lm();
-    ok((await open("www.weareclockedout.com")).status === 200 && (await lm()).app_on_at && String((await lm()).pass_updated_at) !== String(was.pass_updated_at), "the first time they open the app, their card updates");
+    ok((await open("www.weareclockedout.com")).status === 200 && (await lm()).app_on_at && new Date((await lm()).pass_updated_at).getTime() > new Date(was.pass_updated_at).getTime(), "the first time they open the app, their card updates");
     bf = await back();
     ok(bf[0].key === "rsvp" && !bf.some((f) => f.key === "app") && !/class="app-box"/.test(await view("&next=1")), "after that nothing tells them to install it");
   }

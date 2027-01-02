@@ -17,6 +17,15 @@
     if (!ask || !$("install")) return;
     $("install").hidden = false; $("byHand").hidden = true;
   }
+  // A link to one event (#ev12) opens that one and folds the others.
+  function openEvent() {
+    var id = /^#(ev\d+)$/.exec(location.hash), ev = id && $(id[1]);
+    if (!ev || ev.open) return;
+    document.querySelectorAll("details.ev-card[open]").forEach(function (d) { d.open = false; });
+    ev.open = true;
+    ev.scrollIntoView();
+  }
+  window.addEventListener("hashchange", openEvent);
   window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); ask = e; offer(); });
   window.addEventListener("appinstalled", function () {
     if (!$("installed")) return;
@@ -24,6 +33,7 @@
   });
   document.addEventListener("DOMContentLoaded", function () {
     offer();
+    openEvent();
     if ($("install")) $("install").addEventListener("click", function () {
       if (!ask) return;
       ask.prompt();

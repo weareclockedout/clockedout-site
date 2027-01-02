@@ -198,26 +198,41 @@ async function chatPage(m, e) {
 // "Coming up": each upcoming event with I'm in / Can't make it, and visas where they're on.
 // quick: the short page the card's button opens. The answer comes first, the flyer after,
 // and the member stays on that page after tapping.
-async function comingUp(m, origin, quick) {
+// Each event folds: the closest is open and the rest are one line each. open = { ev, fold }
+// keeps the event (and the part of it) they just used open when the page comes back.
+function fold(cls, title, side, isOpen, inner) {
+  return '<details class="ev-fold ' + cls + '"' + (isOpen ? " open" : "") + '><summary><span class="label strong">' + title + "</span>" +
+    (side ? '<span class="label side">' + side + "</span>" : "") + "</summary>" + inner + "</details>";
+}
+function evHead(name, date, status, kind, fresh) {
+  return '<summary><span class="ev-top"><h3>' + U.esc(name.toUpperCase()) + '</h3><span class="ev-sub">' + (date ? '<span class="label">' + U.esc(date.toUpperCase()) + "</span>" : "") +
+    (status ? '<span class="ev-st ' + kind + '">' + status + "</span>" : "") + (fresh ? '<span class="ev-st new">' + fresh + " NEW</span>" : "") + "</span></span></summary>";
+}
+async function comingUp(m, origin, quick, open) {
   // Only the events this member can join: right gender, right city, or picked by hand.
   const picks = await C.picksOf(m.id);
   const events = (await C.upcomingEvents()).filter((e) => (e.rsvp_open || e.visas_on || e.stations) && C.canJoin(m, e, picks.has(e.id)));
   const chats = await Chat.mine(m);
   // The event is over but its chat is still there for a bit.
-  const after = chats.filter((c) => !events.some((e) => e.id === c.e.id)).map((c) => '<div class="ev-card"><div class="row-between"><h3>' + U.esc(c.e.name.toUpperCase()) + "</h3></div>" + chatBox(m, c) + "</div>").join("");
+  const after = chats.filter((c) => !events.some((e) => e.id === c.e.id)).map((c) => '<details class="ev-card"' + (events.length ? "" : " open") + ">" + evHead(c.e.name, WHEN.format(new Date(c.e.starts_at)), "CHAT", "", c.fresh) + '<div class="ev-body">' + chatBox(m, c) + "</div></details>").join("");
   if (!events.length) return after && '<div class="section">' + after + "</div>";
   const mine = new Map((await q("select event_id, going from rsvps where member_id = $1", [m.id])).map((r) => [r.event_id, r.going]));
   const visas = await q("select v.*, e.ends_at from visas v join events e on e.id = v.event_id where v.sponsor_id = $1 and e.ends_at > now() order by v.created_at", [m.id]);
   const base = "/pass/" + U.esc(m.secret), action = base + (quick ? "?next=1" : "");
+  const want = open || {}, openId = events.some((e) => e.id === want.ev) ? want.ev : events[0].id;
   let html = '<div class="section">' + (quick ? "" : '<h2 style="font-size:24px">COMING UP</h2>');
   for (const e of events) {
     const going = mine.get(e.id);
     const started = new Date(e.starts_at).getTime() < Date.now();
-    const seats = e.stations ? (await B.memberBookings(m.id, e.id)).filter((b) => b.status === "booked") : [];
+    const held = e.stations ? await B.memberBookings(m.id, e.id) : [];
+    const seats = held.filter((b) => b.status === "booked");
     const coming = going === true || seats.length > 0;
-    html += '<div class="ev-card" id="ev' + e.id + '">' +
-      '<div class="row-between"><h3>' + U.esc(e.name.toUpperCase()) + '</h3><span class="label">' + e.going + " GOING</span></div>" + (quick ? "" : E.flyerImg(e)) +
-      '<p class="label">' + U.esc(when(e).toUpperCase()) + "</p>" +
+    const chat = chats.find((c) => c.e.id === e.id);
+    const canReply = (e.rsvp_open && !started) || e.stations;
+    const st = coming ? ["YOU’RE IN", "in"] : held.some((b) => b.status === "waitlist") ? ["WAITLIST", "wait"] : going === false ? ["CAN’T MAKE IT", ""] : canReply ? ["REPLY", "ask"] : ["", ""];
+    html += '<details class="ev-card" id="ev' + e.id + '"' + (e.id === openId ? " open" : "") + ">" +
+      evHead(e.name, WHEN.format(new Date(e.starts_at)), st[0], st[1], chat && chat.fresh) + '<div class="ev-body">' +
+      '<div class="row-between"><p class="label">' + U.esc(when(e).toUpperCase()) + '</p><span class="label nowrap">' + e.going + " GOING</span></div>" +
       (e.picked_only ? '<p class="aud aud-mixed">INVITE ONLY</p>'
         : '<p class="aud aud-' + C.cleanAudience(e.audience) + '">' + C.AUDIENCE[C.cleanAudience(e.audience)].toUpperCase() + "</p>");
     if (e.about) html += '<p class="about">' + U.esc(e.about) + "</p>";
@@ -237,38 +252,37 @@ async function comingUp(m, origin, quick) {
         "</form>";
     }
     if (coming) html += E.whereBox(e, base + "/calendar/" + e.id, slotLines(seats));
-    const chat = chats.find((c) => c.e.id === e.id);
     if (chat) html += chatBox(m, chat);
-    if (quick) html += E.flyerImg(e);
-    if (e.stations) html += await stationsBlock(m, e, action, picks.has(e.id));
+    // Booking stays open until they have a seat, and after they've just used it.
+    if (e.stations) html += fold("book", "BOOK A STATION", seats.length ? seats.length + " BOOKED" : "", !seats.length || (want.ev === e.id && want.fold === "book"), await stationsBlock(m, e, action, picks.has(e.id)));
     if (e.visas_on && !started) {
       const a = await C.visaAllowance(m, e.starts_at);
       const forEv = visas.filter((v) => v.event_id === e.id);
-      html += '<div class="visa-box"><div class="row-between"><p class="label strong">BRING A GUEST</p><span class="label">VISAS LEFT · ' + a.left + " / " + a.total + "</span></div>" +
-        '<p class="note left">A visa lets one friend who isn’t a member come to this event. Guests pay the normal price. ' +
+      const ready = forEv.filter((v) => C.visaState(v) === "valid").length;
+      let box = '<div class="visa-box"><p class="note left">A visa lets one friend who isn’t a member come to this event. Guests pay the normal price. ' +
         (C.cleanAudience(e.audience) === "women" ? "This event is women only, so your guest needs to be a woman too. " : C.cleanAudience(e.audience) === "men" ? "This event is men only, so your guest needs to be a man too. " : "") +
         (a.tier === "inner" ? "Inner Circle members get 6 visas a quarter." : "Members get 3 visas a quarter.") + "</p>";
       for (const v of forEv) {
         const st = C.visaState(v);
         const link = origin + "/v/" + v.token;
-        html += '<div class="visa-row ' + st + '"><div><b>' + U.esc(v.guest_name) + '</b><span class="label">' + U.esc(v.code) + "</span></div>" +
+        box += '<div class="visa-row ' + st + '"><div><b>' + U.esc(v.guest_name) + '</b><span class="label">' + U.esc(v.code) + "</span></div>" +
           (st === "waiting" ? '<span class="pill wait">Waiting for approval</span>'
             : st === "valid" ? '<a class="btn small green" href="' + U.esc(waLink(v.guest_whatsapp, visaMessage(v, e, m.name.split(" ")[0], link))) + '" target="_blank" rel="noopener">Send ' + U.esc(v.guest_name) + " the visa</a>"
             : st === "used" ? '<span class="pill">Came ✓</span>'
             : st === "rejected" ? '<span class="pill">Not this time</span>' : '<span class="pill">' + st + "</span>") + "</div>";
       }
       if (a.canAsk > 0) {
-        html += '<form method="post" action="' + action + '" class="visa-form">' +
+        box += '<form method="post" action="' + action + '" class="visa-form">' +
           '<input type="hidden" name="do" value="visa"><input type="hidden" name="event_id" value="' + e.id + '">' +
           '<div class="field"><label for="gn' + e.id + '">GUEST’S FIRST NAME</label><input class="input" id="gn' + e.id + '" name="guest_name" maxlength="40" required autocomplete="off"></div>' +
           '<div class="field"><label for="gw' + e.id + '">GUEST’S WHATSAPP</label>' + C.phoneInput({ name: "guest_whatsapp", id: "gw" + e.id, required: true, autocomplete: "off" }) + "</div>" +
           '<button class="btn" type="submit">Ask for a visa</button></form>';
       } else {
-        html += '<p class="note left">' + (a.waiting ? "Your other requests are waiting for approval." : "You’ve used this quarter’s visas. New ones arrive next quarter.") + "</p>";
+        box += '<p class="note left">' + (a.waiting ? "Your other requests are waiting for approval." : "You’ve used this quarter’s visas. New ones arrive next quarter.") + "</p>";
       }
-      html += "</div>";
+      html += fold("guest", "BRING A GUEST", ready ? ready + " TO SEND" : "VISAS LEFT · " + a.left + " / " + a.total, want.ev === e.id && want.fold === "guest", box + "</div>");
     }
-    html += "</div>";
+    html += E.flyerImg(e) + "</div></details>";
   }
   return html + after + "</div>";
 }
@@ -364,7 +378,13 @@ module.exports = async (req, res) => {
         }
         return U.json(res, 200, { ok: true });
       }
-      const back = (qs, anchor) => { res.statusCode = 303; res.setHeader("Location", "/pass/" + m.secret + "?" + (req.query.next ? "next=1&" : "") + qs + (anchor ? "#" + anchor : "")); return res.end(); };
+      // ev and fold bring them back to the same event, open at the part they used.
+      const back = (qs, anchor, part) => {
+        const ev = /^ev(\d+)$/.exec(anchor || "");
+        res.statusCode = 303;
+        res.setHeader("Location", "/pass/" + m.secret + "?" + (req.query.next ? "next=1&" : "") + qs + (ev ? "&ev=" + ev[1] + (part ? "&fold=" + part : "") : "") + (anchor ? "#" + anchor : ""));
+        return res.end();
+      };
       if (f.do === "photo") {
         const r = await P.submit(m.id, f.photo);
         return U.json(res, r.error ? 400 : 200, r);
@@ -389,7 +409,7 @@ module.exports = async (req, res) => {
         const slot = f.slot_id ? await B.slotInfo(parseInt(f.slot_id, 10)) : null;
         if (slot) anchor = "ev" + slot.parent_id;
         const ok = f.do === "book" ? (r.status === "booked" ? "booked" : "waitlist") : f.do === "change" ? "changed" : r.status;
-        return back(r.error ? "e=" + encodeURIComponent(r.error) : "m=" + ok, anchor);
+        return back(r.error ? "e=" + encodeURIComponent(r.error) : "m=" + ok, anchor, "book");
       }
       if (f.do === "colour") {
         const c = f.colour === "white" ? "white" : "red";
@@ -400,9 +420,9 @@ module.exports = async (req, res) => {
       }
       if (f.do === "visa") {
         const gwa = C.phoneFromForm(f.guest_whatsapp_cc, f.guest_whatsapp);
-        if (String(f.guest_whatsapp || "").trim() && !gwa) return back("e=" + encodeURIComponent("Your guest's WhatsApp number doesn't look right. Pick the country, then type the number (a 0 at the start is fine)."), "ev" + parseInt(f.event_id, 10));
+        if (String(f.guest_whatsapp || "").trim() && !gwa) return back("e=" + encodeURIComponent("Your guest's WhatsApp number doesn't look right. Pick the country, then type the number (a 0 at the start is fine)."), "ev" + parseInt(f.event_id, 10), "guest");
         const r = await C.requestVisa(m, parseInt(f.event_id, 10), f.guest_name, gwa || "");
-        return back(r.error ? "e=" + encodeURIComponent(r.error) : "m=" + (r.visa.status === "approved" ? "approved" : "asked"), "ev" + parseInt(f.event_id, 10));
+        return back(r.error ? "e=" + encodeURIComponent(r.error) : "m=" + (r.visa.status === "approved" ? "approved" : "asked"), "ev" + parseInt(f.event_id, 10), "guest");
       }
       const waRaw = String(f.whatsapp_public || "").trim();
       const waPublic = waRaw ? C.phoneFromForm(f.whatsapp_public_cc, waRaw) : null;
@@ -454,10 +474,11 @@ module.exports = async (req, res) => {
 
     const msg = req.query.e ? '<p class="msg error" role="alert">' + U.esc(String(req.query.e).slice(0, 200)) + "</p>"
       : MSGS[req.query.m] || req.query.saved ? '<p class="msg" role="status">' + (MSGS[req.query.m] || MSGS.saved) + "</p>" : "";
+    const open = { ev: parseInt(req.query.ev, 10) || 0, fold: String(req.query.fold || "") };
     if (req.query.app) return send(res, 200, installPage(m, phoneOf(req), String(req.headers["user-agent"] || "")));
     // Where the button on the card goes: what's next, and nothing else in the way.
     if (req.query.next) {
-      const list = await comingUp(m, U.origin(req), true);
+      const list = await comingUp(m, U.origin(req), true, open);
       return send(res, 200, page("What’s next · Clocked Out", topbar("WHAT’S NEXT") +
         '<h1 style="font-size:34px">' + (!list ? "NOTHING ON YET." : /name="going" value="1"/.test(list) ? "ARE YOU IN, " + U.esc(m.name.split(" ")[0]).toUpperCase() + "?" : "WHAT’S NEXT.") + "</h1>" + msg +
         (req.query.m === "in" ? appBox(m) : "") +
@@ -502,7 +523,7 @@ module.exports = async (req, res) => {
       '<a class="btn" href="/m/' + U.esc(U.memberRef(m)) + '">See your public page</a>' +
       (photoFirst ? photoBox(m, sent) : "") +
       newsBox(m) +
-      await comingUp(m, U.origin(req)) +
+      await comingUp(m, U.origin(req), false, open) +
       '<div class="section fact"><p class="label strong">NEJAIM’S WEIRD FACT ABOUT YOU</p>' +
       (m.weird_fact ? '<p class="marker">' + U.esc(m.weird_fact) + "</p>" : "<p>Nejaim hasn’t written yours yet. Give him time.</p>") +
       '<p class="note">It shows on your card and your page. Want it changed or hidden? Tell us on WhatsApp.</p></div>' +

@@ -361,7 +361,7 @@
   // A personal invite: the link opens this event on their own page, ready for I'm in.
   function eventLink(e, r) {
     var m = data.members.filter(function (x) { return x.id === r.id; })[0];
-    return m ? (data.publicOrigin || data.origin) + "/pass/" + m.secret + "?next=1#ev" + e.id : null;
+    return m ? (data.publicOrigin || data.origin) + "/pass/" + m.secret + "?next=1&ev=" + e.id + "#ev" + e.id : null;
   }
   function inviteLink(e, r) {
     var link = eventLink(e, r);
